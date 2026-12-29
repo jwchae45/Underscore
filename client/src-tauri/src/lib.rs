@@ -1,6 +1,8 @@
 //! The Tauri shell: one `Core` in managed state and one command per core method.
 
 mod commands;
+#[cfg(target_os = "linux")]
+mod page_process;
 mod printing;
 #[cfg(windows)]
 mod shared_memory;
@@ -105,6 +107,11 @@ pub fn run() {
             app.manage(AppState { core });
             app.manage(printing::Printer::default());
             app.manage(updates::Fetched::default());
+            #[cfg(target_os = "linux")]
+            for window in app.webview_windows().values() {
+                let log = app.path().app_log_dir()?.join("window.log");
+                window.with_webview(|webview| page_process::watch(&webview.inner(), log))?;
+            }
             #[cfg(windows)]
             for window in app.webview_windows().values() {
                 window.with_webview(|webview| {
