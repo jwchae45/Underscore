@@ -9,7 +9,6 @@
     "shortDescription": "A desktop reader for research papers",
     "longDescription": "A desktop reader for research papers.",
     "resources": {
-      "../../target/release/underscore-mcp": "underscore-mcp",
       "../../core/native/pdfium/linux-x64/lib/libpdfium.so": "libpdfium.so",
       "../../core/native/pdfium/linux-x64/LICENSE": "licenses/pdfium/LICENSE",
       "../../core/native/pdfium/linux-x64/licenses/": "licenses/pdfium/parts/",
@@ -20,6 +19,13 @@
       "../../core/native/ocr/linux-x64/LICENSE": "licenses/onnxruntime/LICENSE",
       "../../core/native/ocr/linux-x64/ThirdPartyNotices.txt": "licenses/onnxruntime/ThirdPartyNotices.txt",
       "../../core/assets/ocr/LICENSE": "licenses/PP-OCR-LICENSE.txt"
+    },
+    "linux": {
+      "deb": {
+        "files": {
+          "/usr/lib/Underscore/underscore-mcp": "../../target/release/underscore-mcp"
+        }
+      }
     }
   }
 }
