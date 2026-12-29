@@ -193,6 +193,10 @@ export function TabBar({ project }: { project: Project }) {
         ref={isFocused(tab) ? current : undefined}
         {...drag(tab)}
         onDoubleClick={() => setRenamingId(tab.id)}
+        // The last one in view widens out of it, and its button to close with it.
+        onTransitionEnd={(e) => {
+          if (e.target === e.currentTarget && !dragged && e.currentTarget.matches(":hover")) e.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" })
+        }}
         onContextMenu={(e) => openMenu(e, menuOf(tab))}
         className={cn(
           "relative flex min-w-44 max-w-72 cursor-pointer select-none items-center gap-1 border-r border-t-2 pb-0.5 pl-4 pr-1.5 text-body transition-[max-width] duration-200",
