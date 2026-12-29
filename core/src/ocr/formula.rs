@@ -5,7 +5,9 @@ use super::figure::{areas, FloatArea, Region, RegionKind};
 use super::model::{
     Fetchable, Folders, FORMULA_PICTURE, FORMULA_PLACES, FORMULA_TEXT, FORMULA_TOKENS,
 };
-use super::{around, return_freed_memory, ModelState, Presence, STAYS};
+use super::{
+    around, return_freed_memory, Machine, ModelKind, ModelState, Performance, Presence, STAYS,
+};
 use crate::error::{io_at, CoreError};
 use crate::facade::Core;
 use crate::geometry::Bounds;
@@ -114,6 +116,18 @@ pub struct Formulas<'a> {
 impl Core {
     pub fn formulas(&self) -> Formulas<'_> {
         Formulas { core: self }
+    }
+}
+
+impl Machine {
+    /// It begins anew when it is its turn again.
+    pub(super) fn stop_formulas_in_background(&self) {
+        let work = self.in_background.lock();
+        if let Some(work) = work.unwrap_or_else(PoisonError::into_inner).take() {
+            work.is_stopped.store(true, Ordering::SeqCst);
+            // Work that has not begun has nothing to end, and sees that it is stopped.
+            let _ = work.run.terminate();
+        }
     }
 }
 
@@ -395,6 +409,7 @@ impl Formulas<'_> {
         work: impl FnOnce(&mut Reader, &GrayImage, f64) -> Result<T, CoreError> + Send + 'static,
     ) -> Result<T, CoreError> {
         let machine = self.core.ocr_machine();
+        let room = machine.room_for(ModelKind::Formulas).await;
         let mut loaded = machine.formulas.clone().lock_owned().await;
         let shown = loaded.as_mut().and_then(|loaded| loaded.shown.take());
         let shown = match shown.filter(|shown| shown.file == file && shown.page == page) {
@@ -411,6 +426,7 @@ impl Formulas<'_> {
         };
         let folders = machine.folders.clone();
         let done = tokio::task::spawn_blocking(move || {
+            let _room = room;
             let loaded = match &mut *loaded {
                 Some(loaded) => loaded,
                 empty => empty.insert(Loaded {
@@ -425,6 +441,9 @@ impl Formulas<'_> {
             done
         });
         let done = done.await.map_err(failed)?;
+        if machine.performance() == Performance::Fast {
+            return done;
+        }
         let loaded = machine.formulas.clone();
         tokio::spawn(async move {
             tokio::time::sleep(STAYS).await;

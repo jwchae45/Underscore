@@ -1,13 +1,13 @@
 import type { Settings } from "./types"
 
-export type WidgetId = "references" | "highlights" | "captures" | "notes" | "textboxes" | "floats" | "formulas" | "translation"
+export type WidgetId = "references" | "highlights" | "captures" | "notes" | "textboxes" | "floats" | "formulas" | "translation" | "models"
 
 export interface SidebarTool {
   id: WidgetId
   isHidden: boolean
 }
 
-const DEFAULT_ORDER: readonly WidgetId[] = ["references", "highlights", "captures", "notes", "textboxes", "floats", "formulas", "translation"]
+const DEFAULT_ORDER: readonly WidgetId[] = ["references", "highlights", "captures", "notes", "textboxes", "floats", "formulas", "translation", "models"]
 const HIDDEN = "-"
 
 /** Every tool once: first the ones the setting names, in its order. One the setting does not know is shown. */

@@ -48,6 +48,7 @@ const TOOLS: Record<WidgetId, ToolChoice[]> = {
   floats: [],
   formulas: [],
   translation: [],
+  models: [],
 }
 
 const Divider = () => <span className="mx-1 h-5 w-px bg-border" />

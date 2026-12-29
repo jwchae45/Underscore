@@ -2,7 +2,7 @@
 
 use crate::error::{CoreError, ErrorDto};
 use crate::facade::Core;
-use crate::ocr::ModelState;
+use crate::ocr::{in_background, ModelState};
 use crate::turn::Turn;
 use serde::Serialize;
 use starship_battery::{Manager, State};
@@ -52,6 +52,8 @@ pub struct BackgroundState {
     pub pages_left: usize,
     /// It waits for the power to be back.
     pub is_saving_energy: bool,
+    /// It waits for the translation model to leave the memory.
+    pub is_saving_memory: bool,
 }
 
 #[derive(Default)]
@@ -115,7 +117,11 @@ impl Core {
 
 impl Background<'_> {
     pub fn state(&self) -> BackgroundState {
-        self.core.background_queue().known().state.clone()
+        let state = self.core.background_queue().known().state.clone();
+        BackgroundState {
+            is_saving_memory: state.pages_left > 0 && self.core.resources().is_background_waiting(),
+            ..state
+        }
     }
 
     /// What the user looks at is read first, and the pages near to it. A paper that comes into view
@@ -233,7 +239,7 @@ impl Background<'_> {
                     .map(|(_, page)| page)
                     .collect::<BTreeSet<_>>()
                     .len(),
-                is_saving_energy: false,
+                ..Default::default()
             };
             let tell = |error: Option<CoreError>| {
                 tell(PageRead {
@@ -243,11 +249,14 @@ impl Background<'_> {
                     error: error.map(ErrorDto::from),
                 })
             };
-            let read = match kind {
-                Reading::Scan => self.read_scan(paper_key, page).await,
-                Reading::Meanings => self.core.meanings().read(paper_key, page).await,
-                Reading::Formulas => self.read_formulas(paper_key, page, || tell(None)).await,
-            };
+            let read = in_background(async {
+                match kind {
+                    Reading::Scan => self.read_scan(paper_key, page).await,
+                    Reading::Meanings => self.core.meanings().read(paper_key, page).await,
+                    Reading::Formulas => self.read_formulas(paper_key, page, || tell(None)).await,
+                }
+            });
+            let read = read.await;
             tell(read.err());
             left.retain(|one| *one != (kind, page));
             let is_first = matches!(self.next().await, Ok(Some(first)) if first == paper_key);

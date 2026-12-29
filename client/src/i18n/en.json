@@ -170,7 +170,17 @@
     "reading": "Reading the formula…",
     "none": "There is no formula in this area."
   },
-  "energy": {
+  "resources": {
+    "performance": "Performance",
+    "saving_memory": "Save memory",
+    "fast": "Best performance",
+    "about": {
+      "saving_memory": "Keeps one model in memory at a time and lets it go after use. Papers are not read ahead while you translate.",
+      "fast": "Keeps every model in memory once it was used. All four can be there together."
+    },
+    "memory": "{{now}} of memory now, {{peak}} at most since the start",
+    "waiting_one": "Goes on when the translation model leaves the memory. {{count}} page left in this paper",
+    "waiting_other": "Goes on when the translation model leaves the memory. {{count}} pages left in this paper",
     "onBattery": "Read papers ahead on battery too",
     "reading_one": "Reading ahead, {{count}} page of this paper left",
     "reading_other": "Reading ahead, {{count}} pages of this paper left",
@@ -310,7 +320,8 @@
     "notes": "Notes",
     "captures": "Captures",
     "floats": "Figures and tables",
-    "formulas": "Formulas"
+    "formulas": "Formulas",
+    "models": "Models"
   },
   "contents": {
     "none": "This PDF has no bookmarks."
@@ -404,7 +415,7 @@
       "sidebar": "Sidebar",
       "scans": "Reading and search",
       "translation": "Translation",
-      "energy": "Energy saving",
+      "resources": "Resource usage",
       "interface": "Interface",
       "mcp": "MCP",
       "about": "About",
@@ -637,7 +648,21 @@
     "page": "See it on Hugging Face",
     "use": "Use",
     "inUse": "In use",
-    "reset": "Go back to the default model"
+    "reset": "Go back to the default model",
+    "now": "Memory now",
+    "peak": "Most since the start",
+    "no": "Not in memory",
+    "yes": "In memory",
+    "working": "In use",
+    "files": "files of {{size}}",
+    "free": "Take out of memory",
+    "load": "Load into memory",
+    "kinds": {
+      "scans": "Reading scans",
+      "meanings": "Search by meaning",
+      "formulas": "Reading formulas",
+      "translation": "Translation"
+    }
   },
   "links": {
     "repository": "On GitHub: {{name}}",

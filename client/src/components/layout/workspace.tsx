@@ -8,6 +8,7 @@ import { ContentsWidget } from "@/components/sidebar/contents-widget"
 import { FloatsWidget } from "@/components/sidebar/floats-widget"
 import { FormulasWidget } from "@/components/sidebar/formulas-widget"
 import { HighlightsWidget } from "@/components/sidebar/highlights-widget"
+import { ModelsWidget } from "@/components/sidebar/models-widget"
 import { NotesWidget } from "@/components/sidebar/notes-widget"
 import { ReferencesWidget } from "@/components/sidebar/references-widget"
 import { TextBoxesWidget } from "@/components/sidebar/text-boxes-widget"
@@ -32,6 +33,7 @@ const WIDGETS: Record<WidgetId, () => ReactNode> = {
   floats: FloatsWidget,
   formulas: FormulasWidget,
   translation: TranslationWidget,
+  models: ModelsWidget,
 }
 
 export function Workspace({ project }: { project: Project }) {

@@ -544,12 +544,28 @@ export interface Answers {
   /** The papers that were not looked through, or not whole, as not all of their pages are read for this yet. */
   unread: number
 }
+/** With `saving_memory` one model is in memory at a time. */
+export type Performance = "saving_memory" | "fast"
+export interface ModelInMemory {
+  kind: "scans" | "meanings" | "formulas" | "translation"
+  state: "no" | "yes" | "working"
+  /** The size of its files, 0 for the one that comes with the app. */
+  bytes: number
+}
+export interface ResourceState {
+  performance: Performance
+  /** In bytes. Null where the operating system is not asked. */
+  memory: { now: number; peak: number } | null
+  /** Those that are on this computer. */
+  models: ModelInMemory[]
+}
 export interface BackgroundState {
   /** The paper that is being read. */
   paper_key: string | null
   pages_left: number
   /** It waits for the power to be back. */
   is_saving_energy: boolean
+  is_saving_memory: boolean
 }
 export interface KeyStatus { configured: boolean; fault: string | null }
 export type ExportMode = "flatten" | "ocg"

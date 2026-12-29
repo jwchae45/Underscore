@@ -17,7 +17,7 @@ export type SettingsSection =
   | "storage"
   | "scans"
   | "translation"
-  | "energy"
+  | "resources"
   | "interface"
   | "mcp"
   | "about"

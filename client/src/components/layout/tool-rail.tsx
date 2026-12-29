@@ -2,7 +2,7 @@ import { useEffect, useState, type ComponentType } from "react"
 import { SunMoon } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import { PaperLinkButtons } from "@/components/paper-links"
-import { CaptureIcon, FloatsIcon, FormulasIcon, HighlightIcon, NoteIcon, ReferencesIcon, TermsIcon, TextBoxIcon } from "@/lib/icons"
+import { CaptureIcon, FloatsIcon, FormulasIcon, HighlightIcon, ModelsIcon, NoteIcon, ReferencesIcon, TermsIcon, TextBoxIcon } from "@/lib/icons"
 import { IconButton } from "@/components/ui/icon-button"
 import * as api from "@/lib/api"
 import { isPaperInverted, paperRenderingSetting } from "@/lib/paper-rendering"
@@ -20,6 +20,7 @@ const ICONS: Record<WidgetId, ComponentType> = {
   floats: FloatsIcon,
   formulas: FormulasIcon,
   translation: TermsIcon,
+  models: ModelsIcon,
 }
 
 /** Of the paper that is read. */

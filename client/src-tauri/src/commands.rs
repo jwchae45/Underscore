@@ -24,7 +24,7 @@ use underscore_core::oa::{FetchOutcome, FetchPlan};
 use underscore_core::background::BackgroundState;
 use underscore_core::mcp::{McpCall, McpChoice};
 use underscore_core::ocr::{
-    Answers, CorrectedWords, FloatArea, Formula, Gpu, ModelChoice, ModelView, OcrChoice, OcrModel, Offers, PageArea, PageFormulas, Presence, Purpose, ScannedPage, ServiceKey, Translated, TranslationChoice,
+    Answers, CorrectedWords, FloatArea, Formula, Gpu, ModelChoice, ModelKind, ModelView, OcrChoice, OcrModel, Offers, PageArea, PageFormulas, Performance, Presence, Purpose, ResourceState, ScannedPage, ServiceKey, Translated, TranslationChoice,
 };
 use underscore_core::openalex::model::WorkSummary;
 use underscore_core::openalex::{OpenAlexBudget, OpenAlexStatus, PromotionOutcome, WorkQuery, WorkSearch};
@@ -563,6 +563,22 @@ pub fn background_look(state: State<'_, AppState>, paper_key: String, page: i32)
 #[tauri::command(rename_all = "snake_case")]
 pub fn background_state(state: State<'_, AppState>) -> BackgroundState {
     state.core.background().state()
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn resource_state(state: State<'_, AppState>) -> Cmd<ResourceState> {
+    Ok(state.core.resources().state()?)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn performance_choose(state: State<'_, AppState>, performance: Performance) -> Cmd<()> {
+    Ok(state.core.resources().choose(performance).await?)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn model_free(state: State<'_, AppState>, kind: ModelKind) -> Cmd<()> {
+    state.core.resources().free(kind).await;
+    Ok(())
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -1458,6 +1474,9 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         ocr_correct,
         background_look,
         background_state,
+        resource_state,
+        performance_choose,
+        model_free,
         is_headless,
         mcp_choice,
         mcp_choose,

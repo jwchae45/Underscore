@@ -116,7 +116,6 @@ export function TranslationWidget() {
       )}
       {view === "own" && link?.state === "same" && <p className="break-words px-4 py-2 text-label text-muted-foreground">{t("vocabulary.linked", { name })}</p>}
       {view === "own" && words.length === 0 && <EmptyWidget>{t("vocabulary.none")}</EmptyWidget>}
-      {view === "here" && error !== null && <Failure error={error} keySection="translation" className="px-4 py-2" />}
       {view === "here" && error === null && terms.length === 0 && !isWriting && (
         <EmptyWidget>{t(isLoading ? "translation.loading" : !isOn ? "translation.off" : paperKey ? "translation.noTerms" : "translation.select")}</EmptyWidget>
       )}

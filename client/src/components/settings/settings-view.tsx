@@ -28,11 +28,11 @@ import { useAppStore, useSettings, type SettingsSection } from "@/stores/app-sto
 import { draftOf, storeDraft, type DraftProps } from "./settings-draft"
 import { AboutSection } from "./sections/about-section"
 import { DeveloperSection } from "./sections/developer-section"
-import { EnergySection } from "./sections/energy-section"
 import { GeneralSection } from "./sections/general-section"
 import { InterfaceSection } from "./sections/interface-section"
 import { OpenAlexSection } from "./sections/openalex-section"
 import { PaletteSection } from "./sections/palette-section"
+import { ResourcesSection } from "./sections/resources-section"
 import { ScansSection } from "./sections/scans-section"
 import { SemanticScholarSection } from "./sections/semantic-scholar-section"
 import { SidebarSection } from "./sections/sidebar-section"
@@ -48,7 +48,7 @@ const SECTIONS: { id: SettingsSection; icon: LucideIcon; hasDraft: boolean }[] =
   { id: "sidebar", icon: PanelRight, hasDraft: true },
   { id: "scans", icon: ScanText, hasDraft: false },
   { id: "translation", icon: BookA, hasDraft: false },
-  { id: "energy", icon: Leaf, hasDraft: true },
+  { id: "resources", icon: Leaf, hasDraft: true },
   { id: "interface", icon: Languages, hasDraft: true },
   { id: "mcp", icon: Plug, hasDraft: false },
   { id: "about", icon: Info, hasDraft: false },
@@ -163,7 +163,7 @@ export function SettingsView({ section }: { section: SettingsSection }) {
               {section === "sidebar" && <SidebarSection {...draftProps} />}
               {section === "scans" && <ScansSection />}
               {section === "translation" && <TranslationSection />}
-              {section === "energy" && <EnergySection {...draftProps} />}
+              {section === "resources" && <ResourcesSection {...draftProps} />}
               {section === "interface" && <InterfaceSection {...draftProps} />}
               {section === "mcp" && <McpPanel />}
               {section === "about" && <AboutSection />}

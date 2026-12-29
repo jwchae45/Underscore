@@ -4,7 +4,7 @@ use super::chosen::{require_known, How, Pooling, Purpose};
 use super::engine::{environment, failed, nothing_kept, numbers_of, open, PAST};
 use super::formula::THREADS;
 use super::model::{Fetchable, Folders, MEANING, MEANING_TOKENS, MEANING_WEIGHTS};
-use super::{return_freed_memory, Presence, STAYS};
+use super::{return_freed_memory, ModelKind, Performance, Presence, STAYS};
 use crate::error::CoreError;
 use crate::facade::Core;
 use crate::geometry::Bounds;
@@ -258,10 +258,12 @@ impl Meanings<'_> {
     ) -> Result<T, CoreError> {
         let machine = self.core.ocr_machine();
         machine.require(Fetchable::Meanings)?;
+        let room = machine.room_for(ModelKind::Meanings).await;
         let mut loaded = machine.meanings.clone().lock_owned().await;
         let folders = machine.folders.clone();
         let model = self.model()?;
         let done = tokio::task::spawn_blocking(move || {
+            let _room = room;
             // Another process may have chosen another one.
             *loaded = loaded.take().filter(|loaded| loaded.reader.id == model);
             let loaded = match &mut *loaded {
@@ -276,6 +278,9 @@ impl Meanings<'_> {
             done
         });
         let done = done.await.map_err(failed)?;
+        if machine.performance() == Performance::Fast {
+            return done;
+        }
         let loaded = machine.meanings.clone();
         tokio::spawn(async move {
             tokio::time::sleep(STAYS).await;

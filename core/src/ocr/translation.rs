@@ -4,7 +4,7 @@ use super::chosen::{require_known, How, Purpose};
 use super::engine::{environment, failed, nothing_kept, numbers_of, open, PAST};
 use super::model::{Fetchable, Folders, TRANSLATION, TRANSLATION_TOKENS, TRANSLATION_WEIGHTS};
 use super::service::TranslationChoice;
-use super::{return_freed_memory, Presence};
+use super::{return_freed_memory, ModelKind, Presence};
 use crate::error::CoreError;
 use crate::facade::Core;
 use crate::vocabulary::Word;
@@ -59,7 +59,7 @@ pub enum Translated {
 
 #[derive(Default)]
 pub(super) struct Kept {
-    model: Arc<tokio::sync::Mutex<Option<Translator>>>,
+    pub(super) model: Arc<tokio::sync::Mutex<Option<Translator>>>,
     /// Counts what was asked for. Only the last is worth to go on with.
     asked: Arc<AtomicU64>,
 }
@@ -122,7 +122,7 @@ impl Translations<'_> {
     /// Stops what is being translated and takes the model out of memory.
     pub async fn end(&self) {
         self.stop();
-        *self.kept().model.lock().await = None;
+        self.core.ocr_machine().free(ModelKind::Translation).await;
         return_freed_memory();
     }
 
@@ -186,17 +186,21 @@ impl Translations<'_> {
     ) -> Result<T, CoreError> {
         let machine = self.core.ocr_machine();
         machine.require(Fetchable::Translation)?;
+        let room = machine.room_for(ModelKind::Translation).await;
         let mut loaded = self.kept().model.clone().lock_owned().await;
         let folders = machine.folders.clone();
-        let done = tokio::task::spawn_blocking(move || match &mut *loaded {
-            Some(model) => work(model),
-            empty => work(empty.insert(Translator::open(&folders)?)),
+        let done = tokio::task::spawn_blocking(move || {
+            let _room = room;
+            match &mut *loaded {
+                Some(model) => work(model),
+                empty => work(empty.insert(Translator::open(&folders)?)),
+            }
         });
         done.await.map_err(failed)?
     }
 }
 
-struct Translator {
+pub(super) struct Translator {
     model: Session,
     tokens: Tokenizer,
     before: String,

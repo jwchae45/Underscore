@@ -11,6 +11,7 @@ export {
   Globe as SiteIcon,
   Highlighter as HighlightIcon,
   Image as FloatsIcon,
+  Cpu as ModelsIcon,
   List as ContentsIcon,
   MessageSquareText as MemoIcon,
   Quote as ReferencesIcon,

@@ -10,6 +10,7 @@ mod gpu;
 mod meaning;
 mod model;
 mod order;
+mod resources;
 mod service;
 mod translation;
 
@@ -26,6 +27,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 use tokio::sync::Notify;
@@ -36,6 +38,10 @@ pub use formula::{Formula, Formulas, PageFormulas};
 pub use gpu::Gpu;
 pub use meaning::{Answers, Meanings, Passage};
 pub use model::OcrModel;
+pub(crate) use resources::in_background;
+pub use resources::{
+    InMemory, MemoryUse, ModelInMemory, ModelKind, Performance, ResourceState, Resources,
+};
 pub use service::{Service, ServiceKey, TranslationChoice};
 pub use translation::{Term, Translated, Translations};
 
@@ -252,6 +258,11 @@ pub(crate) struct Machine {
     in_background: formula::InBackground,
     meanings: meaning::Kept,
     translation: translation::Kept,
+    performance_file: PathBuf,
+    is_fast: AtomicBool,
+    /// Held by the one model that may be in memory.
+    alone: Arc<tokio::sync::Mutex<()>>,
+    translation_ended: Notify,
 }
 
 const CHOICE_FILE: &str = "ocr.json";
@@ -269,6 +280,9 @@ const STAYS: Duration = Duration::from_secs(20);
 
 impl Machine {
     pub fn new(shipped: Option<PathBuf>, app_config_dir: &Path) -> Machine {
+        let performance_file = app_config_dir.join(resources::PERFORMANCE_FILE);
+        // One that cannot be read is chosen again in the settings.
+        let performance = resources::stored_performance(&performance_file).unwrap_or_default();
         Machine {
             folders: Folders::new(shipped, app_config_dir),
             choice_file: app_config_dir.join(CHOICE_FILE),
@@ -278,6 +292,10 @@ impl Machine {
             in_background: Default::default(),
             meanings: Default::default(),
             translation: Default::default(),
+            performance_file,
+            is_fast: (performance == Performance::Fast).into(),
+            alone: Default::default(),
+            translation_ended: Notify::new(),
         }
     }
 
@@ -462,7 +480,8 @@ impl Ocr<'_> {
                 "page {page} has letters of its own"
             )));
         }
-        let mut loaded = self.core.ocr_machine().loaded.clone().lock_owned().await;
+        let room = machine.room_for(ModelKind::Scans).await;
+        let mut loaded = machine.loaded.clone().lock_owned().await;
         // Two readers of a paper ask for the same page.
         let kept = self.kept(paper_key, page).await?;
         if kept.is_some_and(|(with, lines)| with == model.as_str() && is_whole(&lines, model)) {
@@ -472,6 +491,7 @@ impl Ocr<'_> {
         let folders = self.core.ocr_machine().folders.clone();
         let gpu = self.choice()?.gpu;
         let read = tokio::task::spawn_blocking(move || {
+            let _room = room;
             let is_same = |loaded: &Loaded| loaded.model == model && loaded.gpu == gpu;
             *loaded = loaded.take().filter(is_same);
             let loaded = match &mut *loaded {
@@ -543,6 +563,9 @@ impl Ocr<'_> {
     }
 
     fn forget_model_later(&self) {
+        if self.core.ocr_machine().performance() == Performance::Fast {
+            return;
+        }
         let loaded = self.core.ocr_machine().loaded.clone();
         tokio::spawn(async move {
             tokio::time::sleep(STAYS).await;
