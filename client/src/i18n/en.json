@@ -255,6 +255,7 @@
     "open": "open access",
     "closed": "needs your own PDF",
     "pdfHint": "Title and authors are found from the PDF.",
+    "pdfNeedsKey": "Without an OpenAlex key, titles and authors are not filled in.",
     "ways": {
       "search": "Search",
       "address": "Address",

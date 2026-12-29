@@ -465,7 +465,7 @@ export interface SettingsPatch {
 export interface PageRead {
   paper_key: string
   page: number
-  kind: "scan" | "meanings" | "formulas"
+  kind: "scan" | "places" | "meanings" | "formulas"
   error: ErrorDto | null
 }
 /** Whether AI apps may use the library on this machine. */
@@ -583,6 +583,7 @@ export interface ResourceState {
 export interface BackgroundState {
   /** The paper that is being read. */
   paper_key: string | null
+  kind: PageRead["kind"] | null
   pages_left: number
   /** It waits for the power to be back. */
   is_saving_energy: boolean

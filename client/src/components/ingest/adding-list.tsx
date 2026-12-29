@@ -15,7 +15,7 @@ function StateIcon({ state }: Pick<Adding, "state">) {
   if (state === "working") return <Loader2 className="size-icon animate-spin" />
   if (state === "done") return <Check className="size-icon" />
   if (state === "failed") return <CircleAlert className="size-icon text-destructive" />
-  return <span className="size-icon" />
+  return <span className="block size-icon" />
 }
 
 /** The papers that are added together, and what became of each. */

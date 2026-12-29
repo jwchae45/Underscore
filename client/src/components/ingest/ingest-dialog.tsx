@@ -178,7 +178,11 @@ export function IngestDialog() {
         )}
         {way === "pdf" && (
           <div className="flex flex-col items-start gap-3">
-            <p className="text-muted-foreground">{t("ingest.pdfHint")}</p>
+            {openalex?.configured === false ? (
+              <Failure error={{ code: "credential", message: t("ingest.pdfNeedsKey") }} className="text-muted-foreground" />
+            ) : (
+              <p className="text-muted-foreground">{t("ingest.pdfHint")}</p>
+            )}
             <Button variant="outline" onClick={() => void addPdfs()} disabled={working}>
               <FileText />
               {t("ingest.choosePdfs")}

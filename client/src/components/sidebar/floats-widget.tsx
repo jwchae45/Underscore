@@ -86,6 +86,11 @@ export function FloatsWidget() {
   const paper = useReaderStore((s) => s.paper)
   const floats = useFloats()
   const error = useFloatSearch()?.error ?? null
+  // Many publishers do not name them in the PDF, and the model finds them page by page.
+  const hasModel = useAppStore((s) => s.formulaModel?.state === "ready")
+  const pagesRead = useReaderStore((s) => s.formulas.size)
+  const hasReadingFailed = useReaderStore((s) => s.formulaError !== null)
+  const isReading = hasModel && !hasReadingFailed && pagesRead < (paper?.pages.length ?? 0)
   const [pointed, setPointed] = useState<number | null>(null)
   const list = useStartAtPage(paper?.paper_key, floats.map(({ target }) => target.page))
 
@@ -99,7 +104,9 @@ export function FloatsWidget() {
     <WidgetFrame widget="floats" actions={<SearchAgain />}>
       {error !== null && <Failure error={error} className="px-4 py-2" />}
       <ExtractionNotice />
-      {paper?.extraction?.error === null && floats.length === 0 && <EmptyWidget>{t("floats.none")}</EmptyWidget>}
+      {paper?.extraction?.error === null && floats.length === 0 && (
+        <EmptyWidget>{isReading ? t("formulas.searched", { done: pagesRead, all: paper.pages.length }) : t("floats.none")}</EmptyWidget>
+      )}
       {floats.length > 0 && (
         <div ref={list} className="min-h-full" onPointerMove={follow} onPointerLeave={() => setPointed(null)}>
           {floats.map((float, i) => (

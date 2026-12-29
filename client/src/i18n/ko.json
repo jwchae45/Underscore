@@ -244,6 +244,7 @@
     "open": "PDF 받을 수 있음",
     "closed": "PDF 직접 필요",
     "pdfHint": "제목과 저자는 PDF에서 확인해 자동으로 채웁니다.",
+    "pdfNeedsKey": "OpenAlex 키가 없으면 제목과 저자가 채워지지 않습니다.",
     "ways": {
       "search": "검색",
       "address": "주소",

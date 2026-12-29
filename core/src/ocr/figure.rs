@@ -2,7 +2,7 @@
 
 use crate::extraction::{caption_on, FloatKind};
 use crate::geometry::Bounds;
-use crate::pdf::text::TextLine;
+use crate::pdf::text::{printed_lines, TextLine};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -125,11 +125,18 @@ pub(super) fn areas(regions: &[Region], lines: &[TextLine]) -> Vec<FloatArea> {
 }
 
 fn caption(region: &Region, lines: &[TextLine]) -> Option<Caption> {
-    let inside = lines
+    let mut inside: Vec<&TextLine> = lines
         .iter()
-        .filter(|line| region.bounds.contains(line.bounds.center()));
-    let first = inside.min_by(|a, b| a.bounds.y.total_cmp(&b.bounds.y))?;
-    let (kind, label, start) = caption_on(first, region.kind == RegionKind::Text)?;
+        .filter(|line| region.bounds.contains(line.bounds.center()))
+        .collect();
+    inside.sort_by(|a, b| a.bounds.y.total_cmp(&b.bounds.y));
+    let mut inside = inside.into_iter();
+    let (kind, label, mut start) = caption_on(inside.next()?, region.kind == RegionKind::Text)?;
+    if start.is_empty() {
+        // The name can have a line of its own.
+        let next = inside.next().map(std::slice::from_ref);
+        start = next.map(printed_lines).unwrap_or_default().concat();
+    }
     Some(Caption {
         kind,
         label,

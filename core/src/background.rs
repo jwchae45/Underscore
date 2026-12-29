@@ -6,7 +6,7 @@ use crate::ocr::{in_background, ModelState};
 use crate::turn::Turn;
 use serde::Serialize;
 use starship_battery::{Manager, State};
-use std::collections::{BTreeSet, HashSet};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
@@ -21,9 +21,11 @@ const RESTS: Duration = Duration::from_secs(30);
 pub enum Reading {
     /// The letters of a page that has none in the PDF.
     Scan,
+    /// Where the formulas, figures and tables of a page are.
+    Places,
     /// What the passages of a page mean.
     Meanings,
-    /// Where the formulas of a page are, or their LaTeX.
+    /// The LaTeX of the formulas of a page.
     Formulas,
 }
 
@@ -48,7 +50,9 @@ pub struct PageRead {
 pub struct BackgroundState {
     /// The paper that is being read.
     pub paper_key: Option<String>,
-    /// How many of its pages are left.
+    /// What is being read of it.
+    pub kind: Option<Reading>,
+    /// How many of its pages are left to be read for that.
     pub pages_left: usize,
     /// It waits for the power to be back.
     pub is_saving_energy: bool,
@@ -235,11 +239,8 @@ impl Background<'_> {
         while let Some((kind, page)) = self.nearest(paper_key, &left) {
             queue.known().state = BackgroundState {
                 paper_key: Some(paper_key.to_owned()),
-                pages_left: left
-                    .iter()
-                    .map(|(_, page)| page)
-                    .collect::<BTreeSet<_>>()
-                    .len(),
+                kind: Some(kind),
+                pages_left: left.iter().filter(|(other, _)| *other == kind).count(),
                 ..Default::default()
             };
             let tell = |error: Option<CoreError>| {
@@ -253,8 +254,16 @@ impl Background<'_> {
             let read = in_background(async {
                 match kind {
                     Reading::Scan => self.read_scan(paper_key, page).await,
+                    Reading::Places => {
+                        let formulas = self.core.formulas();
+                        let found = formulas.on_page_in_background(paper_key, page).await?;
+                        if found.iter().any(|formula| formula.latex.is_none()) {
+                            left.push((Reading::Formulas, page));
+                        }
+                        Ok(())
+                    }
                     Reading::Meanings => self.core.meanings().read(paper_key, page).await,
-                    Reading::Formulas => self.read_formulas(paper_key, page, || tell(None)).await,
+                    Reading::Formulas => self.read_formulas(paper_key, page).await,
                 }
             });
             let read = read.await;
@@ -284,18 +293,18 @@ impl Background<'_> {
         }
         if models.formulas {
             let searched = self.core.formulas().pages(paper_key).await?;
-            let is_read = |page: &i32| {
-                let mut searched = searched.iter();
-                searched.any(|s| s.page == *page && s.formulas.iter().all(|f| f.latex.is_some()))
-            };
             let pages = 1..=self.core.find().pages(paper_key).await?.len() as i32;
-            let unread = pages.filter(|page| !is_read(page));
-            left.extend(unread.map(|page| (Reading::Formulas, page)));
+            let unsearched = pages.filter(|page| !searched.iter().any(|s| s.page == *page));
+            left.extend(unsearched.map(|page| (Reading::Places, page)));
+            let unread = searched
+                .iter()
+                .filter(|s| s.formulas.iter().any(|f| f.latex.is_none()));
+            left.extend(unread.map(|s| (Reading::Formulas, s.page)));
         }
         Ok(left)
     }
 
-    /// Letters, then what they mean, then formulas, and near pages before far ones.
+    /// One kind after the other, and near pages before far ones.
     fn nearest(&self, paper_key: &str, left: &[(Reading, i32)]) -> Option<(Reading, i32)> {
         let known = self.core.background_queue().known();
         let looked_at = known
@@ -312,15 +321,9 @@ impl Background<'_> {
         ocr.read(paper_key, page, ocr.choice()?.model).await
     }
 
-    async fn read_formulas(
-        &self,
-        paper_key: &str,
-        page: i32,
-        found: impl Fn(),
-    ) -> Result<(), CoreError> {
+    async fn read_formulas(&self, paper_key: &str, page: i32) -> Result<(), CoreError> {
         let formulas = self.core.formulas();
         let on_page = formulas.on_page_in_background(paper_key, page).await?;
-        found();
         // One at a time, so that one the user asks for comes in between.
         for formula in on_page.iter().filter(|formula| formula.latex.is_none()) {
             formulas

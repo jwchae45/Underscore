@@ -28,7 +28,7 @@ struct Caption {
 fn caption(line: &str) -> Option<Caption> {
     let (word, rest) = line.trim().split_once(char::is_whitespace)?;
     let kind = match word.to_ascii_lowercase().as_str() {
-        "figure" | "fig." => FloatKind::Figure,
+        "figure" | "fig." | "fig" => FloatKind::Figure,
         "table" => FloatKind::Table,
         _ => return None,
     };
