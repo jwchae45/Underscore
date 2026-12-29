@@ -37,6 +37,7 @@ const CHART: f32 = 3.0;
 const CAPTION: f32 = 7.0;
 const IMAGE: f32 = 14.0;
 const TABLE: f32 = 21.0;
+const TEXT: f32 = 22.0;
 /// How far a letter may stand out of the area of its formula, in points.
 const MARGIN: f64 = 3.0;
 
@@ -577,6 +578,7 @@ impl Reader {
                 CHART | IMAGE => region(RegionKind::Picture),
                 TABLE => region(RegionKind::Table),
                 CAPTION => region(RegionKind::Caption),
+                TEXT => region(RegionKind::Text),
                 DISPLAYED | INLINE => formulas.push(Formula {
                     bounds,
                     is_display: place[0] == DISPLAYED,

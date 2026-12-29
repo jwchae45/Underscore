@@ -52,10 +52,10 @@ fn caption(line: &str) -> Option<Caption> {
 }
 
 /// The figure or table that the first line of a caption names, its name as it is printed, and the
-/// rest of the line.
-pub(crate) fn caption_on(line: &TextLine) -> Option<(FloatKind, String, String)> {
+/// rest of the line. With `is_text`, only a line that no sentence begins with.
+pub(crate) fn caption_on(line: &TextLine, is_text: bool) -> Option<(FloatKind, String, String)> {
     let text = printed_lines(std::slice::from_ref(line));
-    let caption = caption(text.first()?)?;
+    let caption = caption(text.first()?).filter(|caption| caption.is_closed || !is_text)?;
     Some((caption.kind, caption.label, caption.start))
 }
 

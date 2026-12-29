@@ -11,9 +11,11 @@ pub(super) enum RegionKind {
     Picture,
     Table,
     Caption,
+    /// The model takes some captions for it.
+    Text,
 }
 
-/// A part of a page that is not running text.
+/// A part of a page.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(super) struct Region {
     pub kind: RegionKind,
@@ -51,10 +53,20 @@ struct Caption {
 /// ways to place them, the one counts that gives something to each caption and leaves the least
 /// over. No caption has an area when two ways are as good, or none gives each caption something.
 pub(super) fn areas(regions: &[Region], lines: &[TextLine]) -> Vec<FloatArea> {
-    let (captions, bodies): (Vec<&Region>, Vec<&Region>) = regions
-        .iter()
-        .partition(|region| region.kind == RegionKind::Caption);
-    let named: Vec<Caption> = captions.iter().filter_map(|c| named(c, lines)).collect();
+    let (mut captions, mut texts, mut bodies) = (Vec::new(), Vec::new(), Vec::new());
+    for region in regions {
+        match region.kind {
+            RegionKind::Caption => captions.push(region),
+            RegionKind::Text => texts.push(region),
+            RegionKind::Picture | RegionKind::Table => bodies.push(region),
+        }
+    }
+    let mut named: Vec<Caption> = captions.iter().filter_map(|c| caption(c, lines)).collect();
+    for text in texts.into_iter().filter_map(|text| caption(text, lines)) {
+        if !named.iter().any(|caption| caption.label == text.label) {
+            named.push(text);
+        }
+    }
     let has = |kind| named.iter().any(|caption| caption.kind == kind);
     let sides = |kind| match has(kind) {
         true => &[Side::Above, Side::Below][..],
@@ -112,12 +124,12 @@ pub(super) fn areas(regions: &[Region], lines: &[TextLine]) -> Vec<FloatArea> {
     named.into_iter().zip(owned).map(area).collect()
 }
 
-fn named(region: &Region, lines: &[TextLine]) -> Option<Caption> {
+fn caption(region: &Region, lines: &[TextLine]) -> Option<Caption> {
     let inside = lines
         .iter()
         .filter(|line| region.bounds.contains(line.bounds.center()));
     let first = inside.min_by(|a, b| a.bounds.y.total_cmp(&b.bounds.y))?;
-    let (kind, label, start) = caption_on(first)?;
+    let (kind, label, start) = caption_on(first, region.kind == RegionKind::Text)?;
     Some(Caption {
         kind,
         label,
