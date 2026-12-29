@@ -1,0 +1,11 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "notes",
+  "description": "The hidden window that prints notes: core commands",
+  "windows": [
+    "notes"
+  ],
+  "permissions": [
+    "core:default"
+  ]
+}

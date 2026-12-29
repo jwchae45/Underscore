@@ -1,0 +1,140 @@
+//! Tells which of the pictures and tables on a page belong to which caption.
+
+use crate::extraction::{caption_on, FloatKind};
+use crate::geometry::Bounds;
+use crate::pdf::text::TextLine;
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum RegionKind {
+    Picture,
+    Table,
+    Caption,
+}
+
+/// A part of a page that is not running text.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub(super) struct Region {
+    pub kind: RegionKind,
+    pub bounds: Bounds,
+}
+
+/// Where a figure or a table is on its page, with its caption.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct FloatArea {
+    pub kind: FloatKind,
+    /// As it is printed, such as `Figure 3`.
+    pub label: String,
+    pub bounds: Bounds,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Side {
+    Above,
+    Below,
+}
+
+struct Caption {
+    kind: FloatKind,
+    label: String,
+    bounds: Bounds,
+}
+
+/// The captions of one kind stand on the same side of what they name on the whole page. Of the
+/// ways to place them, the one counts that gives something to each caption and leaves the least
+/// over. Empty when two ways are as good, or none gives each caption something.
+pub(super) fn areas(regions: &[Region], lines: &[TextLine]) -> Vec<FloatArea> {
+    let (captions, bodies): (Vec<&Region>, Vec<&Region>) = regions
+        .iter()
+        .partition(|region| region.kind == RegionKind::Caption);
+    let named: Vec<Caption> = captions.iter().filter_map(|c| named(c, lines)).collect();
+    let has = |kind| named.iter().any(|caption| caption.kind == kind);
+    let sides = |kind| match has(kind) {
+        true => &[Side::Above, Side::Below][..],
+        false => &[Side::Below][..],
+    };
+    let mut best: Option<(usize, Vec<Vec<Bounds>>)> = None;
+    let mut is_only = true;
+    for figures in sides(FloatKind::Figure) {
+        for tables in sides(FloatKind::Table) {
+            let side = |kind| match kind {
+                FloatKind::Figure => *figures,
+                FloatKind::Table => *tables,
+            };
+            let mut owned = vec![Vec::new(); named.len()];
+            for body in &bodies {
+                if let Some(owner) = owner(body, &named, side) {
+                    owned[owner].push(body.bounds);
+                }
+            }
+            if owned.iter().any(Vec::is_empty) {
+                continue;
+            }
+            let count = owned.iter().map(Vec::len).sum();
+            match &best {
+                Some((most, _)) if count < *most => {}
+                Some((most, _)) if count == *most => is_only = false,
+                _ => (best, is_only) = (Some((count, owned)), true),
+            }
+        }
+    }
+    let Some((_, owned)) = best.filter(|_| is_only) else {
+        return Vec::new();
+    };
+    let area = |(caption, bodies): (Caption, Vec<Bounds>)| {
+        let whole = bodies.iter().fold(caption.bounds, |a, b| a.union(b));
+        // The names of the parts of a figure, such as "(a) Loss", are captions too.
+        let parts = captions.iter().map(|part| part.bounds);
+        let parts = parts.filter(|part| whole.contains(part.center()));
+        FloatArea {
+            kind: caption.kind,
+            label: caption.label,
+            bounds: parts.fold(whole, |a, b| a.union(&b)),
+        }
+    };
+    named.into_iter().zip(owned).map(area).collect()
+}
+
+fn named(region: &Region, lines: &[TextLine]) -> Option<Caption> {
+    let inside = lines
+        .iter()
+        .filter(|line| region.bounds.contains(line.bounds.center()));
+    let first = inside.min_by(|a, b| a.bounds.y.total_cmp(&b.bounds.y))?;
+    let (kind, label) = caption_on(first)?;
+    Some(Caption {
+        kind,
+        label,
+        bounds: region.bounds,
+    })
+}
+
+/// The next caption above or below in the same column, as far as it stands on that side.
+fn owner(body: &Region, captions: &[Caption], side: impl Fn(FloatKind) -> Side) -> Option<usize> {
+    let middle = body.bounds.center().y;
+    let in_column = |caption: &Caption| {
+        let (a, b) = (&caption.bounds, &body.bounds);
+        a.x < b.x + b.w && b.x < a.x + a.w
+    };
+    let next = |wanted: Side| {
+        let gap = |caption: &Caption| match wanted {
+            Side::Above => middle - caption.bounds.center().y,
+            Side::Below => caption.bounds.center().y - middle,
+        };
+        let beside = captions.iter().enumerate();
+        beside
+            .filter(|(_, caption)| in_column(caption) && gap(caption) > 0.0)
+            .min_by(|(_, a), (_, b)| gap(a).total_cmp(&gap(b)))
+            .filter(|(_, caption)| side(caption.kind) == wanted)
+    };
+    let fits =
+        |caption: &Caption| (caption.kind == FloatKind::Table) == (body.kind == RegionKind::Table);
+    match (next(Side::Above), next(Side::Below)) {
+        (Some(above), Some(below)) => match (fits(above.1), fits(below.1)) {
+            (true, false) => Some(above.0),
+            (false, true) => Some(below.0),
+            _ => None,
+        },
+        (one, other) => one.or(other).map(|(at, _)| at),
+    }
+}

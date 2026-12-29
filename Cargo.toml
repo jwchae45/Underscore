@@ -1,0 +1,13 @@
+[workspace]
+resolver = "2"
+members = ["core", "client/src-tauri", "mcp"]
+
+# Without this a debug build takes over 400 ms to encode the picture of one page.
+[profile.dev.package.image]
+opt-level = 3
+
+[profile.dev.package.png]
+opt-level = 3
+
+[profile.dev.package.fdeflate]
+opt-level = 3

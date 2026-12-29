@@ -1,0 +1,163 @@
+letters.bin holds how often strings of up to six letters stand in the text of the papers below. It holds none of their
+text itself. Each of them is under the Creative Commons Attribution 4.0 International licence by the statement of arXiv,
+https://creativecommons.org/licenses/by/4.0/
+
+Ullah, Aslam. A Review of Blockchain-based Smart Grid: Applications,Opportunities, and Future Directions. https://arxiv.org/abs/2002.05650
+Doshi, Kiran. A Framework for Fluid Motion Estimation using a Constraint-Based Refinement Approach. https://arxiv.org/abs/2011.12267
+Doshi, Kiran. Nonlinear Evolutionary PDE-Based Refinement of Optical Flow. https://arxiv.org/abs/2102.00487
+Kurisu. On the estimation of locally stationary functional time series. https://arxiv.org/abs/2105.11873
+Radloff, Weissbach, Reinke, Doblhammer. A consistent nonparametric test of the effect of dementia duration on mortality. https://arxiv.org/abs/2106.03372
+Lyu, Nguyen, Ishwar, Scheutz, Aeron. Barycentric-alignment and reconstruction loss minimization for domain generalization. https://arxiv.org/abs/2109.01902
+Agrawal, Del Maestro, Johnston, Ostrowski. A Group-Equivariant Autoencoder for Identifying Spontaneously Broken Symmetries. https://arxiv.org/abs/2202.06319
+Ren, Li, Wu, Wu, Lei and others. DECLOAK: Enable Secure and Cheap Multi-Party Transactions on Legacy Blockchains by a Minimally Trusted TEE Network. https://arxiv.org/abs/2202.10206
+Bessonov, Denisov. Szego condition, scattering, and vibration of Krein strings. https://arxiv.org/abs/2203.07132
+Huang, Mabrouk, Gompper, Sabass. Sparse inference and active learning of stochastic differential equations from data. https://arxiv.org/abs/2203.11010
+Schaeffer, Liu, Du, Linderman, Fiete. Streaming Inference for Infinite Non-Stationary Clustering. https://arxiv.org/abs/2205.01212
+Moriya, Noda. Time Instability of the Fama-French Multifactor Models: An International Evidence. https://arxiv.org/abs/2208.01270
+Chen, Cheng, Lee, Tsao, Wang. A Training and Inference Strategy Using Noisy and Enhanced Speech as Target for Speech Enhancement without Clean Speech. https://arxiv.org/abs/2210.15368
+Baitulmal, Adem. Why Should and How Can Quantum Technologies Be Leveraged at National Levels?. https://arxiv.org/abs/2212.08040
+Uthus, Ni. RISE: Leveraging Retrieval Techniques for Summarization Evaluation. https://arxiv.org/abs/2212.08775
+Hou, Cao, Wang, Liu, Yang, Zaiane. Self-supervised Domain Adaptation for Breaking the Limits of Low-quality Fundus Image Quality Enhancement. https://arxiv.org/abs/2301.06943
+Kramer. Information Rates for Channels with Fading, Side Information and Adaptive Codewords. https://arxiv.org/abs/2302.02903
+Friedrich, Margaritella, Smeekes. High-Dimensional Granger Causality for Climatic Attribution. https://arxiv.org/abs/2302.03996
+Golroudbari, Sabour. Generalizable End-to-End Deep Learning Frameworks for Real-Time Attitude Estimation Using 6DoF Inertial Measurement Units. https://arxiv.org/abs/2302.06037
+Koya, Li. Multifunctional Charge Transfer Plasmon Sensors. https://arxiv.org/abs/2303.06901
+Ashyani, Wu, Hsu, Nordling. An analysis of $\mathbb{P}$-invariance and dynamical compensation properties from a control perspective. https://arxiv.org/abs/2303.10996
+Ge, Huang, Lu, Liang, Baggioli, Feng. Observation of fast sound in two-dimensional dusty plasma liquids. https://arxiv.org/abs/2303.16718
+Valentini, Christensen, Popovski, Chiani. Reliable Quantum Communications based on Asymmetry in Distillation and Coding. https://arxiv.org/abs/2305.00949
+Cohn, Song, Zubizarreta. Risk Set Matched Difference-in-Differences for the Analysis of Effect Modification in an Observational Study on the Impact of Gun Violence on Health Outcomes. https://arxiv.org/abs/2305.04143
+Shimizu, Chu, Li, Kurohashi. Towards Speech Dialogue Translation Mediating Speakers of Different Languages. https://arxiv.org/abs/2305.09210
+Qiu. Tensor Products and Hyperdimensional Computing. https://arxiv.org/abs/2305.10572
+Castagnetti, Pegatoquet, Miramond. Neural information coding for efficient spike-based image denoising. https://arxiv.org/abs/2305.11898
+Shafik, Rahman, Wheeldon, Granmo, Yakovlev. Energy-frugal and Interpretable AI Hardware Design using Learning Automata. https://arxiv.org/abs/2305.11928
+Li, Solorzano, Wei, McCarthy. Technical outlier detection via convolutional variational autoencoder for the ADMANI breast mammogram dataset. https://arxiv.org/abs/2305.12068
+Lee. Game-Theoretical Analysis of Reviewer Rewards in Peer-Review Journal Systems: Analysis and Experimental Evaluation using Deep Reinforcement Learning. https://arxiv.org/abs/2305.12088
+Lari. Matched-Filter Design to Improve Self-Interference Cancellation in Full-Duplex Communication Systems. https://arxiv.org/abs/2305.12101
+Sun. Meta Neural Coordination. https://arxiv.org/abs/2305.12109
+Alipour. The dual reciprocity boundary elements method for one-dimensional nonlinear parabolic partial differential equations. https://arxiv.org/abs/2305.12210
+Schoots, Cope. Low-Entropy Latent Variables Hurt Out-of-Distribution Performance. https://arxiv.org/abs/2305.12238
+Cope. Real-time Evolution of Multicellularity with Artificial Gene Regulation. https://arxiv.org/abs/2305.12249
+Chang, Yao, Gon, Yu, McCallum. Revisiting the Architectures like Pointer Networks to Efficiently Improve the Next Word Distribution, Summarization Factuality, and Beyond. https://arxiv.org/abs/2305.12289
+Zhao, Botterud, Ilic. Uniform Pricing vs Pay as Bid in 100%-Renewables Electricity Markets: A Game-theoretical Analysis. https://arxiv.org/abs/2305.12309
+Yang, Khademi, Xu, Pryzant, Fang and others. i-Code V2: An Autoregressive Generation Framework over Vision, Language, and Speech Data. https://arxiv.org/abs/2305.12311
+Zhang, Hiki, Funahashi, Kobayashi. Mol-PECO: a deep learning model to predict human olfactory perception from molecular structures. https://arxiv.org/abs/2305.12424
+Liu, Bi, Li, Chen, Yang, Sun. Communication Efficient Federated Learning for Multilingual Neural Machine Translation with Adapter. https://arxiv.org/abs/2305.12449
+Mandal, Roy, Ahamed. Sharp bounds for second Hankel determinant of logarithmic coefficients for certain classes of univalent functions. https://arxiv.org/abs/2305.12500
+Drysdale. A parametric distribution for exact post-selection inference with data carving. https://arxiv.org/abs/2305.12581
+Huang, Ren, Chen, Kržmanc, Zeng and others. PRODIGY: Enabling In-context Learning Over Graphs. https://arxiv.org/abs/2305.12600
+Zanger-Tishler, Nyarko, Goel. Risk Scores, Label Bias, and Everything but the Kitchen Sink. https://arxiv.org/abs/2305.12638
+Liang, Wu. Mist: Towards Improved Adversarial Examples for Diffusion Models. https://arxiv.org/abs/2305.12683
+Han, He, Yu, Du, Tong, Ji. Logical Entity Representation in Knowledge-Graphs for Differentiable Rule Learning. https://arxiv.org/abs/2305.12738
+K, Kennedy, Saniee. Fair Allocation in Crowd-Sourced Systems. https://arxiv.org/abs/2305.12756
+Goldfarb-Tarrant, Ungless, Balkir, Blodgett. This Prompt is Measuring <MASK>: Evaluating Bias Evaluation in Language Models. https://arxiv.org/abs/2305.12757
+Cheng, Zheng, Qinglin, Wang, Chen, Chen. Exploring Speaker-Related Information in Spoken Language Understanding for Better Speaker Diarization. https://arxiv.org/abs/2305.12927
+Cruickshank, Zhu, Bastian. Analysis of Media Writing Style Bias through Text-Embedding Networks. https://arxiv.org/abs/2305.13098
+Schlungbaum, Lindner. Detecting a periodic signal by a population of spiking neurons in the weakly nonlinear response regime. https://arxiv.org/abs/2305.13100
+Bensalem, Ipek, Jukan. Scaling Serverless Functions in Edge Networks: A Reinforcement Learning Approach. https://arxiv.org/abs/2305.13130
+Jing, Chang, Yang, Xie, Triantafyllopoulos, Schuller. U-DiT TTS: U-Diffusion Vision Transformer for Text-to-Speech. https://arxiv.org/abs/2305.13195
+Paulsen, Casey. Sequential Transfer Learning to Decode Heard and Imagined Timbre from fMRI Data. https://arxiv.org/abs/2305.13226
+Uppaal, Hu, Li. Is Fine-tuning Needed? Pre-trained Language Models Are Near Perfect for Out-of-Domain Detection. https://arxiv.org/abs/2305.13282
+Gila, Goodrich, Tarjan. Zip-zip Trees: Making Zip Trees More Balanced, Biased, Compact, or Persistent. https://arxiv.org/abs/2307.07660
+Abouee-Mehrizi, Mirjalili, Sarhangian. Platelet Inventory Management with Approximate Dynamic Programming. https://arxiv.org/abs/2307.09395
+Tang, Xing, Yang. Enhancing Super-Resolution Networks through Realistic Thick-Slice CT Simulation. https://arxiv.org/abs/2307.10182
+Chalub, Doutor, Patrício, Soares. Social \textit{vs.} individual age-dependent costs of imperfect vaccination. https://arxiv.org/abs/2309.06336
+Zhang, Wang, Li, Shou, Chen and others. Draft & Verify: Lossless Large Language Model Acceleration via Self-Speculative Decoding. https://arxiv.org/abs/2309.08168
+Xu, Zheng. Neural Feature Learning in Function Space. https://arxiv.org/abs/2309.10140
+Zheng, Shen, Tang, Luo, Hu and others. Learning from models beyond fine-tuning. https://arxiv.org/abs/2310.08184
+Wei, Kreačić, Wang, Yin, Chien and others. On the Inherent Privacy Properties of Discrete Denoising Diffusion Models. https://arxiv.org/abs/2310.15524
+Troisemaine, Reiffers-Masson, Gosselin, Lemaire, Vaton. A Practical Approach to Novel Class Discovery in Tabular Data. https://arxiv.org/abs/2311.05440
+Saha, Kayal. Copula-based extropy measures, properties and dependence in bivariate distributions. https://arxiv.org/abs/2311.08061
+Mancinelli, Remes, de Croon, Smeur. Unified incremental nonlinear controller for the transition control of a hybrid dual-axis tilting rotor quad-plane. https://arxiv.org/abs/2311.09185
+Shi, Golestanian, Vilfan. Mutual information as a measure of mixing efficiency in viscous fluids. https://arxiv.org/abs/2311.09840
+Bourriez, Bendidi, Cohen, Watkinson, Sanchez and others. ChAda-ViT : Channel Adaptive Attention for Joint Representation Learning of Heterogeneous Microscopy Images. https://arxiv.org/abs/2311.15264
+Chandravamsi, Frankel. High Resolution Optimized High-Order Schemes for Discretization of Non-Linear Straight and Mixed Second Derivative Terms. https://arxiv.org/abs/2312.12069
+Xu, Han, Lou, Kossaifi, Ramanathan and others. Equivariant Graph Neural Operator for Modeling 3D Dynamics. https://arxiv.org/abs/2401.11037
+Badia, Martorell, Verdugo. Space-time unfitted finite elements on moving explicit geometry representations. https://arxiv.org/abs/2401.12649
+Rozado. The Political Preferences of LLMs. https://arxiv.org/abs/2402.01789
+Keswani, Mehrotra, Celis. Fair Classification with Partial Feedback: An Exploration-Based Data Collection Approach. https://arxiv.org/abs/2402.11338
+Kamuni, Chintala, Kunchakuri, Narasimharaju, Kumar. Advancing Audio Fingerprinting Accuracy Addressing Background Noise and Distortion Challenges. https://arxiv.org/abs/2402.13957
+Yu, Gao, Yao, Wang, Ye and others. KIEval: A Knowledge-grounded Interactive Evaluation Framework for Large Language Models. https://arxiv.org/abs/2402.15043
+Yang, Duan, Zhang, Jo, Zhou and others. NeuSpeech: Decode Neural signal as Speech. https://arxiv.org/abs/2403.01748
+Jin, Borovik, Döhring, Ebinger, Müller, Schippers. Experimental and theoretical total cross sections for single and double ionization of the open-$4d$-shell ions Xe$^{12+}$, Xe$^{13+}$, and Xe$^{14+}$ by electron impact. https://arxiv.org/abs/2403.04042
+Kassem, Mahmoud, Mireshghallah, Kim, Tsvetkov and others. Alpaca against Vicuna: Using LLMs to Uncover Memorization of LLMs. https://arxiv.org/abs/2403.04801
+von der Assen, Sharif, Feng, Killer, Bovet, Stiller. Asset-centric Threat Modeling for AI-based Systems. https://arxiv.org/abs/2403.06512
+Xu, Zhu, Li, He, Wang and others. Consistency Model is an Effective Posterior Sample Approximation for Diffusion Inverse Solvers. https://arxiv.org/abs/2403.12063
+Burns. Semantically-correlated memories in a dense associative model. https://arxiv.org/abs/2404.07123
+Zhou, Ye, Lee, Xie, Zhang. Boosting Model Resilience via Implicit Adversarial Data Augmentation. https://arxiv.org/abs/2404.16307
+Simmons-Edler, Badman, Longpre, Rajan. AI-Powered Autonomous Weapons Risk Geopolitical Instability and Threaten AI Research. https://arxiv.org/abs/2405.01859
+Lin, Zi, Li, Li. New Aspects of Analyzing Amyloid Fibrils. https://arxiv.org/abs/2405.14370
+Arnaboldi, Dandi, Krzakala, Pesce, Stephan. Repetita Iuvant: Data Repetition Allows SGD to Learn High-Dimensional Multi-Index Functions. https://arxiv.org/abs/2405.15459
+Wang, Mai, Janowicz, Lao. MC-GTA: Metric-Constrained Model-Based Clustering using Goodness-of-fit Tests with Autocorrelations. https://arxiv.org/abs/2405.18395
+Uehara, Zhao, Hajiramezanali, Scalia, Eraslan and others. Bridging Model-Based Optimization and Generative Modeling via Conservative Fine-Tuning of Diffusion Models. https://arxiv.org/abs/2405.19673
+Ben-Haim, Givli, Or, Gat. Multistable Physical Neural Networks. https://arxiv.org/abs/2406.00082
+Ekle, Eberle. Anomaly Detection in Dynamic Graphs: A Comprehensive Survey. https://arxiv.org/abs/2406.00134
+Bilous, Thirion, Menke, Haverkort, Pálffy, Hansmann. Neural-network-supported basis optimizer for the configuration interaction problem in quantum many-body clusters: Feasibility study and numerical proof. https://arxiv.org/abs/2406.00151
+Short, Malaspina, Chasapis, Verniero. Quiescent Solar Wind Regions in the Near-Sun Environment: Properties and Radial Evolution. https://arxiv.org/abs/2406.00174
+Del Monte, Longhi. Monodromies of Second Order $q$-difference Equations from the WKB Approximation. https://arxiv.org/abs/2406.00175
+Guo, Zhao. Hybrid attention structure preserving network for reconstruction of under-sampled OCT images. https://arxiv.org/abs/2406.00279
+Kawarabayashi, Thorup, Yoneda. Better coloring of 3-colorable graphs. https://arxiv.org/abs/2406.00357
+Bellotti, Cherchik, Willmann, Lomax, Weber, Hrbacek. Clinical utility of automatic treatment planning for proton therapy of head-and-neck cancer patients using JulianA. https://arxiv.org/abs/2406.00511
+Zhou. Portfolio Optimization with Robust Covariance and Conditional Value-at-Risk Constraints. https://arxiv.org/abs/2406.00610
+Rakotomalala, Paillat, Feder, Avadí, Thuriès and others. A lexicon obtained and validated by a data-driven approach for organic residues valorization in emerging and developing countries. https://arxiv.org/abs/2406.00682
+Heering, Lansdown, Metsch. Maximum Erdős-Ko-Rado sets of chambers and their antidesigns in vector-spaces of even dimension. https://arxiv.org/abs/2406.00740
+Ahad. Developing an efficient corpus using Ensemble Data cleaning approach. https://arxiv.org/abs/2406.00789
+Lee, Lee, Jun, Kim. Expanding the Attack Scenarios of SAE J1939: A Comprehensive Analysis of Established and Novel Vulnerabilities in Transport Protocol. https://arxiv.org/abs/2406.00810
+Zhang, Dutson, Boominathan, Gupta, Veeraraghavan. Streaming quanta sensors for online, high-performance imaging and vision. https://arxiv.org/abs/2406.00859
+Zhang. Non-reductive special cycles and Twisted Arithmetic Fundamental Lemma. https://arxiv.org/abs/2406.00986
+Dong, Zhu, Shan, Qiao, Yang and others. An Advanced Reinforcement Learning Framework for Online Scheduling of Deferrable Workloads in Cloud Computing. https://arxiv.org/abs/2406.01047
+von Däniken, Deriu, Tuggener, Cieliebak. Favi-Score: A Measure for Favoritism in Automated Preference Ratings for Generative AI Evaluation. https://arxiv.org/abs/2406.01131
+Dumont, Tarniceriu. Pattern Formation in a Spiking Neural-Field of Renewal Neurons. https://arxiv.org/abs/2406.01167
+Jin, Lin, Gao, Qi, Zhou. Sparse Focus Network for Multi-Source Remote Sensing Data Classification. https://arxiv.org/abs/2406.01245
+Zhuang, Zeng, Chen. DumpKV: Learning based lifetime aware garbage collection for key value separation in LSM-tree. https://arxiv.org/abs/2406.01250
+Gage. A new trick for for Santalo's integral geometric proof of the strong Bonnesen inequality. https://arxiv.org/abs/2406.01308
+Barbarani, Vaccarino, Trivigno, Guerra, Berton, Masone. Scale-Free Image Keypoints Using Differentiable Persistent Homology. https://arxiv.org/abs/2406.01315
+Hirsch. Corps: A Core Calculus of Hierarchical Choreographic Programming. https://arxiv.org/abs/2406.01456
+Alves, Alves, Camelo, de Feitosa, Monteiro, Cavalcanti. Experimental comparison of 5G SDR platforms: srsRAN x OpenAirInterface. https://arxiv.org/abs/2406.01485
+Wang, Beltrame. MOSEAC: Streamlined Variable Time Step Reinforcement Learning. https://arxiv.org/abs/2406.01521
+Shyam, Pilault, Shepperd, Anthony, Millidge. Tree Attention: Topology-aware Decoding for Long-Context Attention on GPU clusters. https://arxiv.org/abs/2408.04093
+Feng, Du, Zhao, Li. AgentMove: A Large Language Model based Agentic Framework for Zero-shot Next Location Prediction. https://arxiv.org/abs/2408.13986
+Markó. The Green Peace Dividend: the Effects of Militarization on Emissions and the Green Transition. https://arxiv.org/abs/2408.16419
+Papaioannou, Benetos, Potamianos. LC-Protonets: Multi-Label Few-Shot Learning for World Music Audio Tagging. https://arxiv.org/abs/2409.11264
+Ferracci, Goldmann, Hinel, Passino. Targeted synthetic data generation for tabular data via hardness characterization. https://arxiv.org/abs/2410.00759
+Idnay, Xu, Adams, Adibuzzaman, Anderson and others. Environment Scan of Generative AI Infrastructure for Clinical and Translational Science. https://arxiv.org/abs/2410.12793
+Gerogiannis, Huang, Veeravalli. Is Prior-Free Black-Box Non-Stationary Reinforcement Learning Feasible?. https://arxiv.org/abs/2410.13772
+Sarkango, Szalay, Damiano, Sulaiman, Delamere and others. Corotation-bounce resonance of ions in Jupiter's magnetosphere. https://arxiv.org/abs/2410.17304
+Luo, Cao, Liu, Wang, Wong and others. Dynamic Guided and Domain Applicable Safeguards for Enhanced Security in Large Language Models. https://arxiv.org/abs/2410.17922
+Szymkowiak, Jakubowska, Malarz, Smolak-Dyżewska, Zięba and others. Neural Surface Priors for Editable Gaussian Splatting. https://arxiv.org/abs/2411.18311
+Aranguri, Insulla. Phase-aware Training Schedule Simplifies Learning in Flow-Based Generative Models. https://arxiv.org/abs/2412.07972
+Lam, Gaido, Papi, Bentivogli, Haddow. Prepending or Cross-Attention for Speech-to-Text? An Empirical Comparison. https://arxiv.org/abs/2501.02370
+Braun, Bushnaq, Heimersheim, Mendel, Sharkey. Interpretability in Parameter Space: Minimizing Mechanistic Description Length with Attribution-based Parameter Decomposition. https://arxiv.org/abs/2501.14926
+Yan, Wang, Qu, Du, Zhang and others. TEST-V: TEst-time Support-set Tuning for Zero-shot Video Classification. https://arxiv.org/abs/2502.00426
+Huang, Erfani, Li, Ma, Bailey. Detecting Backdoor Samples in Contrastive Language Image Pretraining. https://arxiv.org/abs/2502.01385
+Liang, Chan, Thaker, Luo, Vidal. KDA: A Knowledge-Distilled Attacker for Generating Diverse Prompts to Jailbreak LLMs. https://arxiv.org/abs/2502.05223
+Stooke, Prabhavalkar, Sim, Mengibar. Aligner-Encoders: Self-Attention Transformers Can Be Self-Transducers. https://arxiv.org/abs/2502.05232
+Brice, Henzinger, Thejaswini. Finding equilibria: simpler for pessimists, simplest for optimists. https://arxiv.org/abs/2502.05316
+Orii, Harrington, Gitome, Cheruiyot, Bukusi and others. Supporting Contraceptive Decision-Making in the Intermediated Pharmacy Setting in Kenya. https://arxiv.org/abs/2502.05323
+Cheung, Porsev, Filin, Safronova, Wehrheim and others. Finding the ultra-narrow $^3\!P_2 \rightarrow \, ^3\!P_0$ electric quadrupole transition in Ni$^{12+}$ ion for an optical clock. https://arxiv.org/abs/2502.05386
+He, Wei, Jin. Modeling of Core Loss Based on Machine Learning and Deep Learning. https://arxiv.org/abs/2502.05487
+Ilyas, Hayat, Azam. Counting Tree-Like Multigraphs with a Given Number of Vertices and Multiple Edges. https://arxiv.org/abs/2502.05529
+Bollati, Natale, Semitiel, Tarzia. Relationship among solutions for three-phase change problems with Robin, Dirichlet, and Neumann boundary conditions. https://arxiv.org/abs/2502.05545
+Bhagu, Anderson, Grant, Mohammadigoushki. Nuclear Magnetic Resonance Study of Monoclonal Antibodies Near an Oil-Water Interface. https://arxiv.org/abs/2502.05563
+Awasthi, Abrar, Smolyak, Frias-Martinez. From "I have nothing to hide" to "It looks like stalking": Measuring Americans' Level of Comfort with Individual Mobility Features Extracted from Location Data. https://arxiv.org/abs/2502.05686
+Bringmann, Fischer, Haeupler, Latypov. Near-Optimal Directed Low-Diameter Decompositions. https://arxiv.org/abs/2502.05687
+Talebi, Zhou. Graph Neural Networks for Efficient AC Power Flow Prediction in Power Grids. https://arxiv.org/abs/2502.05702
+Nigam, Dubey, Sharma, Shallum, Ghosh, Bhattacharya. LegalSeg: Unlocking the Structure of Indian Legal Judgments Through Rhetorical Role Classification. https://arxiv.org/abs/2502.05836
+Ali, Banerjee, Jain, Prasad. Fairness Driven Slot Allocation Problem in Billboard Advertisement. https://arxiv.org/abs/2502.05851
+Greenlees. Rational SU(3)-equivariant cohomology theories. https://arxiv.org/abs/2502.06017
+Chen, Gao, Hu, Minamizawa, Pai. Living Bento: Heartbeat-Driven Noodles for Enriched Dining Dynamics. https://arxiv.org/abs/2502.06069
+Tanaka. Cutoff for congestion dynamics and related generalized exclusion processes. https://arxiv.org/abs/2502.06071
+Esmaili, Puma, Ludlow, Jobbova. Compounding Effect of Harsh Climate and Societal Disruptions on Food Prices in Early Modern Europe. https://arxiv.org/abs/2502.06080
+Khosravirad. Rateless Joint Source-Channel Coding, and a Blueprint for 6G Semantic Communications System Design. https://arxiv.org/abs/2502.06095
+Liu, Hu, Yin, Pan, Yin and others. Col-OLHTR: A Novel Framework for Multimodal Online Handwritten Text Recognition. https://arxiv.org/abs/2502.06100
+Kazari, Chen, Shakeri. Scaling Public Health Text Annotation: Zero-Shot Learning vs. Crowdsourcing for Improved Efficiency and Labeling Accuracy. https://arxiv.org/abs/2502.06150
+Shibata. Advance sharing for stabilizer-based quantum secret sharing schemes. https://arxiv.org/abs/2502.06247
+Eisenberg, Gannot, Chazan. End-to-End Multi-Microphone Speaker Extraction Using Relative Transfer Functions. https://arxiv.org/abs/2502.06285
+Rondina, Vinci, Vetrò, De Martin. Facial Analysis Systems and Down Syndrome. https://arxiv.org/abs/2502.06341
+Rondina, Vetrò, Coppola, Regragrui, Fabris and others. Testing software for non-discrimination: an updated and extended audit in the Italian car insurance domain. https://arxiv.org/abs/2502.06439
+Hoefer, Huth, Wilhelmi. Fractional Claims Trades and Donations in Financial Networks. https://arxiv.org/abs/2502.06515
+Zhao, Lou, Yao, Peng, Adeli and others. Diffusion Models for Computational Neuroimaging: A Survey. https://arxiv.org/abs/2502.06552
+Wang. Beyond the Median Voter Theorem: A New Framework for Ideological Positioning. https://arxiv.org/abs/2502.06562
+McMahon, Nolan. Mitigation of Artifacts in Multistatic & Passive Radar Imaging Using Microlocal Analysis. https://arxiv.org/abs/2502.06625
+Nolte, Maurer. Towards Closing the Gap between Model-Based Systems Engineering and Automated Vehicle Assurance: Tailoring Generic Methods by Integrating Domain Knowledge. https://arxiv.org/abs/2502.06627
+Nanfack, Belilovsky. FairDropout: Using Example-Tied Dropout to Enhance Generalization of Minority Groups. https://arxiv.org/abs/2502.06695
+Taromi, Heydari, Hooshmand, Ramezani. RSAttAE: An Information-Aware Attention-based Autoencoder Recommender System. https://arxiv.org/abs/2502.06705

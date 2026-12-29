@@ -1,0 +1,307 @@
+import { Channel, invoke } from "@tauri-apps/api/core"
+import { listen } from "@tauri-apps/api/event"
+import i18n from "@/i18n"
+import type * as T from "./types"
+
+export function isErrorDto(value: unknown): value is T.ErrorDto {
+  return typeof value === "object" && value !== null && "code" in value && "message" in value
+}
+
+/** The app's own sentence for an error code that has one, else what the core says. */
+export function errorMessage(err: unknown): string {
+  if (isErrorDto(err)) return i18n.t(`errors.${err.code}`, { ...err.values, defaultValue: err.message })
+  if (err instanceof Error) return err.message
+  return String(err)
+}
+
+export function errorCode(err: unknown): string | null {
+  return isErrorDto(err) ? err.code : null
+}
+
+const call = <R>(cmd: string, args?: Record<string, unknown>) => invoke<R>(cmd, args)
+
+export const appInfo = () => call<T.AppInfo>("app_info")
+/** Fetches a newer version in the background. Gives its number, or null when there is none. */
+export const updateFetch = () => call<string | null>("update_fetch")
+/** Ends the app, installs the version that was fetched and starts it again. */
+export const updateInstall = () => call<void>("update_install")
+export const location = () => call<T.Location>("location")
+export const inspectFolder = (path: string) => call<T.FolderInspection>("inspect_folder", { path })
+export const choosePapersFolder = (path: string) => call<T.FolderChoice>("choose_papers_folder", { path })
+export const reopenPapersFolder = () => call<T.Location>("reopen_papers_folder")
+export const resumePapersMove = () => call<T.Location>("resume_papers_move")
+export const abandonPapersMove = () => call<T.Location>("abandon_papers_move")
+
+export const heldKeys = () => call<string[]>("held_keys")
+export const paperOpen = (paper_key: string) => call<T.PaperView>("paper_open", { paper_key })
+export const importLocalPdf = (source: string) => call<T.ImportedPaper>("import_local_pdf", { source })
+export const importPdfAs = (source: string, paper_key: string) =>
+  call<T.LocalPaper>("import_pdf_as", { source, paper_key })
+export const paperForget = (paper_key: string) => call<void>("paper_forget", { paper_key })
+
+export const projectsList = () => call<T.Project[]>("projects_list")
+export const projectGet = (id: string) => call<T.Project | null>("project_get", { id })
+export const projectStart = (root_paper_key: string) => call<T.Project>("project_start", { root_paper_key })
+export const projectOpen = (id: string) => call<T.OpenedProject>("project_open", { id })
+export const projectSetStatus = (id: string, status: T.ProjectStatus) => call<void>("project_set_status", { id, status })
+export const projectRename = (id: string, name: string) => call<void>("project_rename", { id, name })
+export const projectDetails = (id: string) => call<T.ProjectDetails>("project_details", { id })
+/** The project comes back, as its root paper can have another key now. */
+export const projectEdit = (id: string, details: T.ProjectDetails) => call<T.Project>("project_edit", { id, details })
+/** Changes nothing. Null when nothing is found. */
+export const projectDetect = (id: string, address: string | null) =>
+  call<T.ProjectDetails | null>("project_detect", { id, address })
+export const projectSetTags = (id: string, tag_ids: string[]) => call<void>("project_set_tags", { id, tag_ids })
+export const projectSetPlace = (tab_id: string, page: number, y: number) =>
+  call<void>("project_set_place", { tab_id, page, y })
+export const projectRenameTab = (project_id: string, tab_id: string, name: string) =>
+  call<T.ProjectTab[]>("project_rename_tab", { project_id, tab_id, name })
+export const tags = () => call<T.Tag[]>("tags")
+export const tagCreate = (name: string) => call<T.Tag>("tag_create", { name })
+export const tagRename = (id: string, name: string) => call<void>("tag_rename", { id, name })
+export const tagDelete = (id: string) => call<void>("tag_delete", { id })
+export const projectDelete = (id: string) => call<void>("project_delete", { id })
+/** All tabs of the project in their new order. */
+export const projectOrderTabs = (project_id: string, tab_ids: string[]) =>
+  call<T.ProjectTab[]>("project_order_tabs", { project_id, tab_ids })
+export const projectTabs = (project_id: string) => call<T.ProjectTab[]>("project_tabs", { project_id })
+export const projectOpenTab = (project_id: string, paper_key: string) =>
+  call<T.ProjectTab[]>("project_open_tab", { project_id, paper_key })
+export const projectActivateTab = (project_id: string, tab_id: string) =>
+  call<void>("project_activate_tab", { project_id, tab_id })
+export const projectCloseTab = (project_id: string, tab_id: string) =>
+  call<T.ProjectTab[]>("project_close_tab", { project_id, tab_id })
+
+/** A page as PNG. */
+export const pdfRenderPage = (paper_key: string, page: number, scale: number) =>
+  call<ArrayBuffer>("pdf_render_page", { paper_key, page, scale })
+/** Answers when the picture was sent, which the event `sharedbufferreceived` brings with the same `id`. */
+export const pdfRenderPageShared = (paper_key: string, page: number, scale: number, id: number) =>
+  call<void>("pdf_render_page_shared", { paper_key, page, scale, id })
+export const pdfRenderRegionShared = (paper_key: string, page: number, region: T.Bounds, scale: number, id: number) =>
+  call<void>("pdf_render_region_shared", { paper_key, page, region, scale, id })
+export async function pdfRenderRegion(
+  paper_key: string,
+  page: number,
+  region: T.Bounds,
+  scale: number,
+): Promise<Blob> {
+  const bytes = await invoke<ArrayBuffer>("pdf_render_region", { paper_key, page, region, scale })
+  return new Blob([bytes], { type: "image/png" })
+}
+export async function pdfTextLines(paper_key: string, page: number): Promise<T.TextLine[]> {
+  const bytes = await invoke<ArrayBuffer>("pdf_text_lines", { paper_key, page })
+  const start = 4 + new DataView(bytes).getUint32(0, true)
+  const head: (Omit<T.TextLine, "glyphs"> & { text: string })[] = JSON.parse(
+    new TextDecoder().decode(new Uint8Array(bytes, 4, start - 4)),
+  )
+  // Four bytes each for x, w and h, eight for y.
+  const count = (bytes.byteLength - start) / 20
+  const ys = new Float64Array(bytes, start, count)
+  const others = new Float32Array(bytes, start + 8 * count)
+  let at = 0
+  const next = () => {
+    const [i, y] = [3 * at, ys[at++]]
+    return { x: others[i], y, w: others[i + 1], h: others[i + 2] }
+  }
+  return head.map(({ text, ...line }) => ({
+    ...line,
+    glyphs: Array.from(text, (text) => ({ text, bounds: next() })),
+  }))
+}
+export const readTexts = () => call<number>("read_texts")
+/** Reads what the first search in a paper would wait for. */
+export const findPrepare = (paper_key: string) => call<void>("find_prepare", { paper_key })
+/** How often a text stands on each page. */
+export const findInPaper = (paper_key: string, text: string) => call<number[]>("find_in_paper", { paper_key, text })
+/** The boxes of each match on a page. */
+export const findOnPage = (paper_key: string, text: string, page: number) =>
+  call<T.Bounds[][]>("find_on_page", { paper_key, text, page })
+export const findInLibrary = (text: string) => call<T.LibraryMatches>("find_in_library", { text })
+
+export const ocrModels = () => call<T.OcrModelView[]>("ocr_models")
+/** Loads the library for GPUs, so it is only for a user who wants one. */
+export const ocrGpus = () => call<T.Gpu[]>("ocr_gpus")
+export const ocrChoice = () => call<T.OcrChoice>("ocr_choice")
+export const ocrChoose = (choice: T.OcrChoice) => call<void>("ocr_choose", { choice })
+/** Resolves when the model is here or `ocrStopFetching` ended it. `ocrModels` tells how far it is. */
+export const ocrFetch = (model: T.OcrModel) => call<void>("ocr_fetch", { model })
+export const ocrStopFetching = (model: T.OcrModel) => call<void>("ocr_stop_fetching", { model })
+export const ocrRemove = (model: T.OcrModel) => call<void>("ocr_remove", { model })
+/** The pages of a paper that have no letters in the PDF. */
+export const ocrPages = (paper_key: string) => call<T.ScannedPage[]>("ocr_pages", { paper_key })
+/** From then on the words of the page come out of `pdfTextLines` and the search. */
+export const ocrRead = (paper_key: string, page: number, model: T.OcrModel) =>
+  call<void>("ocr_read", { paper_key, page, model })
+/** Null for a page that was read without a correction, until it is read again. */
+export const ocrCorrections = (paper_key: string, page: number) =>
+  call<T.CorrectedWords[] | null>("ocr_corrections", { paper_key, page })
+/** Without a place for the whole paper, or else for the words whose middle crosses the area. */
+export const ocrCorrect = (paper_key: string, place: T.PageArea | null, is_corrected: boolean) =>
+  call<void>("ocr_correct", { paper_key, place, is_corrected })
+/** What the user looks at, which is read before anything else. */
+export const backgroundLook = (paper_key: string, page: number) => call<void>("background_look", { paper_key, page })
+export const backgroundState = () => call<T.BackgroundState>("background_state")
+export const onBackgroundRead = (tell: (read: T.PageRead) => void) =>
+  listen<T.PageRead>("background-read", ({ payload }) => tell(payload))
+/** Only the MCP server is installed, without the viewer. */
+export const isHeadless = () => call<boolean>("is_headless")
+export const mcpChoice = () => call<T.McpChoice>("mcp_choice")
+export const mcpChoose = (choice: T.McpChoice) => call<void>("mcp_choose", { choice })
+/** The newest first, only those before a time when one is given. */
+export const mcpCalls = (before: string | null, most: number) => call<T.McpCall[]>("mcp_calls", { before, most })
+export const mcpClear = () => call<void>("mcp_clear")
+/** The models of a repository on Hugging Face, named as `owner/name` or by the address of its page. */
+export const modelOffers = (repository: string) => call<T.ModelOffers>("model_offers", { repository })
+/** `null` for the model the app was made with. */
+export const modelChosen = (purpose: T.ModelPurpose) => call<T.ModelChoice | null>("model_chosen", { purpose })
+/** The one before leaves this machine when it was chosen too. The new one is to be fetched then. */
+export const modelChoose = (purpose: T.ModelPurpose, choice: T.ModelChoice) => call<void>("model_choose", { purpose, ...choice })
+export const modelUnchoose = (purpose: T.ModelPurpose) => call<void>("model_unchoose", { purpose })
+export const translationModel = () => call<T.Presence>("translation_model")
+export const translationFetch = () => call<void>("translation_fetch")
+export const translationStopFetching = () => call<void>("translation_stop_fetching")
+export const translationRemove = () => call<void>("translation_remove")
+/** Loads the model, which takes seconds and a gigabyte of memory until `translationEnd`. */
+export const translationStart = () => call<void>("translation_start")
+export const translationEnd = () => call<void>("translation_end")
+export const translationStop = () => call<void>("translation_stop")
+
+export const vocabulary = () => call<T.Vocabulary>("vocabulary")
+/** Writes a word, in the place of `old` when there is one. */
+export const vocabularyPut = (word: T.Word, old: T.Word | null) => call<T.Vocabulary>("vocabulary_put", { word, old })
+export const vocabularyRemove = (word: T.Word) => call<T.Vocabulary>("vocabulary_remove", { word })
+/** Puts the vocabulary at `path` in the place of what is there, and keeps it the same from now on. */
+export const vocabularyLink = (path: string) => call<T.Vocabulary>("vocabulary_link", { path })
+export const vocabularyUnlink = () => call<T.Vocabulary>("vocabulary_unlink")
+export const vocabularyConflicts = (path: string) => call<T.VocabularyConflict[]>("vocabulary_conflicts", { path })
+/** Adds the words at `path`. `decided` has the words to keep for each conflict. */
+export const vocabularyTake = (path: string, decided: T.Word[]) => call<T.Vocabulary>("vocabulary_take", { path, decided })
+/** Printed lines of a paper as running text, with the words put together that break at the end of a line. */
+export const runningText = (paper_key: string, lines: string[]) => call<string>("running_text", { paper_key, lines })
+/** Stops the translation before. Gives `false` when it was stopped itself. */
+export const translate = (text: string, tell: (known: T.Translated) => void) => call<boolean>("translate", { text, told: new Channel(tell) })
+export const meaningModel = () => call<T.Presence>("meaning_model")
+/** Returns when the model is here or when its fetching was stopped. */
+export const meaningFetch = () => call<void>("meaning_fetch")
+export const meaningStopFetching = () => call<void>("meaning_stop_fetching")
+export const meaningRemove = () => call<void>("meaning_remove")
+/** In one paper, or in all without a key. */
+export const meaningAsk = (question: string, paper_key: string | null, most: number) =>
+  call<T.Answers>("meaning_ask", { question, paper_key, most })
+export const formulaModel = () => call<T.Presence>("formula_model")
+/** Returns when the models are here or when their fetching was stopped. */
+export const formulaFetch = () => call<void>("formula_fetch")
+export const formulaStopFetching = () => call<void>("formula_stop_fetching")
+export const formulaRemove = () => call<void>("formula_remove")
+/** The pages of a paper that were searched for formulas. */
+export const formulaPages = (paper_key: string) => call<T.PageFormulas[]>("formula_pages", { paper_key })
+export const formulaFind = (paper_key: string, page: number) => call<T.Formula[]>("formula_find", { paper_key, page })
+/** Where the figures and tables of a page are, as far as the models are on this computer and the captions tell. */
+export const floatAreas = (paper_key: string, page: number) => call<T.FloatArea[]>("float_areas", { paper_key, page })
+/** The LaTeX of an area. It is kept when the area is the `bounds` of a formula. */
+export const formulaRead = (paper_key: string, page: number, area: T.Bounds) =>
+  call<string>("formula_read", { paper_key, page, area })
+
+export const highlights = (paper_key: string) => call<T.Listed<T.Highlight>>("highlights", { paper_key })
+export const createHighlight = (input: T.NewHighlight) => call<T.Highlight>("create_highlight", { input })
+export const setHighlightColor = (id: string, color_id: T.ColorId) => call<void>("set_highlight_color", { id, color_id })
+export const setHighlightNote = (id: string, note_text: string | null) => call<void>("set_highlight_note", { id, note_text })
+export const renameHighlight = (id: string, name: string) => call<void>("rename_highlight", { id, name })
+export const deleteHighlight = (id: string) => call<void>("delete_highlight", { id })
+export const notes = (paper_key: string) => call<T.StickyNote[]>("notes", { paper_key })
+export const createNote = (input: T.NewStickyNote) => call<T.StickyNote>("create_note", { input })
+export const editNote = (id: string, edit: T.StickyNoteEdit) => call<void>("edit_note", { id, edit })
+export const moveNote = (id: string, position: T.Point) => call<void>("move_note", { id, position })
+export const resizeNote = (id: string, w: number, h: number) => call<void>("resize_note", { id, w, h })
+export const setNoteVisible = (id: string, visible: boolean) => call<void>("set_note_visible", { id, visible })
+export const setAllNotesVisible = (paper_key: string, visible: boolean) =>
+  call<void>("set_all_notes_visible", { paper_key, visible })
+export const deleteNote = (id: string) => call<void>("delete_note", { id })
+export const captures = (project_id: string, paper_key: string) => call<T.Capture[]>("captures", { project_id, paper_key })
+export const createCapture = (input: T.NewCapture) => call<T.Capture>("create_capture", { input })
+export const setCaptureWindow = (id: string, window: T.Bounds) => call<void>("set_capture_window", { id, window })
+export const setCaptureRegion = (id: string, region: T.Bounds, window: T.Bounds) =>
+  call<void>("set_capture_region", { id, region, window })
+export const renameCapture = (id: string, name: string) => call<void>("rename_capture", { id, name })
+export const setCaptureVisible = (id: string, visible: boolean) => call<void>("set_capture_visible", { id, visible })
+export const setAllCapturesVisible = (project_id: string, paper_key: string, visible: boolean) =>
+  call<void>("set_all_captures_visible", { project_id, paper_key, visible })
+export const deleteCapture = (id: string) => call<void>("delete_capture", { id })
+export const textBoxes = (paper_key: string) => call<T.TextBox[]>("text_boxes", { paper_key })
+export const createTextBox = (input: T.NewTextBox) => call<T.TextBox>("create_text_box", { input })
+export const editTextBox = (id: string, input: T.NewTextBox) => call<T.TextBox>("edit_text_box", { id, input })
+export const deleteTextBox = (id: string) => call<void>("delete_text_box", { id })
+export const figureEdits = (paper_key: string) => call<T.FigureEdit[]>("figure_edits", { paper_key })
+/** Stores marks with the ids and times they come with, and deletes others. */
+export const putMarks = (changes: T.MarkChanges) => call<void>("put_marks", { changes })
+
+export const paperLinks = (paper_key: string) => call<T.PaperLinks>("paper_links", { paper_key })
+/** Those of the references that have any, by the id of the reference. */
+export const referenceLinks = (project_id: string, paper_key: string) =>
+  call<Record<string, T.PaperLinks>>("reference_links", { project_id, paper_key })
+export const referencesList = (project_id: string, paper_key: string) =>
+  call<T.ProjectReference[]>("references_list", { project_id, paper_key })
+export const referencesForPage = (project_id: string, paper_key: string, page: number, page_count: number) =>
+  call<T.ProjectReference[]>("references_for_page", { project_id, paper_key, page, page_count })
+export const referencesFromOpenalex = (project_id: string, paper_key: string) =>
+  call<T.ProjectReference[]>("references_from_openalex", { project_id, paper_key })
+export const referenceAdd = (input: T.NewReference) => call<T.ProjectReference>("reference_add", { input })
+export const referenceEdit = (id: string, edit: T.ReferenceEdit) => call<void>("reference_edit", { id, edit })
+export const referenceSetPageNotation = (id: string, page_notation: string, page_count: number) =>
+  call<void>("reference_set_page_notation", { id, page_notation, page_count })
+export const referenceCheckNotation = (page_notation: string, page_count: number) =>
+  call<T.NotationCheck>("reference_check_notation", { page_notation, page_count })
+export const referenceSetHidden = (id: string, hidden: boolean) => call<void>("reference_set_hidden", { id, hidden })
+export const referenceDelete = (id: string) => call<void>("reference_delete", { id })
+
+/** The sections of `extractionView`, long before the rest of it when the PDF was not read yet. */
+export const contents = (paper_key: string) => call<T.Section[]>("contents", { paper_key })
+export const extractionView = (paper_key: string) => call<T.ExtractionView>("extraction_view", { paper_key })
+
+export const openalexStatus = () => call<T.OpenAlexStatus>("openalex_status")
+/** What OpenAlex itself says is left today for the key. Asking costs nothing. */
+export const openalexBudget = () => call<T.OpenAlexBudget>("openalex_budget")
+export const openalexSetKey = (key: string) => call<void>("openalex_set_key", { key })
+export const openalexClearKey = () => call<void>("openalex_clear_key")
+export const openalexCheckKey = (key: string) => call<void>("openalex_check_key", { key })
+export const searchWorks = (query: T.WorkQuery) => call<T.WorkSearch>("search_works", { query })
+export const openalexFind = (address: string) => call<T.WorkSummary>("openalex_find", { address })
+export const openalexResolveReferences = (paper_key: string) =>
+  call<T.ExtractionView>("openalex_resolve_references", { paper_key })
+export const openalexResolveHeldPaper = (paper_key: string) =>
+  call<T.PromotionOutcome>("openalex_resolve_held_paper", { paper_key })
+export const openalexPromotePending = () => call<T.PromotionOutcome[]>("openalex_promote_pending")
+
+export const fetchPlan = (paper_key: string) => call<T.FetchPlan>("fetch_plan", { paper_key })
+export const fetchReference = (paper_key: string) => call<T.FetchOutcome>("fetch_reference", { paper_key })
+
+
+export const settingsGet = () => call<T.Settings>("settings_get")
+export const settingsUpdate = (patch: T.SettingsPatch) => call<T.Settings>("settings_update", { patch })
+export const openalexKeyStatus = () => call<T.KeyStatus>("openalex_key_status")
+export const semanticScholarKeyStatus = () => call<T.KeyStatus>("semantic_scholar_key_status")
+export const setSemanticScholarKey = (key: string) => call<void>("set_semantic_scholar_key", { key })
+export const clearSemanticScholarKey = () => call<void>("clear_semantic_scholar_key")
+export const checkSemanticScholarKey = (key: string) => call<void>("check_semantic_scholar_key", { key })
+export const storageState = () => call<T.StorageState>("storage_state")
+export const storageSet = (storage: T.Storage) => call<void>("storage_set", { storage })
+/** Answers at once. `onStorage` hears what happens. */
+export const storageBackUp = () => call<void>("storage_back_up")
+/** Removes the PDF from this computer. `loses_it` when Notion does not have it. */
+export const storageRemove = (paper_key: string, loses_it: boolean) => call<void>("storage_remove", { paper_key, loses_it })
+export const onStorage = (tell: (event: T.StorageEvent) => void) => listen<T.StorageEvent>("storage", ({ payload }) => tell(payload))
+export const notionAddWorkspace = (token: string) => call<T.Workspace>("notion_add_workspace", { token })
+export const notionRemoveWorkspace = (id: string) => call<void>("notion_remove_workspace", { id })
+export const notionPages = (workspace_id: string, title: string) => call<T.NotionPage[]>("notion_pages", { workspace_id, title })
+export const notionIsPageEmpty = (workspace_id: string, page_id: string) => call<boolean>("notion_is_page_empty", { workspace_id, page_id })
+export const notionConnect = (workspace_id: string, page_id: string, title: string, columns: Partial<Record<T.NotionField, string>>) =>
+  call<T.NotionConnection>("notion_connect", { workspace_id, page_id, title, columns })
+/** Lets a paper go to Notion too, with the next backup. */
+export const notionWant = (paper_key: string) => call<void>("notion_want", { paper_key })
+export const exportFonts = () => call<T.InstalledFont[]>("export_fonts")
+/** From the page that is printed: what stands on its sheets, or why it cannot be printed. */
+export const notesDrawn = (drawn: { ids: string[]; width: number; height: number } | null, error: string | null) =>
+  call<void>("notes_drawn", { drawn, error })
+export const exportPdf = (paper_key: string, destination: string, mode: T.ExportMode) =>
+  call<void>("export_pdf", { paper_key, destination, mode })

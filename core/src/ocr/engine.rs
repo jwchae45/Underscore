@@ -1,0 +1,435 @@
+//! Finds the printed lines in the picture of a page and reads their letters, as PP-OCR does.
+
+use super::correction::{letter_of, likeliest, places, step_of, LetterModel, Step};
+use super::gpu::{self, Gpu};
+use super::model::{Folders, OcrModel};
+use crate::error::CoreError;
+use half::f16;
+use image::imageops::{resize, FilterType};
+use image::{GrayImage, Luma};
+use ort::environment::Environment;
+use ort::ep::CPU;
+use ort::session::Session;
+use ort::value::{DynValue, Tensor, TensorElementType};
+use std::path::Path;
+use std::sync::OnceLock;
+
+type Point = (f32, f32);
+/// Clockwise from where the text begins.
+pub(super) type Corners = [Point; 4];
+
+/// A letter, and where it begins and ends in its line, as parts of the length.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub(super) struct Letter(pub char, pub f32, pub f32, pub f32);
+
+pub(super) struct Line {
+    pub corners: Corners,
+    /// Each with how sure the model is of it, up to 1.
+    pub letters: Vec<Letter>,
+    /// The likeliest letters next to what is usual in papers, `None` with a model that is not
+    /// corrected.
+    pub corrected: Option<Vec<Letter>>,
+}
+
+/// A line that is read, and what the network held possible in it.
+struct Seen {
+    corners: Corners,
+    letters: Vec<Letter>,
+    steps: Vec<Step>,
+    /// The length of a step as a part of the line.
+    step: f32,
+}
+
+/// The longer side of the picture that lines are looked for in.
+const LOOKED_AT: f32 = 2000.0;
+/// The picture is scaled to a multiple of this, which the network needs.
+const STEP: f32 = 32.0;
+// The values the models were published with.
+const MEAN: [f32; 3] = [0.485, 0.456, 0.406];
+const SPREAD: [f32; 3] = [0.229, 0.224, 0.225];
+const IS_PRINT: f32 = 0.2;
+const IS_LINE: f32 = 0.4;
+const GROWTH: f32 = 1.4;
+const LINE_HEIGHT: usize = 48;
+const SHORTEST: usize = 320;
+const AT_ONCE: usize = 6;
+/// A box this much higher than wide holds a line that runs up or down.
+const UPRIGHT: f32 = 1.5;
+
+static ENVIRONMENT: OnceLock<Result<Environment, String>> = OnceLock::new();
+
+pub(super) fn failed(e: impl std::fmt::Display) -> CoreError {
+    CoreError::Ocr(e.to_string())
+}
+
+/// The runtime, which is loaded the first time it is asked for.
+pub(super) fn environment(folders: &Folders) -> Result<&'static Environment, CoreError> {
+    let runtime = folders.shipped(&library_name("onnxruntime"))?;
+    let start = || {
+        let builder = ort::init_from(runtime).map_err(|e| e.to_string())?;
+        let environment = builder.with_telemetry(false).build();
+        environment.map_err(|e| e.to_string())
+    };
+    ENVIRONMENT.get_or_init(start).as_ref().map_err(failed)
+}
+
+/// Works on `threads` of the processor, or on as many as it has cores.
+pub(super) fn open(
+    environment: &Environment,
+    model: &Path,
+    gpu: Option<&Gpu>,
+    threads: Option<usize>,
+) -> Result<Session, CoreError> {
+    // The pool of the runtime keeps more than twice the memory for a tenth of the time.
+    let processor = CPU::default().with_arena_allocator(false).build();
+    let builder = Session::builder(environment)
+        .map_err(failed)?
+        .with_memory_pattern(false)
+        .map_err(failed)?
+        .with_intra_op_spinning(false)
+        .map_err(failed)?
+        .with_intra_threads(threads.unwrap_or(0))
+        .map_err(failed)?
+        .with_execution_providers([processor])
+        .map_err(failed)?;
+    let mut builder = match gpu {
+        Some(gpu) => gpu::put_on(builder, environment, gpu)?,
+        None => builder,
+    };
+    builder.commit_from_file(model).map_err(failed)
+}
+
+/// What a model that writes keeps of the tokens before, for each layer.
+pub(super) const PAST: &str = "past_key_values.";
+
+/// What such a model is given before the first token, by the names after [`PAST`].
+pub(super) fn nothing_kept(model: &Session) -> Result<Vec<(String, DynValue)>, CoreError> {
+    let mut kept = Vec::new();
+    for input in model.inputs() {
+        let Some(name) = input.name().strip_prefix(PAST) else {
+            continue;
+        };
+        let shape = input.dtype().tensor_shape().map(|shape| shape.to_vec());
+        let shape = shape.unwrap_or_default().into_iter().enumerate();
+        // What is open is how many texts there are, first, and how many tokens.
+        let shape: Vec<usize> = shape
+            .map(|(at, length)| usize::try_from(length).unwrap_or(usize::from(at == 0)))
+            .collect();
+        let allocator = model.allocator();
+        let empty = match input.dtype().tensor_type() {
+            Some(TensorElementType::Float16) => {
+                Tensor::<f16>::new(allocator, shape).map(|empty| empty.into_dyn())
+            }
+            _ => Tensor::<f32>::new(allocator, shape).map(|empty| empty.into_dyn()),
+        };
+        kept.push((name.to_owned(), empty.map_err(failed)?));
+    }
+    Ok(kept)
+}
+
+/// The numbers of a tensor of whole or half precision.
+pub(super) fn numbers_of(value: &DynValue) -> Result<Vec<f32>, CoreError> {
+    if let Ok((_, numbers)) = value.try_extract_tensor::<f32>() {
+        return Ok(numbers.to_vec());
+    }
+    let (_, numbers) = value.try_extract_tensor::<f16>().map_err(failed)?;
+    Ok(numbers.iter().map(|number| number.to_f32()).collect())
+}
+
+pub(super) fn library_name(name: &str) -> String {
+    use std::env::consts::{DLL_PREFIX, DLL_SUFFIX};
+    format!("{DLL_PREFIX}{name}{DLL_SUFFIX}")
+}
+
+fn distance(a: Point, b: Point) -> f32 {
+    (a.0 - b.0).hypot(a.1 - b.1)
+}
+
+fn between(a: Point, b: Point, part: f32) -> Point {
+    (a.0 + (b.0 - a.0) * part, a.1 + (b.1 - a.1) * part)
+}
+
+/// The point at a part of the way along a line and a part of the way down it.
+pub(super) fn within(q: &Corners, along: f32, down: f32) -> Point {
+    between(between(q[0], q[3], down), between(q[1], q[2], down), along)
+}
+
+/// The corners of a box from the top left on.
+fn from_top_left(mut p: [Point; 4]) -> Corners {
+    p.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let (top_left, bottom_left) = match p[0].1 < p[1].1 {
+        true => (p[0], p[1]),
+        false => (p[1], p[0]),
+    };
+    let (top_right, bottom_right) = match p[2].1 < p[3].1 {
+        true => (p[2], p[3]),
+        false => (p[3], p[2]),
+    };
+    [top_left, top_right, bottom_right, bottom_left]
+}
+
+/// How dark a place between pixels is.
+fn shade(picture: &GrayImage, (x, y): Point) -> f32 {
+    let (left, top) = (x.floor(), y.floor());
+    let (dx, dy) = (x - left, y - top);
+    let at = |x: f32, y: f32| {
+        let x = (x.max(0.0) as u32).min(picture.width() - 1);
+        let y = (y.max(0.0) as u32).min(picture.height() - 1);
+        picture.get_pixel(x, y)[0] as f32
+    };
+    let upper = at(left, top) * (1.0 - dx) + at(left + 1.0, top) * dx;
+    let lower = at(left, top + 1.0) * (1.0 - dx) + at(left + 1.0, top + 1.0) * dx;
+    upper * (1.0 - dy) + lower * dy
+}
+
+fn ratio(corners: &Corners) -> f32 {
+    distance(corners[0], corners[1]) / distance(corners[0], corners[3]).max(1.0)
+}
+
+/// Where the letters of a line can begin. The picture of an upright line does not say whether it is
+/// read upwards or downwards.
+fn ways_to_read(q: Corners) -> Vec<Corners> {
+    match ratio(&q) * UPRIGHT <= 1.0 {
+        true => vec![q, [q[1], q[2], q[3], q[0]], [q[3], q[0], q[1], q[2]]],
+        false => vec![q],
+    }
+}
+
+pub(super) struct Engine {
+    lines: Session,
+    letters: Session,
+    alphabet: Vec<char>,
+    usual: Option<LetterModel>,
+}
+
+impl Engine {
+    /// Works on the processor without a GPU, and when the machine does not have that one.
+    pub fn open(
+        folders: &Folders,
+        model: OcrModel,
+        gpu: Option<&Gpu>,
+    ) -> Result<Engine, CoreError> {
+        let environment = environment(folders)?;
+        let gpu = match gpu {
+            Some(gpu) if gpu::all(folders)?.contains(gpu) => Some(gpu),
+            _ => None,
+        };
+        Ok(Engine {
+            lines: open(environment, &folders.find(model.lines())?, gpu, None)?,
+            letters: open(environment, &folders.find(model.letters())?, gpu, None)?,
+            alphabet: model.alphabet().chars().collect(),
+            usual: model.is_corrected().then(LetterModel::open).transpose()?,
+        })
+    }
+
+    pub fn read(&mut self, picture: &GrayImage) -> Result<Vec<Line>, CoreError> {
+        let found = self.find_lines(picture)?;
+        let ways: Vec<(usize, Corners)> = (found.into_iter().enumerate())
+            .flat_map(|(line, q)| ways_to_read(q).into_iter().map(move |way| (line, way)))
+            .collect();
+        let mut read = self.read_letters(picture, &ways)?;
+        // Of the ways to read a line the one the model is surest of.
+        let sure = |line: &Seen| {
+            let all: f32 = line.letters.iter().map(|letter| letter.3).sum();
+            all / line.letters.len().max(1) as f32
+        };
+        read.sort_by(|a, b| (a.0.cmp(&b.0)).then(sure(&b.1).total_cmp(&sure(&a.1))));
+        read.dedup_by_key(|(line, _)| *line);
+        let lines = read.into_iter().map(|(_, line)| line);
+        let lines = lines.filter(|line| !line.letters.is_empty());
+        Ok(lines.map(|line| self.corrected(line)).collect())
+    }
+
+    fn corrected(&mut self, line: Seen) -> Line {
+        let Seen {
+            corners,
+            letters,
+            steps,
+            step,
+        } = line;
+        let corrected = self.usual.as_mut().map(|usual| {
+            let text = likeliest(&steps, &self.alphabet, usual);
+            let places = places(&steps, &text).into_iter().zip(&text);
+            let centers = places.map(|((at, sure), class)| {
+                (
+                    letter_of(&self.alphabet, *class),
+                    (at as f32 + 0.5) * step,
+                    sure,
+                )
+            });
+            laid_out(&centers.collect::<Vec<_>>())
+        });
+        Line {
+            corners,
+            letters,
+            corrected,
+        }
+    }
+
+    fn find_lines(&mut self, picture: &GrayImage) -> Result<Vec<Corners>, CoreError> {
+        let (width, height) = picture.dimensions();
+        let scale = (LOOKED_AT / width.max(height) as f32).min(1.0);
+        let side = |length: u32| ((length as f32 * scale / STEP).round() * STEP).max(STEP) as u32;
+        let (w, h) = (side(width), side(height));
+        let small = resize(picture, w, h, FilterType::Triangle);
+        let mut input = Vec::with_capacity(3 * small.len());
+        for (mean, spread) in MEAN.into_iter().zip(SPREAD) {
+            let shades = small
+                .pixels()
+                .map(|p| (p[0] as f32 / 255.0 - mean) / spread);
+            input.extend(shades);
+        }
+        let input = Tensor::from_array(([1, 3, h as usize, w as usize], input)).map_err(failed)?;
+        let output = self.lines.run(ort::inputs!["x" => input]).map_err(failed)?;
+        let (_, print) = output[0].try_extract_tensor::<f32>().map_err(failed)?;
+        let print_at = |(x, y): Point| {
+            let x = (x.max(0.0) as u32).min(w - 1);
+            let y = (y.max(0.0) as u32).min(h - 1);
+            print[(y * w + x) as usize]
+        };
+        let is_print = GrayImage::from_fn(w, h, |x, y| {
+            Luma([u8::from(print[(y * w + x) as usize] > IS_PRINT) * 255])
+        });
+        let mut found = Vec::new();
+        for contour in imageproc::contours::find_contours::<i32>(&is_print) {
+            // Fewer points have no box around them.
+            if contour.points.len() < 4 {
+                continue;
+            }
+            let q = imageproc::geometry::min_area_rect(&contour.points);
+            let q = from_top_left(q.map(|p| (p.x as f32, p.y as f32)));
+            let (long, high) = (distance(q[0], q[1]), distance(q[0], q[3]));
+            if long.min(high) < 3.0 {
+                continue;
+            }
+            let (across, down) = (long as usize, high as usize);
+            let places = (0..=across).flat_map(|i| (0..=down).map(move |j| (i, j)));
+            let sum: f32 = places
+                .map(|(i, j)| {
+                    print_at(within(&q, i as f32 / across as f32, j as f32 / down as f32))
+                })
+                .sum();
+            if sum / (((across + 1) * (down + 1)) as f32) < IS_LINE {
+                continue;
+            }
+            // The network marks the core of a line, which is grown to the whole of it.
+            let by = long * high * GROWTH / (2.0 * (long + high));
+            let (along, below) = (by / long, by / high);
+            let grown = [
+                (-along, -below),
+                (1.0 + along, -below),
+                (1.0 + along, 1.0 + below),
+                (-along, 1.0 + below),
+            ];
+            let (sx, sy) = (width as f32 / w as f32, height as f32 / h as f32);
+            found.push(grown.map(|(u, v)| {
+                let (x, y) = within(&q, u, v);
+                (
+                    (x * sx).clamp(0.0, width as f32),
+                    (y * sy).clamp(0.0, height as f32),
+                )
+            }));
+        }
+        Ok(found)
+    }
+
+    fn read_letters(
+        &mut self,
+        picture: &GrayImage,
+        ways: &[(usize, Corners)],
+    ) -> Result<Vec<(usize, Seen)>, CoreError> {
+        // Lines of about the same length go together, as the shorter ones are filled up.
+        let mut ways: Vec<&(usize, Corners)> = ways.iter().collect();
+        ways.sort_by(|a, b| ratio(&a.1).total_cmp(&ratio(&b.1)));
+        let mut read = Vec::with_capacity(ways.len());
+        for together in ways.chunks(AT_ONCE) {
+            let widths: Vec<usize> = (together.iter())
+                .map(|(_, q)| ((LINE_HEIGHT as f32 * ratio(q)).ceil() as usize).max(1))
+                .collect();
+            let full = widths.iter().copied().max().unwrap_or(0).max(SHORTEST);
+            let plane = LINE_HEIGHT * full;
+            let mut input = vec![0.0; together.len() * 3 * plane];
+            for (n, (_, q)) in together.iter().enumerate() {
+                let of_line = &mut input[n * 3 * plane..(n + 1) * 3 * plane];
+                for y in 0..LINE_HEIGHT {
+                    for x in 0..widths[n] {
+                        let along = (x as f32 + 0.5) / widths[n] as f32;
+                        let (px, py) = within(q, along, (y as f32 + 0.5) / LINE_HEIGHT as f32);
+                        of_line[y * full + x] = shade(picture, (px - 0.5, py - 0.5)) / 127.5 - 1.0;
+                    }
+                }
+                of_line.copy_within(..plane, plane);
+                of_line.copy_within(..plane, 2 * plane);
+            }
+            let shape = [together.len(), 3, LINE_HEIGHT, full];
+            let input = Tensor::from_array((shape, input)).map_err(failed)?;
+            let output = self
+                .letters
+                .run(ort::inputs!["x" => input])
+                .map_err(failed)?;
+            let (shape, sure) = output[0].try_extract_tensor::<f32>().map_err(failed)?;
+            let (steps, classes) = (shape[1] as usize, shape[2] as usize);
+            for (n, (line, q)) in together.iter().enumerate() {
+                let of_line = &sure[n * steps * classes..(n + 1) * steps * classes];
+                let step = full as f32 / (steps * widths[n]) as f32;
+                let mut seen = Seen {
+                    corners: *q,
+                    letters: Vec::new(),
+                    steps: Vec::new(),
+                    step,
+                };
+                seen.look(of_line, classes, &self.alphabet, self.usual.is_some());
+                read.push((*line, seen));
+            }
+        }
+        Ok(read)
+    }
+}
+
+impl Seen {
+    /// Takes the letters the network is surest of at each step. A letter that goes on over several
+    /// steps counts once, and class 0 stands between letters.
+    fn look(&mut self, sure: &[f32], classes: usize, alphabet: &[char], keeps_steps: bool) {
+        let mut centers: Vec<(char, f32, f32)> = Vec::new();
+        let mut last = 0;
+        for (at, row) in sure.chunks_exact(classes).enumerate() {
+            let best = |best: (usize, f32), (class, sure): (usize, &f32)| match *sure > best.1 {
+                true => (class, *sure),
+                false => best,
+            };
+            let (class, sure) = row.iter().enumerate().fold((0, f32::MIN), best);
+            if class != 0 && class != last {
+                centers.push((
+                    letter_of(alphabet, class),
+                    (at as f32 + 0.5) * self.step,
+                    sure,
+                ));
+            }
+            last = class;
+            if keeps_steps {
+                self.steps.push(step_of(row, (class, sure)));
+            }
+        }
+        self.letters = laid_out(&centers);
+    }
+}
+
+/// Letters with their centers and how sure they are, each reaching half way to the next.
+fn laid_out(centers: &[(char, f32, f32)]) -> Vec<Letter> {
+    let half_way = |a: usize| (centers[a].1 + centers[a + 1].1) / 2.0;
+    let is_blank = centers.iter().all(|(letter, ..)| letter.is_whitespace());
+    let places = 0..if is_blank { 0 } else { centers.len() };
+    places
+        .map(|i| {
+            let (letter, center, sure) = centers[i];
+            let to = (i + 1 < centers.len()).then(|| half_way(i));
+            let from = (i > 0).then(|| half_way(i - 1));
+            // The first and the last letter reach as far out as they do inwards.
+            let half = to.map(|to| to - center).or(from.map(|from| center - from));
+            let half = half.unwrap_or(0.5);
+            let from = from.unwrap_or(center - half).clamp(0.0, 1.0);
+            let to = to.unwrap_or(center + half).clamp(0.0, 1.0);
+            Letter(letter, from, to, sure)
+        })
+        .collect()
+}

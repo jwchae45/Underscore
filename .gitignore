@@ -1,0 +1,24 @@
+target/
+node_modules/
+dist/
+*.tsbuildinfo
+client/src-tauri/gen/
+core/native/
+
+# Papers and libraries used while developing
+*.pdf
+!core/tests/**/*.pdf
+.underscore/
+
+# Secrets
+.env*
+*.pfx
+*.p12
+*.pem
+*.key
+
+*.log
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

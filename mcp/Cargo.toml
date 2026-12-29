@@ -1,0 +1,18 @@
+[package]
+name = "underscore-mcp"
+version = "1.0.0-beta.1"
+edition = "2021"
+rust-version = "1.92"
+license = "AGPL-3.0-only"
+description = "Underscore MCP server: the papers, highlights and notes of the library for an AI app on the same PC, over stdio"
+
+[dependencies]
+underscore-core = { path = "../core" }
+rmcp = { version = "3.17", default-features = false, features = ["macros", "server", "transport-io"] }
+tokio = { version = "1", features = ["rt", "macros", "time"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+
+[build-dependencies]
+static_vcruntime = "2"

@@ -1,0 +1,563 @@
+//! Models of the user's choice from Hugging Face, in place of the ones the app was made with.
+
+use super::engine::failed;
+use super::model::{Fetchable, HUB};
+use crate::error::CoreError;
+use crate::facade::Core;
+use minijinja::syntax::SyntaxConfig;
+use minijinja::{context, Environment, ErrorKind};
+use percent_encoding::{utf8_percent_encode, AsciiSet, CONTROLS};
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::BTreeMap;
+use std::time::Duration;
+
+/// What a model of the user's choice is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Purpose {
+    Meanings,
+    Translation,
+}
+
+impl Purpose {
+    pub(super) fn fetchable(self) -> Fetchable {
+        match self {
+            Purpose::Meanings => Fetchable::Meanings,
+            Purpose::Translation => Fetchable::Translation,
+        }
+    }
+}
+
+/// One of the models in a repository, which often has the same in several precisions.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Offer {
+    pub file: String,
+    /// How much is fetched for it.
+    pub bytes: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Offers {
+    pub repository: String,
+    /// As its page names it.
+    pub license: Option<String>,
+    /// The smallest first.
+    pub models: Vec<Offer>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ModelChoice {
+    pub repository: String,
+    pub file: String,
+}
+
+/// What is kept of a choice, so that the model is used without asking the network again.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub(super) struct Chosen {
+    pub repository: String,
+    pub revision: String,
+    pub file: String,
+    /// The first is the model, the last its tokenizer.
+    pub files: Vec<ChosenFile>,
+    pub how: How,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) struct ChosenFile {
+    /// In the repository.
+    pub path: String,
+    pub bytes: u64,
+    /// Hugging Face tells it of large files only.
+    pub sha256: Option<String>,
+}
+
+/// How a model is used, as its repository states it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "purpose", rename_all = "snake_case")]
+pub(super) enum How {
+    Meanings {
+        /// `None` when it is not stated, which only matters for a model that does not do it itself.
+        pooling: Option<Pooling>,
+        /// What stands before a question and before what may answer it.
+        question: String,
+        answer: String,
+    },
+    Translation {
+        /// What stands before and after a question.
+        before: String,
+        after: String,
+        /// The tokens that end an answer.
+        ends: Vec<u32>,
+    },
+}
+
+/// How the vectors of the tokens become the one of their text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum Pooling {
+    First,
+    Last,
+    Mean,
+}
+
+impl Chosen {
+    /// The name of a model, another one for each version of it.
+    pub fn id(&self) -> String {
+        format!("{}@{}/{}", self.repository, self.revision, self.file)
+    }
+}
+
+impl ChosenFile {
+    /// Models name their weights without a folder, so all files of a model lie in one.
+    pub fn name(&self) -> &str {
+        self.path.rsplit('/').next().unwrap_or(&self.path)
+    }
+}
+
+pub struct ModelChoices<'a> {
+    core: &'a Core,
+}
+
+impl Core {
+    pub fn model_choices(&self) -> ModelChoices<'_> {
+        ModelChoices { core: self }
+    }
+}
+
+impl ModelChoices<'_> {
+    /// The models of a repository, named as `owner/name` or by the address of its page. Fails with
+    /// `UnknownRepository` when it is not public, with `NoOnnxModel` when it has none in this format.
+    pub async fn offers(&self, repository: &str) -> Result<Offers, CoreError> {
+        let repository = Repository::ask(repository).await?;
+        let graphs = repository
+            .files
+            .iter()
+            .filter(|file| file.rfilename.ends_with(".onnx"));
+        let mut models: Vec<Offer> = graphs
+            .map(|graph| Offer {
+                file: graph.rfilename.clone(),
+                bytes: repository
+                    .parts(&graph.rfilename)
+                    .iter()
+                    .map(|part| part.bytes)
+                    .sum(),
+            })
+            .collect();
+        if models.is_empty() {
+            return Err(CoreError::NoOnnxModel(repository.name));
+        }
+        models.sort_by_key(|offer| offer.bytes);
+        Ok(Offers {
+            license: repository.license(),
+            repository: repository.name,
+            models,
+        })
+    }
+
+    /// `None` for the one the app was made with.
+    pub fn chosen(&self, purpose: Purpose) -> Result<Option<ModelChoice>, CoreError> {
+        let chosen = self
+            .core
+            .ocr_machine()
+            .folders
+            .chosen(purpose.fetchable())?;
+        Ok(chosen.map(
+            |Chosen {
+                 repository, file, ..
+             }| ModelChoice { repository, file },
+        ))
+    }
+
+    /// Takes a model of a repository in place of the one before, which leaves this machine when it
+    /// was one of the user's choice too. The new one is to be fetched then. Fails with
+    /// `IncompleteModel` when its repository does not state how it is used.
+    pub async fn choose(
+        &self,
+        purpose: Purpose,
+        repository: &str,
+        file: &str,
+    ) -> Result<(), CoreError> {
+        let own = Repository::ask(repository).await?;
+        let mut files = own.parts(file);
+        let tokenizer = own
+            .files
+            .iter()
+            .find(|one| one.rfilename == "tokenizer.json");
+        let Some(tokenizer) = tokenizer.filter(|_| !files.is_empty()) else {
+            let name = &own.name;
+            return Err(refused(format!(
+                "{name} lacks {file} or its tokenizer.json"
+            )));
+        };
+        files.push(tokenizer.into());
+        // Windows takes these for a way to another folder.
+        if files.iter().any(|file| file.name().contains(['\\', ':'])) {
+            return Err(refused(format!(
+                "{} has files with unusual names",
+                own.name
+            )));
+        }
+        // A converted model often leaves out what the one it was made from states.
+        let base = match own.base_model() {
+            Some(base) => if_public(Repository::ask(&base).await)?,
+            None => None,
+        };
+        let stated = Stated { own, base };
+        let how = match purpose {
+            Purpose::Meanings => stated.meanings().await?,
+            Purpose::Translation => stated.translation().await?,
+        };
+        let chosen = Chosen {
+            repository: stated.own.name,
+            revision: stated.own.revision,
+            file: file.to_owned(),
+            files,
+            how,
+        };
+        self.put(purpose, Some(&chosen)).await
+    }
+
+    /// Goes back to the model the app was made with.
+    pub async fn unchoose(&self, purpose: Purpose) -> Result<(), CoreError> {
+        self.put(purpose, None).await
+    }
+
+    async fn put(&self, purpose: Purpose, chosen: Option<&Chosen>) -> Result<(), CoreError> {
+        let machine = self.core.ocr_machine();
+        machine.stop_fetching(purpose.fetchable());
+        match purpose {
+            Purpose::Meanings => self.core.meanings().unload().await,
+            Purpose::Translation => self.core.translations().end().await,
+        }
+        machine.folders.choose(purpose.fetchable(), chosen)?;
+        self.core.background_queue().wake();
+        Ok(())
+    }
+}
+
+/// A repository as Hugging Face describes it.
+struct Repository {
+    name: String,
+    revision: String,
+    files: Vec<HubFile>,
+    card: Value,
+}
+
+#[derive(Deserialize)]
+struct HubFile {
+    rfilename: String,
+    #[serde(default)]
+    size: u64,
+    lfs: Option<LargeFile>,
+}
+
+#[derive(Deserialize)]
+struct LargeFile {
+    sha256: String,
+}
+
+impl From<&HubFile> for ChosenFile {
+    fn from(file: &HubFile) -> ChosenFile {
+        ChosenFile {
+            path: file.rfilename.clone(),
+            bytes: file.size,
+            sha256: file.lfs.as_ref().map(|lfs| lfs.sha256.clone()),
+        }
+    }
+}
+
+const PATIENCE: Duration = Duration::from_secs(30);
+
+impl Repository {
+    async fn ask(name: &str) -> Result<Repository, CoreError> {
+        #[derive(Deserialize)]
+        struct Described {
+            id: String,
+            sha: String,
+            siblings: Vec<HubFile>,
+            #[serde(default, rename = "cardData")]
+            card: Value,
+        }
+        let name = name.trim().trim_start_matches(HUB).trim_matches('/');
+        let mut parts = name.split('/');
+        let is_part = |part: &str| {
+            let is_letter = |c: char| c.is_ascii_alphanumeric() || "-_.".contains(c);
+            !part.is_empty() && !part.starts_with('.') && part.chars().all(is_letter)
+        };
+        let (Some(owner), Some(own)) = (parts.next(), parts.next()) else {
+            return Err(CoreError::UnknownRepository(name.to_owned()));
+        };
+        if !(is_part(owner) && is_part(own)) {
+            return Err(CoreError::UnknownRepository(name.to_owned()));
+        }
+        let url = format!("{HUB}/api/models/{owner}/{own}?blobs=true");
+        let described: Described =
+            serde_json::from_str(&text_of(&format!("{owner}/{own}"), &url).await?)?;
+        Ok(Repository {
+            name: described.id,
+            revision: described.sha,
+            files: described.siblings,
+            card: described.card,
+        })
+    }
+
+    /// A model and the files of its weights, which are named after it.
+    fn parts(&self, graph: &str) -> Vec<ChosenFile> {
+        let weights = format!("{graph}_data");
+        let model = self.files.iter().filter(|file| file.rfilename == graph);
+        let weights = self
+            .files
+            .iter()
+            .filter(|file| file.rfilename.starts_with(&weights));
+        model.chain(weights).map(ChosenFile::from).collect()
+    }
+
+    fn license(&self) -> Option<String> {
+        Some(self.card.get("license")?.as_str()?.to_owned())
+    }
+
+    fn base_model(&self) -> Option<String> {
+        let base = self.card.get("base_model")?;
+        let base = base.as_array().map_or(Some(base), |all| all.first())?;
+        Some(base.as_str()?.to_owned())
+    }
+
+    /// `None` when the repository has no such file.
+    async fn read(&self, path: &str) -> Result<Option<String>, CoreError> {
+        if !self.files.iter().any(|file| file.rfilename == path) {
+            return Ok(None);
+        }
+        let url = address(&self.name, &self.revision, path);
+        text_of(&self.name, &url).await.map(Some)
+    }
+}
+
+/// What the repository of a model states, and where it is silent, the one it was made from.
+struct Stated {
+    own: Repository,
+    base: Option<Repository>,
+}
+
+impl Stated {
+    async fn read(&self, path: &str) -> Result<Option<String>, CoreError> {
+        if let Some(text) = self.own.read(path).await? {
+            return Ok(Some(text));
+        }
+        match &self.base {
+            Some(base) => Ok(if_public(base.read(path).await)?.flatten()),
+            None => Ok(None),
+        }
+    }
+
+    async fn json<T: DeserializeOwned>(&self, path: &str) -> Result<Option<T>, CoreError> {
+        let text = self.read(path).await?;
+        Ok(text.map(|text| serde_json::from_str(&text)).transpose()?)
+    }
+
+    /// In the files of Sentence Transformers.
+    async fn meanings(&self) -> Result<How, CoreError> {
+        #[derive(Default, Deserialize)]
+        struct Prompts {
+            #[serde(default)]
+            prompts: BTreeMap<String, String>,
+        }
+        let prompts: Prompts = self
+            .json("config_sentence_transformers.json")
+            .await?
+            .unwrap_or_default();
+        // The names it looks for, in this order.
+        let prompt = |names: &[&str]| {
+            let prompt = names.iter().find_map(|name| prompts.prompts.get(*name));
+            prompt.cloned().unwrap_or_default()
+        };
+        Ok(How::Meanings {
+            pooling: self.pooling().await?,
+            question: prompt(&["query"]),
+            answer: prompt(&["document", "passage", "corpus"]),
+        })
+    }
+
+    async fn pooling(&self) -> Result<Option<Pooling>, CoreError> {
+        #[derive(Deserialize)]
+        struct Module {
+            path: String,
+            r#type: String,
+        }
+        let Some(modules) = self.json::<Vec<Module>>("modules.json").await? else {
+            return Ok(None);
+        };
+        let kind = |module: &Module| {
+            module
+                .r#type
+                .rsplit('.')
+                .next()
+                .unwrap_or_default()
+                .to_owned()
+        };
+        let known = ["Transformer", "Pooling", "Normalize"];
+        if !modules
+            .iter()
+            .all(|module| known.contains(&kind(module).as_str()))
+        {
+            return Ok(None);
+        }
+        let Some(pooling) = modules.iter().find(|module| kind(module) == "Pooling") else {
+            return Ok(None);
+        };
+        let config: Option<Value> = self.json(&format!("{}/config.json", pooling.path)).await?;
+        let config = config.unwrap_or_default();
+        let is_on = |key: &str| config.get(key).and_then(Value::as_bool).unwrap_or(false);
+        if config.get("include_prompt").and_then(Value::as_bool) == Some(false) {
+            return Ok(None);
+        }
+        let mode = config.get("pooling_mode").and_then(Value::as_str);
+        let modes = [
+            ("cls", "pooling_mode_cls_token", Pooling::First),
+            ("lasttoken", "pooling_mode_lasttoken", Pooling::Last),
+            ("mean", "pooling_mode_mean_tokens", Pooling::Mean),
+        ];
+        let mut modes = modes.into_iter();
+        let stated = modes.find(|(name, key, _)| mode == Some(*name) || is_on(key));
+        Ok(stated.map(|(.., pooling)| pooling))
+    }
+
+    async fn translation(&self) -> Result<How, CoreError> {
+        let name = &self.own.name;
+        let config: Value = self
+            .json("tokenizer_config.json")
+            .await?
+            .unwrap_or_default();
+        let template = match self.read("chat_template.jinja").await? {
+            Some(template) => Some(template),
+            None => in_config(&config),
+        };
+        let Some(template) = template else {
+            return Err(refused(format!(
+                "{name} does not state how it is asked, it has no chat template"
+            )));
+        };
+        let (before, after) = around_question(&template, &config)
+            .map_err(|e| refused(format!("the chat template of {name} cannot be used: {e:#}")))?;
+        let mut ends = Vec::new();
+        for file in ["generation_config.json", "config.json"] {
+            let config: Value = self.json(file).await?.unwrap_or_default();
+            ends = match config.get("eos_token_id") {
+                Some(Value::Array(all)) => all.iter().filter_map(Value::as_u64).collect(),
+                Some(one) => one.as_u64().into_iter().collect(),
+                None => Vec::new(),
+            };
+            if !ends.is_empty() {
+                break;
+            }
+        }
+        if ends.is_empty() {
+            return Err(refused(format!(
+                "{name} does not state what ends an answer"
+            )));
+        }
+        let ends = ends
+            .into_iter()
+            .filter_map(|end| u32::try_from(end).ok())
+            .collect();
+        Ok(How::Translation {
+            before,
+            after,
+            ends,
+        })
+    }
+}
+
+fn in_config(config: &Value) -> Option<String> {
+    match config.get("chat_template")? {
+        Value::String(template) => Some(template.clone()),
+        Value::Array(named) => {
+            let is_default =
+                |one: &&Value| one.get("name").and_then(Value::as_str) == Some("default");
+            let template = named.iter().find(is_default)?.get("template")?;
+            Some(template.as_str()?.to_owned())
+        }
+        _ => None,
+    }
+}
+
+/// What a chat template puts before and after a question of the user.
+fn around_question(template: &str, config: &Value) -> Result<(String, String), minijinja::Error> {
+    const QUESTION: &str = "UNDERSCORE-QUESTION";
+    let special = |name: &str| {
+        let token = config.get(name)?;
+        let token = token.get("content").unwrap_or(token);
+        Some(token.as_str()?.to_owned())
+    };
+    let mut environment = Environment::new();
+    // As the library that the templates are written for reads them.
+    let syntax = SyntaxConfig::builder()
+        .trim_blocks(true)
+        .lstrip_blocks(true)
+        .build()?;
+    environment.set_syntax(syntax);
+    environment.set_unknown_method_callback(minijinja_contrib::pycompat::unknown_method_callback);
+    environment.add_function("raise_exception", |reason: String| -> Result<String, _> {
+        Err(minijinja::Error::new(ErrorKind::InvalidOperation, reason))
+    });
+    let asked = environment.render_str(
+        template,
+        context! {
+            messages => [context! { role => "user", content => QUESTION }],
+            add_generation_prompt => true,
+            enable_thinking => false,
+            bos_token => special("bos_token"),
+            eos_token => special("eos_token"),
+        },
+    )?;
+    let parts = asked.split_once(QUESTION);
+    let parts = parts.map(|(before, after)| (before.to_owned(), after.to_owned()));
+    parts.ok_or_else(|| {
+        minijinja::Error::new(ErrorKind::InvalidOperation, "it leaves the question out")
+    })
+}
+
+pub(super) fn address(repository: &str, revision: &str, path: &str) -> String {
+    const ESCAPED: AsciiSet = CONTROLS.add(b' ').add(b'#').add(b'?').add(b'%');
+    let path = utf8_percent_encode(path, &ESCAPED);
+    format!("{HUB}/{repository}/resolve/{revision}/{path}")
+}
+
+async fn text_of(repository: &str, url: &str) -> Result<String, CoreError> {
+    let unreachable = |e: reqwest::Error| CoreError::Network(format!("Hugging Face: {e}"));
+    let client = reqwest::Client::builder()
+        .timeout(PATIENCE)
+        .build()
+        .map_err(unreachable)?;
+    let answer = client.get(url).send().await.map_err(unreachable)?;
+    // It says 401 of a repository that does not exist.
+    if matches!(answer.status().as_u16(), 401 | 403 | 404) {
+        return Err(CoreError::UnknownRepository(repository.to_owned()));
+    }
+    let answer = answer.error_for_status().map_err(unreachable)?;
+    answer.text().await.map_err(unreachable)
+}
+
+/// The licence of some models has to be agreed to before their files can be read.
+fn if_public<T>(asked: Result<T, CoreError>) -> Result<Option<T>, CoreError> {
+    match asked {
+        Ok(found) => Ok(Some(found)),
+        Err(CoreError::UnknownRepository(_)) => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+fn refused(reason: String) -> CoreError {
+    CoreError::IncompleteModel(reason)
+}
+
+/// Fails when a model needs something that nobody gives it.
+pub(super) fn require_known(names: &[&str], known: impl Fn(&str) -> bool) -> Result<(), CoreError> {
+    match names.iter().find(|name| !known(name)) {
+        Some(name) => Err(failed(format!(
+            "the model needs {name}, which is not known here"
+        ))),
+        None => Ok(()),
+    }
+}

@@ -1,0 +1,205 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "katex/dist/katex.min.css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* Pretendard Variable: Latin plus every composed Hangul syllable, one variable file. */
+@font-face {
+  font-family: "Pretendard Variable";
+  font-weight: 45 930;
+  font-style: normal;
+  font-display: swap;
+  src: url("./assets/fonts/pretendard/PretendardVariable.woff2") format("woff2");
+}
+
+/* A note is laid out in points, so nothing in it may follow the interface zoom. */
+.note-markdown :is(h1, h2, h3, h4, h5, h6) { margin: 0.3em 0 0.2em; font-weight: 600; line-height: 1.25; }
+.note-markdown h1 { font-size: 1.725em; }
+.note-markdown h2 { font-size: 1.547em; }
+.note-markdown h3 { font-size: 1.387em; }
+.note-markdown h4 { font-size: 1.244em; }
+.note-markdown h5 { font-size: 1.115em; }
+.note-markdown :is(p, ul, ol, pre, blockquote) { margin: 0.4em 0; }
+.note-markdown :is(ul, ol) { padding-inline-start: 1.5em; }
+.note-markdown ul { list-style: disc; }
+.note-markdown ol { list-style: decimal; }
+.note-markdown li { margin: 0.1em 0; }
+.note-markdown a { color: var(--primary); text-decoration: underline; text-underline-offset: 2px; }
+.note-markdown blockquote { padding: 0.3em 0.6em; border-inline-start: 3px solid var(--primary); background: var(--muted); color: var(--muted-foreground); }
+.note-markdown pre { padding: 0.5em; }
+.note-markdown code { font-family: var(--font-code); font-size: 0.9em; }
+.note-markdown table { border-collapse: collapse; }
+.note-markdown :is(th, td) { padding: 0.2em 0.4em; border: 1px solid var(--border); text-align: start; }
+.note-markdown th { background: var(--muted); font-weight: 600; }
+/* The padding shows the parts of a formula that KaTeX lets stand out of its box. */
+.note-markdown .katex-display { margin: 0.5em 0; padding-block: 0.5em; overflow-x: auto; overflow-y: hidden; }
+.note-markdown > :first-child { margin-top: 0; }
+.note-markdown > :last-child { margin-bottom: 0; }
+
+/* The classes rehype-highlight puts on the tokens of a code block. */
+.note-markdown :is(.hljs-keyword, .hljs-literal, .hljs-type, .hljs-built_in, .hljs-selector-tag, .hljs-tag, .hljs-name, .hljs-section, .hljs-meta, .hljs-doctag, .hljs-template-tag) { color: var(--code-keyword); font-weight: 600; }
+.note-markdown :is(.hljs-string, .hljs-char, .hljs-regexp, .hljs-quote, .hljs-symbol, .hljs-bullet, .hljs-link, .hljs-addition) { color: var(--code-string); }
+.note-markdown .hljs-comment { color: var(--code-comment); font-style: italic; }
+.note-markdown .hljs-number { color: var(--code-number); }
+.note-markdown :is(.hljs-title, .hljs-attr, .hljs-attribute, .hljs-property, .hljs-variable, .hljs-template-variable, .hljs-selector-class, .hljs-selector-id, .hljs-selector-attr, .hljs-selector-pseudo) { color: var(--code-title); }
+.note-markdown :is(.hljs-operator, .hljs-punctuation) { color: var(--code-punctuation); }
+.note-markdown .hljs-deletion { color: var(--destructive); }
+
+/* The bounds keep a bar visible on a note that is nearly black or nearly white. */
+.note-bar { background: hsl(from var(--note-color) h s max(34, calc(l - 14))); }
+
+/*
+ * The only sizes in the interface, each named by its purpose. What a paper or a note shows is laid out in points
+ * instead. They are in rem, so that all of them follow the interface zoom.
+ */
+@theme {
+    /* The name of the app. */
+    --text-display: 1.75rem;
+    --text-display--line-height: 2.25rem;
+    --text-display--font-weight: 700;
+    /* What a screen, a panel or a dialog is about. */
+    --text-title: 1.25rem;
+    --text-title--line-height: 1.75rem;
+    --text-title--font-weight: 600;
+    /* What is read, typed or chosen. */
+    --text-body: 1rem;
+    --text-body--line-height: 1.5rem;
+    /* What explains something else: authors, counts, names of fields. */
+    --text-label: 0.875rem;
+    --text-label--line-height: 1.25rem;
+    --spacing-icon: 1.375rem;
+    /* What the pointer has to hit, in a bar and in a list. */
+    --spacing-target: 2.5rem;
+    --spacing-row-target: 2.25rem;
+}
+
+@theme inline {
+    /* Fonts for code have no Korean, and what a system takes for it instead can be a font of bitmaps. */
+    --font-code: Consolas, ui-monospace, "DejaVu Sans Mono", Menlo, "Liberation Mono", "Courier New", "Pretendard Variable", monospace;
+    --font-sans: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui, Roboto, "Helvetica Neue", "Segoe UI", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+    --color-background: var(--background);
+    --color-foreground: var(--foreground);
+    --color-popover: var(--popover);
+    --color-popover-foreground: var(--popover-foreground);
+    --color-primary: var(--primary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-secondary: var(--secondary);
+    --color-secondary-foreground: var(--secondary-foreground);
+    --color-muted: var(--muted);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-accent: var(--accent);
+    --color-destructive: var(--destructive);
+    --color-border: var(--border);
+    --color-input: var(--input);
+    --color-ring: var(--ring);
+    --radius-sm: calc(var(--radius) * 0.6);
+    --radius-md: calc(var(--radius) * 0.8);
+    --radius-lg: var(--radius);
+    --radius-xl: calc(var(--radius) * 1.4);
+    --radius-2xl: calc(var(--radius) * 1.8);
+}
+
+/* `.light` is for what looks like paper in either theme. */
+:root, .light {
+    color-scheme: light;
+    --background: oklch(1 0 0);
+    --foreground: oklch(0.145 0 0);
+    --popover: oklch(1 0 0);
+    --popover-foreground: oklch(0.145 0 0);
+    --primary: oklch(0.205 0 0);
+    --primary-foreground: oklch(0.985 0 0);
+    --secondary: oklch(0.97 0 0);
+    --secondary-foreground: oklch(0.205 0 0);
+    --muted: oklch(0.97 0 0);
+    --muted-foreground: oklch(0.545 0 0);
+    --accent: oklch(0.97 0 0);
+    --destructive: oklch(0.577 0.245 27.325);
+    --border: oklch(0.922 0 0);
+    --input: oklch(0.922 0 0);
+    --ring: oklch(0.708 0 0);
+    --radius: 0.625rem;
+    /* The reader's paper well sits a step below the page background. */
+    --paper-well: oklch(0.94 0 0);
+    --code-keyword: #5b21b6;
+    --code-string: #065f46;
+    --code-comment: #57534e;
+    --code-number: #9a3412;
+    --code-title: #1e40af;
+    --code-punctuation: #334155;
+    --scrollbar-size: 6px;
+}
+
+.dark {
+    color-scheme: dark;
+    --background: oklch(0.24 0.005 260);
+    --foreground: oklch(0.985 0 0);
+    --popover: oklch(0.28 0.005 260);
+    --popover-foreground: oklch(0.985 0 0);
+    --primary: oklch(0.922 0 0);
+    --primary-foreground: oklch(0.205 0 0);
+    --secondary: oklch(0.33 0.005 260);
+    --secondary-foreground: oklch(0.985 0 0);
+    --muted: oklch(0.32 0.005 260);
+    --muted-foreground: oklch(0.75 0 0);
+    --accent: oklch(0.34 0.005 260);
+    --destructive: oklch(0.704 0.191 22.216);
+    --border: oklch(1 0 0 / 14%);
+    --input: oklch(1 0 0 / 20%);
+    --ring: oklch(0.556 0 0);
+    --paper-well: oklch(0.2 0.005 260);
+    --code-keyword: #c4b5fd;
+    --code-string: #6ee7b7;
+    --code-comment: #a8a29e;
+    --code-number: #fdba74;
+    --code-title: #93c5fd;
+    --code-punctuation: #cbd5e1;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html, body, #root {
+    height: 100%;
+  }
+  body {
+    @apply bg-background text-foreground;
+    overflow: hidden;
+  }
+  html {
+    @apply font-sans;
+    /* Lets a tab grow to the length of its title. */
+    interpolate-size: allow-keywords;
+    /* Two fingers on a touch screen would magnify the whole window. */
+    touch-action: pan-x pan-y;
+  }
+  /* By default a Korean line may end within a word. */
+  html:lang(ko) {
+    word-break: keep-all;
+    overflow-wrap: break-word;
+  }
+  /* What the user wrote keeps the lines it has in an exported PDF. */
+  .note-markdown, textarea {
+    word-break: normal;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .waiting-dot { animation: waiting-dot 1.2s ease-in-out infinite; }
+}
+@keyframes waiting-dot {
+  0%, 60%, 100% { transform: none; opacity: 0.45; }
+  30% { transform: translateY(-0.25rem); opacity: 1; }
+}
+
+/* No `scrollbar-width`: where it is set, Chromium ignores the ::-webkit-scrollbar rules. */
+.thin-scroll { scrollbar-gutter: stable; }
+:is(.thin-scroll, .katex-display)::-webkit-scrollbar { width: var(--scrollbar-size); height: var(--scrollbar-size); }
+:is(.thin-scroll, .katex-display)::-webkit-scrollbar-track,
+:is(.thin-scroll, .katex-display)::-webkit-scrollbar-corner { background: transparent; }
+:is(.thin-scroll, .katex-display)::-webkit-scrollbar-thumb { background: oklch(0.55 0 0 / 50%); border-radius: 3px; }
+
+/* The tabs still scroll with the wheel, a bar would take the room of their titles. */
+.thin-tabs::-webkit-scrollbar { display: none; }

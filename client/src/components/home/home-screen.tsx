@@ -1,0 +1,315 @@
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react"
+import { useTranslation } from "react-i18next"
+import { ArrowDownUp, CircleAlert, Lightbulb, Loader2, Pencil, Plus, Search, Settings, Trash2, X } from "lucide-react"
+import { Failure } from "@/components/failure"
+import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
+import { Dropdown } from "@/components/ui/dropdown"
+import { IconButton } from "@/components/ui/icon-button"
+import { personName } from "@/lib/format"
+import { loadPrefs, savePrefs, type ProjectOrder } from "@/lib/prefs"
+import type { Project, ProjectStatus } from "@/lib/types"
+import * as api from "@/lib/api"
+import { isTextInput } from "@/lib/keyboard"
+import { useSteady } from "@/hooks/use-steady"
+import { cn } from "@/lib/utils"
+import { useAppDialog } from "@/stores/app-dialog-store"
+import { isPending, useAddingStore } from "@/stores/adding-store"
+import { isFormulaModelStale, useAppStore } from "@/stores/app-store"
+import { ClosePassages, FoundPapers, useLibrarySearch } from "./found-papers"
+import { ProjectList } from "./project-list"
+import { COLUMNS, LINE, STATUSES, type RowActions, type SelectHow } from "./project-row"
+
+const ORDERS: ProjectOrder[] = ["opened", "added", "name", "year"]
+
+function compare(order: ProjectOrder, a: Project, b: Project): number {
+  switch (order) {
+    case "opened":
+      return (b.opened_at ?? b.created_at).localeCompare(a.opened_at ?? a.created_at)
+    case "added":
+      return b.created_at.localeCompare(a.created_at)
+    case "name":
+      return a.name.localeCompare(b.name)
+    case "year":
+      return (b.year ?? 0) - (a.year ?? 0)
+  }
+}
+
+/** Whether every typed word is in the title, an author or the year. */
+function matches(project: Project, typed: string): boolean {
+  const text = [project.name, ...project.authors, ...project.authors.map(personName), project.year ?? ""].join(" ").toLocaleLowerCase()
+  return typed.toLocaleLowerCase().split(/\s+/).every((word) => text.includes(word))
+}
+
+export function HomeScreen() {
+  const { t } = useTranslation()
+  const appDialog = useAppDialog()
+  const projects = useAppStore((s) => s.projects)
+  const refreshProjects = useAppStore((s) => s.refreshProjects)
+  const tags = useAppStore((s) => s.tags)
+  const setIngestOpen = useAppStore((s) => s.setIngestOpen)
+  const isModelStale = useAppStore(isFormulaModelStale)
+  const adding = useAddingStore((s) => s.adding)
+  const failed = adding.filter(({ state }) => state === "failed").length
+  const openSettings = useAppStore((s) => s.openSettings)
+  const [tagIds, setTagIds] = useState(loadPrefs().tagIds)
+  const [order, setOrder] = useState(loadPrefs().projectOrder)
+  const [status, setStatus] = useState<ProjectStatus | null>(null)
+  const [typed, setTyped] = useState("")
+  const canAsk = useAppStore((s) => s.meaningModel?.state === "ready")
+  const [isAsking, setAsking] = useState(false)
+  /** What is looked for by its meaning, in place of the names and the text. */
+  const question = canAsk && isAsking ? typed.trim() : ""
+  const [error, setError] = useState<unknown>(null)
+  // A tag that was deleted is not chosen any more.
+  const chosen = useMemo(() => tagIds.filter((id) => tags.some((tag) => tag.id === id)), [tagIds, tags])
+  const withTag = projects.filter((project) => chosen.every((id) => project.tag_ids.includes(id)))
+  const shown = withTag
+    .filter((project) => (!status || project.status === status) && matches(project, typed.trim()))
+    .sort((a, b) => compare(order, a, b))
+  const [scroller, setScroller] = useState<HTMLElement | null>(null)
+  const search = useLibrarySearch(question ? "" : typed.trim())
+  // The papers found by their text stand below, so the list has nothing to say about that there are none.
+  const isOnlyInText = shown.length === 0 && (search.found?.papers.length ?? 0) > 0
+  const isFiltered = chosen.length > 0 || status !== null || typed.trim() !== ""
+
+  const [selectedIds, setSelectedIds] = useState<string[]>([])
+  const setEdited = useAppStore((s) => s.setEdited)
+  const lastSelected = useRef<string | null>(null)
+  // What a filter hides is not selected, so nothing is deleted that is not seen.
+  const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds])
+  const selected = shown.filter((project) => selectedSet.has(project.id))
+
+  function select(id: string, how: SelectHow) {
+    const from = shown.findIndex((project) => project.id === lastSelected.current)
+    const to = shown.findIndex((project) => project.id === id)
+    if (how === "range" && from >= 0) {
+      return setSelectedIds(shown.slice(Math.min(from, to), Math.max(from, to) + 1).map((project) => project.id))
+    }
+    lastSelected.current = id
+    const ids = selected.map((project) => project.id)
+    if (how !== "toggle") setSelectedIds([id])
+    else setSelectedIds(ids.includes(id) ? ids.filter((other) => other !== id) : [...ids, id])
+  }
+
+  async function remove(doomed: Project[]) {
+    const ok = await appDialog.confirm({
+      title: t("home.deleteTitle"),
+      message:
+        doomed.length === 1
+          ? t("home.deleteMessage", { name: doomed[0].name })
+          : t("home.deleteManyMessage", { count: doomed.length }),
+      confirmLabel: t("common.delete"),
+      variant: "destructive",
+    })
+    if (!ok) return
+    setError(null)
+    try {
+      for (const project of doomed) await api.projectDelete(project.id)
+    } catch (err) {
+      setError(err)
+    }
+    await refreshProjects()
+  }
+
+  // On the window, because the focus is nowhere after a question was answered.
+  useEffect(() => {
+    if (selectedIds.length === 0) return
+    function onKeyDown(e: KeyboardEvent) {
+      const isElsewhere = isTextInput(e.target) || document.querySelector("[role=dialog], [role=alertdialog], [role=menu]")
+      if (e.key === "Escape" && !e.defaultPrevented && !isElsewhere) setSelectedIds([])
+    }
+    window.addEventListener("keydown", onKeyDown)
+    return () => window.removeEventListener("keydown", onKeyDown)
+  }, [selectedIds])
+
+  function clearOutside(e: MouseEvent) {
+    if (e.target === e.currentTarget) setSelectedIds([])
+  }
+
+  function choose(ids: string[]) {
+    setTagIds(ids)
+    savePrefs({ tagIds: ids })
+  }
+
+  const toggle = (id: string) => choose(chosen.includes(id) ? chosen.filter((other) => other !== id) : [...chosen, id])
+
+  const actions = useSteady<RowActions>({
+    filter: toggle,
+    select,
+    edit: setEdited,
+    remove: (project) => remove(selected.includes(project) ? selected : [project]),
+  })
+
+  return (
+    <div
+      ref={setScroller}
+      // The room of the scrollbar on both sides, or the right margin would be the wider one.
+      className="thin-scroll h-full overflow-y-auto bg-background px-6 py-8"
+      style={{ scrollbarGutter: "stable both-edges" }}
+      onClick={clearOutside}
+    >
+      <div onClick={clearOutside} className="mx-auto flex w-full max-w-7xl flex-col gap-6">
+        <header className="flex items-center gap-2">
+          <h1 className="flex-1 text-display">Underscore</h1>
+          {selected.length > 0 && (
+            <div role="toolbar" aria-label={t("home.selected", { count: selected.length })} className="flex items-center gap-1">
+              <span className="mr-2 text-body text-muted-foreground">{t("home.selected", { count: selected.length })}</span>
+              <IconButton
+                label={t("common.edit")}
+                disabled={selected.length !== 1}
+                onClick={() => setEdited(selected[0])}
+              >
+                <Pencil />
+              </IconButton>
+              <IconButton isDestructive label={t("common.delete")} onClick={() => void remove(selected)}>
+                <Trash2 />
+              </IconButton>
+            </div>
+          )}
+          <IconButton label={t("nav.settings")} onClick={() => openSettings()}>
+            <Settings />
+          </IconButton>
+          {isModelStale && (
+            <Button variant="outline" onClick={() => openSettings("scans")}>
+              <CircleAlert className="text-destructive" />
+              {t("scans.fetchAgain")}
+            </Button>
+          )}
+          {adding.length > 0 && (
+            <Button variant="outline" onClick={() => setIngestOpen(true)}>
+              {adding.some(isPending) ? <Loader2 className="animate-spin" /> : <CircleAlert className="text-destructive" />}
+              {adding.some(isPending)
+                ? t("ingest.adding", { done: adding.filter((one) => !isPending(one)).length, all: adding.length })
+                : t("ingest.notAdded", { count: failed })}
+            </Button>
+          )}
+          <Button onClick={() => setIngestOpen(true)}>
+            <Plus />
+            {t("nav.addPaper")}
+          </Button>
+        </header>
+
+        {error !== null && <Failure error={error} />}
+        <div className="overflow-hidden rounded-xl border">
+          <div className={cn(LINE, "border-b bg-muted/40 py-1.5 last:border-b-0")}>
+            <Checkbox
+              label={t("home.selectAll")}
+              checked={selected.length > 0 && selected.length === shown.length}
+              isPartial={selected.length > 0 && selected.length < shown.length}
+              disabled={shown.length === 0}
+              onChange={() => setSelectedIds(selected.length === shown.length ? [] : shown.map((project) => project.id))}
+            />
+            <div className={COLUMNS.tag}>
+              <Dropdown
+                label={t("home.tags")}
+                isPlain
+                sections={[
+                  [
+                    { label: t("home.all"), detail: `${projects.length}`, isChosen: chosen.length === 0, run: () => choose([]) },
+                    ...tags.map((tag) => ({
+                      label: tag.name,
+                      // How many are left when it is chosen too.
+                      detail: `${withTag.filter((project) => project.tag_ids.includes(tag.id)).length}`,
+                      isChosen: chosen.includes(tag.id),
+                      keepsOpen: true,
+                      run: () => toggle(tag.id),
+                    })),
+                  ],
+                ]}
+              >
+                {chosen.length === 0
+                  ? t("home.tags")
+                  : tags
+                      .filter((tag) => chosen.includes(tag.id))
+                      .map((tag) => tag.name)
+                      .join(", ")}
+              </Dropdown>
+            </div>
+            <label className="flex h-row-target min-w-0 flex-1 items-center gap-2">
+              <Search className="size-icon shrink-0 text-muted-foreground" />
+              <input
+                value={typed}
+                onChange={(e) => setTyped(e.target.value)}
+                onKeyDown={(e) => e.key === "Escape" && setTyped("")}
+                placeholder={t(canAsk && isAsking ? "home.ask" : "home.search")}
+                aria-label={t(canAsk && isAsking ? "home.ask" : "home.search")}
+                className="min-w-0 flex-1 bg-transparent text-body outline-none placeholder:text-muted-foreground"
+              />
+              {typed && (
+                <button type="button" aria-label={t("home.clearSearch")} onClick={() => setTyped("")}>
+                  <X className="size-icon text-muted-foreground hover:text-foreground" />
+                </button>
+              )}
+              {canAsk && (
+                <IconButton size="row" label={t("find.kinds.meaning")} aria-pressed={isAsking} onClick={() => setAsking(!isAsking)}>
+                  <Lightbulb />
+                </IconButton>
+              )}
+            </label>
+            <div className={COLUMNS.order}>
+              <Dropdown
+                label={t("home.order")}
+                isPlain
+                sections={[
+                  ORDERS.map((o) => ({
+                    label: t(`home.orders.${o}`),
+                    isChosen: o === order,
+                    run: () => {
+                      setOrder(o)
+                      savePrefs({ projectOrder: o })
+                    },
+                  })),
+                ]}
+              >
+                <span className="flex items-center gap-1.5">
+                  <ArrowDownUp className="size-4 text-muted-foreground" />
+                  {t(`home.orders.${order}`)}
+                </span>
+              </Dropdown>
+            </div>
+            <div className={COLUMNS.status}>
+              <Dropdown
+                label={t("home.status")}
+                isPlain
+                sections={[
+                  [
+                    { label: t("home.all"), detail: `${withTag.length}`, isChosen: !status, run: () => setStatus(null) },
+                    ...STATUSES.map((s) => ({
+                      label: t(`status.${s}`),
+                      detail: `${withTag.filter((project) => project.status === s).length}`,
+                      isChosen: s === status,
+                      run: () => setStatus(s),
+                    })),
+                  ],
+                ]}
+              >
+                {status ? t(`status.${status}`) : t("home.anyStatus")}
+              </Dropdown>
+            </div>
+          </div>
+          {isOnlyInText || question ? null : shown.length === 0 ? (
+            <div className="flex flex-col items-center gap-3 px-4 py-12 text-center text-body text-muted-foreground">
+              {t(isFiltered ? "home.noMatch" : "home.noProjects")}
+              {isFiltered && (
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setTyped("")
+                    setStatus(null)
+                    choose([])
+                  }}
+                >
+                  {t("home.showAll")}
+                </Button>
+              )}
+            </div>
+          ) : (
+            <ProjectList projects={shown} selectedIds={selectedSet} chosenTags={chosen} actions={actions} scroller={scroller} />
+          )}
+        </div>
+        {question ? <ClosePassages question={question} /> : <FoundPapers text={typed.trim()} search={search} />}
+      </div>
+    </div>
+  )
+}

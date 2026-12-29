@@ -1,0 +1,53 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Underscore",
+  "version": "1.0.0-beta.1",
+  "identifier": "com.jwchae.underscore",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Underscore",
+        "width": 1280,
+        "height": 840,
+        "minWidth": 900,
+        "minHeight": 600,
+        "resizable": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src ipc: http://ipc.localhost; worker-src 'self' blob:; object-src 'none'; frame-src 'none'; base-uri 'self'; form-action 'none'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "resources": {
+      "../../LICENSE": "licenses/Underscore-LICENSE.txt",
+      "../src/components/ui/LICENSE.md": "licenses/shadcn-LICENSE.txt",
+      "../../core/assets/fonts/OFL.txt": "licenses/NotoSansKR-OFL.txt",
+      "../src/assets/fonts/pretendard/LICENSE.txt": "licenses/Pretendard-LICENSE.txt",
+      "../../core/assets/ocr/letters-LICENSE.txt": "licenses/OCR-letters-LICENSE.txt",
+      "../../core/assets/repositories-LICENSE.txt": "licenses/Repositories-LICENSE.txt"
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDE5REZBOEQzNzA5Q0RDQkQKUldTOTNKeHcwNmpmR2R4SlRZNWRwN09TTVY5U0hlTkhuVHBvM1VEZ2pONjMxUzFWSkJBeWhnNFoK",
+      "endpoints": ["https://github.com/jwchae45/Underscore/releases/latest/download/latest.json"],
+      "windows": { "installMode": "quiet" }
+    }
+  }
+}

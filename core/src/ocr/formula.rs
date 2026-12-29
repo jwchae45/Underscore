@@ -1,0 +1,717 @@
+//! Finds the formulas and the figures in the pictures of pages and reads formulas as LaTeX.
+
+use super::engine::{environment, failed, open};
+use super::figure::{areas, FloatArea, Region, RegionKind};
+use super::model::{
+    Fetchable, Folders, FORMULA_PICTURE, FORMULA_PLACES, FORMULA_TEXT, FORMULA_TOKENS,
+};
+use super::{around, return_freed_memory, ModelState, Presence, STAYS};
+use crate::error::{io_at, CoreError};
+use crate::facade::Core;
+use crate::geometry::Bounds;
+use image::imageops::{crop_imm, resize, FilterType};
+use image::{GrayImage, Luma};
+use imageproc::distance_transform::Norm;
+use imageproc::map::map_colors;
+use imageproc::morphology::dilate;
+use imageproc::region_labelling::{connected_components, Connectivity};
+use ort::session::{RunOptions, Session};
+use ort::value::{DynValue, Tensor};
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Instant;
+
+/// The side of the picture of a page that formulas are looked for in.
+const PAGE_SIDE: u32 = 800;
+/// How sure the model has to be of a place, the value it was published with.
+const IS_PLACE: f32 = 0.5;
+/// Classes of the model.
+const DISPLAYED: f32 = 5.0;
+const INLINE: f32 = 15.0;
+const CHART: f32 = 3.0;
+const CAPTION: f32 = 7.0;
+const IMAGE: f32 = 14.0;
+const TABLE: f32 = 21.0;
+/// How far a letter may stand out of the area of its formula, in points.
+const MARGIN: f64 = 3.0;
+
+/// Lighter shades are paper.
+const PRINT_BELOW: u8 = 200;
+/// The model was trained with pictures of about so many pixels, of at least and at most so many
+/// rows and columns, and made at most three times as large. Their sides are multiples of the last.
+const PIXELS: f64 = 80_000.0;
+const LEAST_ROWS: f64 = 32.0;
+const MOST_COLUMNS: f64 = 1600.0;
+const LARGEST: f64 = 3.0;
+const STRIDE: u32 = 16;
+/// Print is looked for in blocks of this side, by their mean shade and by that of each pixel.
+const BLOCK: u32 = 4;
+const DARKER_BLOCK: u32 = 16;
+const DARKER_PIXEL: u8 = 48;
+const BEGIN: usize = 1;
+const END: usize = 2;
+const LONGEST: usize = 1023;
+
+/// More are no faster, and the reader stays smooth beside them.
+pub(super) const THREADS: usize = 2;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Formula {
+    pub bounds: Bounds,
+    /// Whether it stands on a line of its own.
+    pub is_display: bool,
+    /// `None` until it is read.
+    pub latex: Option<String>,
+}
+
+/// A page that was searched for formulas.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct PageFormulas {
+    pub page: i32,
+    pub formulas: Vec<Formula>,
+}
+
+/// The picture of the page that was used last, as its formulas are read one after the other.
+struct Shown {
+    file: String,
+    page: i32,
+    picture: Arc<GrayImage>,
+    scale: f64,
+}
+
+pub(super) struct Loaded {
+    reader: Reader,
+    shown: Option<Shown>,
+    used: Instant,
+}
+
+/// The models while they are in memory. Those who wait are served in the order they came.
+pub(super) type Kept = Arc<tokio::sync::Mutex<Option<Loaded>>>;
+
+/// Work in the background, which ends early when the user waits for the models.
+pub(super) struct Work {
+    run: RunOptions,
+    is_stopped: AtomicBool,
+}
+
+/// The work in the background that waits or runs.
+pub(super) type InBackground = Mutex<Option<Arc<Work>>>;
+
+/// Who the models work for.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Asked {
+    ByUser,
+    ByBackground,
+}
+
+pub struct Formulas<'a> {
+    core: &'a Core,
+}
+
+impl Core {
+    pub fn formulas(&self) -> Formulas<'_> {
+        Formulas { core: self }
+    }
+}
+
+impl Formulas<'_> {
+    pub fn presence(&self) -> Presence {
+        self.core.ocr_machine().presence(Fetchable::Formulas)
+    }
+
+    /// Brings the models onto this machine and returns when they are here, or when
+    /// [`Self::stop_fetching`] ended it.
+    pub async fn fetch(&self) -> Result<(), CoreError> {
+        self.core.ocr_machine().fetch(Fetchable::Formulas).await?;
+        self.core.background_queue().wake();
+        Ok(())
+    }
+
+    pub fn stop_fetching(&self) {
+        self.core.ocr_machine().stop_fetching(Fetchable::Formulas);
+    }
+
+    /// Takes the models off this machine. What they have read stays.
+    pub async fn remove(&self) -> Result<(), CoreError> {
+        let machine = self.core.ocr_machine();
+        let mut loaded = machine.formulas.lock().await;
+        *loaded = None;
+        machine.folders.remove(Fetchable::Formulas)
+    }
+
+    /// The pages of a held paper that were searched, with their formulas.
+    pub async fn pages(&self, paper_key: &str) -> Result<Vec<PageFormulas>, CoreError> {
+        let file = self.core.find().file_of(paper_key).await?;
+        let kept: Vec<(i32, String)> =
+            sqlx::query_as("SELECT page, found FROM formulas WHERE file = ? ORDER BY page")
+                .bind(&file)
+                .fetch_all(self.core.library()?.store.pool())
+                .await?;
+        let page = |(page, found): (i32, String)| {
+            let formulas = serde_json::from_str(&found)?;
+            Ok(PageFormulas { page, formulas })
+        };
+        kept.into_iter().map(page).collect()
+    }
+
+    /// The formulas of a page of a held paper. The first time they are looked for.
+    pub async fn on_page(&self, paper_key: &str, page: i32) -> Result<Vec<Formula>, CoreError> {
+        self.search(paper_key, page, Asked::ByUser).await
+    }
+
+    /// Like [`Self::on_page`], and gives way to the user.
+    pub(crate) async fn on_page_in_background(
+        &self,
+        paper_key: &str,
+        page: i32,
+    ) -> Result<Vec<Formula>, CoreError> {
+        self.search(paper_key, page, Asked::ByBackground).await
+    }
+
+    async fn search(
+        &self,
+        paper_key: &str,
+        page: i32,
+        asked: Asked,
+    ) -> Result<Vec<Formula>, CoreError> {
+        let file = self.core.find().file_of(paper_key).await?;
+        if let Some(kept) = self.kept(&file, page).await? {
+            return Ok(kept);
+        }
+        let (formulas, regions) = self
+            .with_page(
+                paper_key,
+                &file,
+                page,
+                asked,
+                |reader, picture, scale, run| reader.find(picture, scale, run),
+            )
+            .await?;
+        sqlx::query(
+            "INSERT OR IGNORE INTO formulas (file, page, found, regions) VALUES (?, ?, ?, ?)",
+        )
+        .bind(&file)
+        .bind(page)
+        .bind(serde_json::to_string(&formulas)?)
+        .bind(serde_json::to_string(&regions)?)
+        .execute(self.core.library()?.store.pool())
+        .await?;
+        Ok(self.kept(&file, page).await?.unwrap_or(formulas))
+    }
+
+    /// Where the figures and tables of a page of a held paper are. A page that was not searched
+    /// yet is searched when the models are on this machine. Without them it has none, and also
+    /// when the captions do not tell what belongs to which.
+    pub async fn floats(&self, paper_key: &str, page: i32) -> Result<Vec<FloatArea>, CoreError> {
+        if self.presence().state == ModelState::Ready {
+            self.on_page(paper_key, page).await?;
+        }
+        let file = self.core.find().file_of(paper_key).await?;
+        let kept: Option<String> =
+            sqlx::query_scalar("SELECT regions FROM formulas WHERE file = ? AND page = ?")
+                .bind(&file)
+                .bind(page)
+                .fetch_optional(self.core.library()?.store.pool())
+                .await?;
+        let Some(kept) = kept else {
+            return Ok(Vec::new());
+        };
+        let regions: Vec<Region> = serde_json::from_str(&kept)?;
+        let lines = self.core.pdf().text_lines(paper_key, page).await?;
+        Ok(areas(&regions, &lines))
+    }
+
+    fn in_background(&self) -> MutexGuard<'_, Option<Arc<Work>>> {
+        let work = self.core.ocr_machine().in_background.lock();
+        work.unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The LaTeX of what an area of a page shows. When the area is that of a formula that was
+    /// found, it is kept with it and read once only.
+    pub async fn read(
+        &self,
+        paper_key: &str,
+        page: i32,
+        area: Bounds,
+    ) -> Result<String, CoreError> {
+        self.read_for(paper_key, page, area, Asked::ByUser).await
+    }
+
+    pub(crate) async fn read_in_background(
+        &self,
+        paper_key: &str,
+        page: i32,
+        area: Bounds,
+    ) -> Result<String, CoreError> {
+        self.read_for(paper_key, page, area, Asked::ByBackground)
+            .await
+    }
+
+    async fn read_for(
+        &self,
+        paper_key: &str,
+        page: i32,
+        area: Bounds,
+        asked: Asked,
+    ) -> Result<String, CoreError> {
+        let file = self.core.find().file_of(paper_key).await?;
+        let found = self.kept(&file, page).await?.unwrap_or_default();
+        let kept = found.into_iter().find(|formula| formula.bounds == area);
+        if let Some(latex) = kept.as_ref().and_then(|formula| formula.latex.clone()) {
+            return Ok(latex);
+        }
+        let latex = self
+            .with_page(
+                paper_key,
+                &file,
+                page,
+                asked,
+                move |reader, picture, scale, run| {
+                    reader.read(&own_print(picture, area, scale)?, run)
+                },
+            )
+            .await?;
+        if kept.is_some() {
+            self.keep(&file, page, area, &latex).await?;
+        }
+        Ok(latex)
+    }
+
+    async fn kept(&self, file: &str, page: i32) -> Result<Option<Vec<Formula>>, CoreError> {
+        let kept: Option<String> =
+            sqlx::query_scalar("SELECT found FROM formulas WHERE file = ? AND page = ?")
+                .bind(file)
+                .bind(page)
+                .fetch_optional(self.core.library()?.store.pool())
+                .await?;
+        Ok(kept.map(|kept| serde_json::from_str(&kept)).transpose()?)
+    }
+
+    async fn keep(
+        &self,
+        file: &str,
+        page: i32,
+        area: Bounds,
+        latex: &str,
+    ) -> Result<(), CoreError> {
+        let mut tx = self.core.library()?.store.begin().await?;
+        let kept: String =
+            sqlx::query_scalar("SELECT found FROM formulas WHERE file = ? AND page = ?")
+                .bind(file)
+                .bind(page)
+                .fetch_one(&mut *tx)
+                .await?;
+        let mut formulas: Vec<Formula> = serde_json::from_str(&kept)?;
+        for formula in formulas.iter_mut().filter(|f| f.bounds == area) {
+            formula.latex = Some(latex.to_owned());
+        }
+        sqlx::query("UPDATE formulas SET found = ? WHERE file = ? AND page = ?")
+            .bind(serde_json::to_string(&formulas)?)
+            .bind(file)
+            .bind(page)
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    /// Fails with `InvalidInput` when the models are not on this machine. What the user asks for
+    /// ends the work in the background, which then begins anew behind it.
+    async fn with_page<T: Send + 'static>(
+        &self,
+        paper_key: &str,
+        file: &str,
+        page: i32,
+        asked: Asked,
+        task: impl Fn(&mut Reader, &GrayImage, f64, &RunOptions) -> Result<T, CoreError>
+            + Copy
+            + Send
+            + 'static,
+    ) -> Result<T, CoreError> {
+        let machine = self.core.ocr_machine();
+        machine.require(Fetchable::Formulas)?;
+        // Before the options of a run, which are made by the library that this loads.
+        environment(&machine.folders)?;
+        loop {
+            let work = Arc::new(Work {
+                run: RunOptions::new().map_err(failed)?,
+                is_stopped: AtomicBool::new(false),
+            });
+            let before = match asked {
+                Asked::ByUser => self.in_background().take(),
+                Asked::ByBackground => self.in_background().replace(work.clone()),
+            };
+            if let (Asked::ByUser, Some(before)) = (asked, before) {
+                before.is_stopped.store(true, Ordering::SeqCst);
+                before.run.terminate().map_err(failed)?;
+            }
+            let own = work.clone();
+            let done = self
+                .with_models(paper_key, file, page, move |reader, picture, scale| {
+                    task(reader, picture, scale, &own.run)
+                })
+                .await;
+            if done.is_ok() || !work.is_stopped.load(Ordering::SeqCst) {
+                return done;
+            }
+        }
+    }
+
+    async fn with_models<T: Send + 'static>(
+        &self,
+        paper_key: &str,
+        file: &str,
+        page: i32,
+        work: impl FnOnce(&mut Reader, &GrayImage, f64) -> Result<T, CoreError> + Send + 'static,
+    ) -> Result<T, CoreError> {
+        let machine = self.core.ocr_machine();
+        let mut loaded = machine.formulas.clone().lock_owned().await;
+        let shown = loaded.as_mut().and_then(|loaded| loaded.shown.take());
+        let shown = match shown.filter(|shown| shown.file == file && shown.page == page) {
+            Some(shown) => shown,
+            None => {
+                let (picture, scale) = self.core.pdf().shades(paper_key, page).await?;
+                Shown {
+                    file: file.to_owned(),
+                    page,
+                    picture: Arc::new(picture),
+                    scale,
+                }
+            }
+        };
+        let folders = machine.folders.clone();
+        let done = tokio::task::spawn_blocking(move || {
+            let loaded = match &mut *loaded {
+                Some(loaded) => loaded,
+                empty => empty.insert(Loaded {
+                    reader: Reader::open(&folders)?,
+                    shown: None,
+                    used: Instant::now(),
+                }),
+            };
+            let done = work(&mut loaded.reader, &shown.picture, shown.scale);
+            loaded.shown = Some(shown);
+            loaded.used = Instant::now();
+            done
+        });
+        let done = done.await.map_err(failed)?;
+        let loaded = machine.formulas.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(STAYS).await;
+            let mut loaded = loaded.lock().await;
+            *loaded = loaded.take().filter(|loaded| loaded.used.elapsed() < STAYS);
+            if loaded.is_none() {
+                return_freed_memory();
+            }
+        });
+        done
+    }
+}
+
+/// An area with black print on white paper, without the print whose middle lies outside: the lines
+/// are so close that the area of a formula has parts of the letters around it, which would be read
+/// as hats and bars.
+fn own_print(picture: &GrayImage, area: Bounds, scale: f64) -> Result<GrayImage, CoreError> {
+    let side = |from: f64, length: f64, all: u32| {
+        let start = ((from - MARGIN) * scale).clamp(0.0, all as f64) as u32;
+        let end = ((from + length + MARGIN) * scale).clamp(0.0, all as f64) as u32;
+        (start, end.saturating_sub(start))
+    };
+    let (left, w) = side(area.x, area.w, picture.width());
+    let (top, h) = side(area.y, area.h, picture.height());
+    if !area.is_finite() || w == 0 || h == 0 {
+        return Err(CoreError::InvalidInput(
+            "the area lies outside its page".to_owned(),
+        ));
+    }
+    let mut print = on_white(&crop_imm(picture, left, top, w, h).to_image());
+    let mask = map_colors(&print, |shade| {
+        Luma([if shade[0] < PRINT_BELOW { 255 } else { 0 }])
+    });
+    let parts = connected_components(&mask, Connectivity::Eight, Luma([0]));
+    let mut boxes: HashMap<u32, [u32; 4]> = HashMap::new();
+    for (x, y, part) in parts.enumerate_pixels().filter(|(.., part)| part[0] > 0) {
+        let [x0, y0, x1, y1] = boxes.entry(part[0]).or_insert([x, y, x, y]);
+        (*x0, *y0) = (x.min(*x0), y.min(*y0));
+        (*x1, *y1) = (x.max(*x1), y.max(*y1));
+    }
+    let middle = |from: u32, to: u32, start: u32| (start as f64 + (from + to) as f64 / 2.0) / scale;
+    let is_own = |part: &u32| {
+        boxes.get(part).is_some_and(|&[x0, y0, x1, y1]| {
+            // The line of a table that the formula stands in.
+            if x0 == 0 && x1 + 1 == w {
+                return false;
+            }
+            let (x, y) = (middle(x0, x1, left), middle(y0, y1, top));
+            (area.x..=area.x + area.w).contains(&x) && (area.y..=area.y + area.h).contains(&y)
+        })
+    };
+    let own = map_colors(&parts, |part| {
+        Luma([if is_own(&part[0]) { 255 } else { 0 }])
+    });
+    // The soft edge of the letters.
+    let own = dilate(&own, Norm::LInf, 2);
+    for (shade, own) in print.pixels_mut().zip(own.pixels()) {
+        if own[0] == 0 {
+            shade[0] = 255;
+        }
+    }
+    Ok(print)
+}
+
+/// The usual shade is that of the paper. A scan has it gray and with specks, a PDF white already.
+fn on_white(picture: &GrayImage) -> GrayImage {
+    let mut shades = picture.as_raw().clone();
+    let half = shades.len() / 2;
+    let paper = *shades.select_nth_unstable(half).1 as f32;
+    let darkest = shades.iter().copied().min().unwrap_or(0) as f32;
+    let range = (paper - darkest).max(1.0);
+    map_colors(picture, |shade| {
+        let darker = (paper - shade[0] as f32) / range;
+        Luma([(255.0 * (1.0 - darker)).clamp(0.0, 255.0) as u8])
+    })
+}
+
+struct Reader {
+    places: Session,
+    picture: Session,
+    text: Session,
+    tokens: Vec<String>,
+}
+
+impl Reader {
+    fn open(folders: &Folders) -> Result<Reader, CoreError> {
+        let environment = environment(folders)?;
+        let open = |file| open(environment, &folders.find(file)?, None, Some(THREADS));
+        Ok(Reader {
+            places: open(&FORMULA_PLACES)?,
+            picture: open(&FORMULA_PICTURE)?,
+            text: open(&FORMULA_TEXT)?,
+            tokens: tokens(&folders.find(&FORMULA_TOKENS)?)?,
+        })
+    }
+
+    fn find(
+        &mut self,
+        picture: &GrayImage,
+        scale: f64,
+        run: &RunOptions,
+    ) -> Result<(Vec<Formula>, Vec<Region>), CoreError> {
+        let small = resize(picture, PAGE_SIDE, PAGE_SIDE, FilterType::CatmullRom);
+        let plane: Vec<f32> = small.pixels().map(|p| p[0] as f32 / 255.0).collect();
+        let side = PAGE_SIDE as usize;
+        let shape = |length: u32| PAGE_SIDE as f32 / length as f32;
+        let factors = vec![shape(picture.height()), shape(picture.width())];
+        let inputs = ort::inputs![
+            "im_shape" => Tensor::from_array(([1, 2], vec![PAGE_SIDE as f32; 2])).map_err(failed)?,
+            "image" => Tensor::from_array(([1, 3, side, side], plane.repeat(3))).map_err(failed)?,
+            "scale_factor" => Tensor::from_array(([1, 2], factors)).map_err(failed)?,
+        ];
+        let output = self.places.run_with_options(inputs, run).map_err(failed)?;
+        let (shape, places) = output[0].try_extract_tensor::<f32>().map_err(failed)?;
+        // The class, how sure the model is, and four corners.
+        let places = places
+            .chunks_exact(shape[1] as usize)
+            .filter(|place| place[1] > IS_PLACE);
+        let (mut formulas, mut regions) = (Vec::new(), Vec::new());
+        for place in places {
+            let corner = |at: usize| (place[2 + 2 * at], place[3 + 2 * at]);
+            let Bounds { x, y, w, h } = around(&[corner(0), corner(1), corner(2), corner(3)]);
+            let bounds = Bounds {
+                x: x / scale,
+                y: y / scale,
+                w: w / scale,
+                h: h / scale,
+            };
+            let mut region = |kind| regions.push(Region { kind, bounds });
+            match place[0] {
+                CHART | IMAGE => region(RegionKind::Picture),
+                TABLE => region(RegionKind::Table),
+                CAPTION => region(RegionKind::Caption),
+                DISPLAYED | INLINE => formulas.push(Formula {
+                    bounds,
+                    is_display: place[0] == DISPLAYED,
+                    latex: None,
+                }),
+                _ => {}
+            }
+        }
+        Ok((formulas, regions))
+    }
+
+    fn read(&mut self, picture: &GrayImage, run: &RunOptions) -> Result<String, CoreError> {
+        let Some((rows, columns, input)) = prepared(picture) else {
+            return Ok(String::new());
+        };
+        let input = Tensor::from_array(([1, 1, rows, columns], input)).map_err(failed)?;
+        let input = ort::inputs!["img" => input];
+        let seen = self.picture.run_with_options(input, run);
+        let seen = seen.map_err(failed)?;
+        // What was written so far, for each layer, as the model keeps it.
+        let mut written: Vec<(String, DynValue)> = Vec::new();
+        for (name, value) in seen.iter() {
+            let shape = value.shape();
+            let empty = [1, shape[1] as usize, 0, shape[3] as usize];
+            let empty = Tensor::<f32>::new(self.text.allocator(), empty).map_err(failed)?;
+            written.push((name.replace("cross", "past"), empty.into_dyn()));
+        }
+        let mut text: Vec<usize> = Vec::new();
+        // The last token, and two that the model expects after it. They count as far as the model
+        // writes the same after reading them.
+        let mut next = vec![BEGIN];
+        while text.len() < LONGEST {
+            let ids: Vec<i64> = next.iter().map(|token| *token as i64).collect();
+            let ids = Tensor::from_array(([1, ids.len()], ids)).map_err(failed)?;
+            let mut inputs = ort::inputs!["ids" => ids];
+            for (name, value) in seen.iter() {
+                inputs.push((name.to_owned().into(), value.into()));
+            }
+            for (name, value) in &written {
+                inputs.push((name.into(), value.into()));
+            }
+            let mut output = self.text.run_with_options(inputs, run).map_err(failed)?;
+            let (after, expected) = {
+                let (shape, sure) = output["logits"].try_extract_tensor().map_err(failed)?;
+                let rows = sure.chunks_exact(shape[2] as usize);
+                let (_, expected) = output["proposals"]
+                    .try_extract_tensor::<i64>()
+                    .map_err(failed)?;
+                (
+                    rows.map(likeliest).collect::<Vec<usize>>(),
+                    expected.to_vec(),
+                )
+            };
+            let right = next[1..].iter().zip(&after);
+            let read = 1 + right
+                .take_while(|(expected, token)| expected == token)
+                .count();
+            text.extend(&next[1..read]);
+            text.push(after[read - 1]);
+            if let Some(end) = text.iter().position(|token| *token == END) {
+                text.truncate(end);
+                break;
+            }
+            for (name, value) in &mut written {
+                let present = name.replace("past", "present");
+                let present = output.remove(&present).ok_or_else(|| failed(present))?;
+                *value = without_last(present, next.len() - read)?;
+            }
+            let expected = expected.chunks_exact(expected.len() / next.len());
+            let expected = expected.skip(read - 1).take(1).flatten();
+            let last = after[read - 1];
+            next = std::iter::once(last)
+                .chain(expected.map(|token| *token as usize))
+                .collect();
+        }
+        Ok(joined(&text, &self.tokens))
+    }
+}
+
+/// The tokens as LaTeX, with a space where a command would run into a letter.
+fn joined(tokens: &[usize], vocabulary: &[String]) -> String {
+    let mut text: Vec<u8> = Vec::new();
+    let mut is_command = false;
+    for token in tokens.iter().filter_map(|token| vocabulary.get(*token)) {
+        if token == "<sp>" {
+            text.push(b' ');
+            is_command = false;
+        } else if let Some(name) = token.strip_prefix('<').and_then(|t| t.strip_suffix('>')) {
+            // Bytes of letters without a token of their own. The other names are no text.
+            let byte = name.strip_prefix("0x");
+            text.extend(byte.and_then(|byte| u8::from_str_radix(byte, 16).ok()));
+            is_command = false;
+        } else {
+            let is_letter = token.starts_with(|c: char| c.is_ascii_alphabetic());
+            if is_command && is_letter {
+                text.push(b' ');
+            }
+            text.extend(token.as_bytes());
+            let name = token.strip_prefix('\\');
+            is_command = name.is_some_and(|name| name.ends_with(|c: char| c.is_ascii_alphabetic()));
+        }
+    }
+    String::from_utf8_lossy(&text).trim().to_owned()
+}
+
+/// The state of the model without its last steps.
+fn without_last(state: DynValue, steps: usize) -> Result<DynValue, CoreError> {
+    if steps == 0 {
+        return Ok(state);
+    }
+    let (shape, values) = state.try_extract_tensor::<f32>().map_err(failed)?;
+    let [heads, all, width] = [shape[1], shape[2], shape[3]].map(|side| side as usize);
+    let kept = all - steps;
+    let of_head = values.chunks_exact(all * width);
+    let values: Vec<f32> = of_head
+        .flat_map(|head| &head[..kept * width])
+        .copied()
+        .collect();
+    let kept = Tensor::from_array(([1, heads, kept, width], values)).map_err(failed)?;
+    Ok(kept.into_dyn())
+}
+
+fn likeliest(row: &[f32]) -> usize {
+    let best = |best: (usize, f32), (at, sure): (usize, &f32)| match *sure > best.1 {
+        true => (at, *sure),
+        false => best,
+    };
+    row.iter().enumerate().fold((0, f32::MIN), best).0
+}
+
+/// The print on white paper as the model wants it: rows, columns and shades. `None` when there is
+/// no print.
+fn prepared(picture: &GrayImage) -> Option<(usize, usize, Vec<f32>)> {
+    let (width, height) = picture.dimensions();
+    let has_print = |x: u32, y: u32| {
+        let (w, h) = (BLOCK.min(width - x), BLOCK.min(height - y));
+        let darkness = || {
+            let pixels = (0..h).flat_map(move |dy| (0..w).map(move |dx| (x + dx, y + dy)));
+            pixels.map(|(x, y)| 255 - picture.get_pixel(x, y)[0])
+        };
+        darkness().any(|dark| dark > DARKER_PIXEL)
+            || darkness().map(u32::from).sum::<u32>() > DARKER_BLOCK * BLOCK * BLOCK
+    };
+    let starts = |side: u32| (0..side).step_by(BLOCK as usize);
+    let blocks = starts(height).flat_map(|y| starts(width).map(move |x| (x, y)));
+    let printed: Vec<(u32, u32)> = blocks.filter(|(x, y)| has_print(*x, *y)).collect();
+    let (left, right) = (
+        printed.iter().map(|b| b.0).min()?,
+        printed.iter().map(|b| b.0).max()?,
+    );
+    let (top, bottom) = (
+        printed.iter().map(|b| b.1).min()?,
+        printed.iter().map(|b| b.1).max()?,
+    );
+    let (right, bottom) = ((right + BLOCK).min(width), (bottom + BLOCK).min(height));
+    let around = (right - left).min(bottom - top) / 10 + 2;
+    let (left, top) = (left.saturating_sub(around), top.saturating_sub(around));
+    let (right, bottom) = ((right + around).min(width), (bottom + around).min(height));
+    let (w, h) = (right - left, bottom - top);
+    let print = crop_imm(picture, left, top, w, h).to_image();
+    let scale = (PIXELS / (w as f64 * h as f64)).sqrt().min(LARGEST);
+    let scale = scale
+        .max(LEAST_ROWS / h as f64)
+        .min(MOST_COLUMNS / w as f64);
+    let side = |length: u32| ((length as f64 * scale).round_ties_even() as u32).max(1);
+    let print = resize(&print, side(w), side(h), FilterType::Triangle);
+    let (columns, rows) = (
+        print.width().next_multiple_of(STRIDE),
+        print.height().next_multiple_of(STRIDE),
+    );
+    let mut paper = GrayImage::from_pixel(columns, rows, Luma([255]));
+    image::imageops::replace(&mut paper, &print, 0, 0);
+    let shades = paper.pixels().map(|p| p[0] as f32 / 127.5 - 1.0).collect();
+    Some((rows as usize, columns as usize, shades))
+}
+
+fn tokens(path: &Path) -> Result<Vec<String>, CoreError> {
+    #[derive(Deserialize)]
+    struct Vocabulary {
+        tokens: Vec<String>,
+    }
+    let file = std::fs::read(path).map_err(|e| io_at(path, e))?;
+    Ok(serde_json::from_slice::<Vocabulary>(&file)?.tokens)
+}

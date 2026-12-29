@@ -1,0 +1,35 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "build": {
+    "beforeBuildCommand": "npm run build && cargo build --release -p underscore-mcp"
+  },
+  "bundle": {
+    "targets": ["nsis"],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "installerIcon": "icons/icon.ico",
+        "installerHooks": "installer-hooks.nsh",
+        "languages": ["English", "Korean"]
+      }
+    },
+    "resources": {
+      "../../target/release/underscore-mcp.exe": "underscore-mcp.exe",
+      "../../core/native/pdfium/win-x64/bin/pdfium.dll": "pdfium.dll",
+      "../../core/native/pdfium/win-x64/LICENSE": "licenses/pdfium/LICENSE",
+      "../../core/native/ocr/win-x64/onnxruntime.dll": "onnxruntime.dll",
+      "../../core/native/ocr/win-x64/onnxruntime_providers_webgpu.dll": "onnxruntime_providers_webgpu.dll",
+      "../../core/native/ocr/win-x64/dxcompiler.dll": "dxcompiler.dll",
+      "../../core/native/ocr/win-x64/msvcp140_atomic_wait.dll": "msvcp140_atomic_wait.dll",
+      "../../core/native/ocr/win-x64/msvcp140.dll": "msvcp140.dll",
+      "../../core/native/ocr/win-x64/msvcp140_1.dll": "msvcp140_1.dll",
+      "../../core/native/ocr/win-x64/vcruntime140.dll": "vcruntime140.dll",
+      "../../core/native/ocr/win-x64/vcruntime140_1.dll": "vcruntime140_1.dll",
+      "../../core/native/ocr/win-x64/tiny-lines.onnx": "tiny-lines.onnx",
+      "../../core/native/ocr/win-x64/tiny-letters.onnx": "tiny-letters.onnx",
+      "../../core/native/ocr/win-x64/LICENSE": "licenses/onnxruntime/LICENSE",
+      "../../core/native/ocr/win-x64/ThirdPartyNotices.txt": "licenses/onnxruntime/ThirdPartyNotices.txt",
+      "../../core/assets/ocr/LICENSE": "licenses/PP-OCR-LICENSE.txt"
+    }
+  }
+}

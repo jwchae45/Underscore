@@ -1,0 +1,7 @@
+repositories.txt.z holds the repositories on GitHub that Papers with Code marked as the official one of a paper on arXiv
+and found named in that paper, one for each paper. It was made from "links-between-paper-and-code" of Papers with Code,
+as kept at https://huggingface.co/datasets/pwc-archive/links-between-paper-and-code, by leaving out all other rows and
+columns.
+
+Both are under the Creative Commons Attribution-ShareAlike 4.0 International licence,
+https://creativecommons.org/licenses/by-sa/4.0/

@@ -1,0 +1,610 @@
+{
+  "common": {
+    "retry": "Retry",
+    "cancel": "Cancel",
+    "close": "Close",
+    "ok": "OK",
+    "confirm": "Confirm",
+    "notice": "Notice",
+    "loading": "Loading…",
+    "save": "Save",
+    "delete": "Delete",
+    "edit": "Edit",
+    "rename": "Rename",
+    "emptyName": "Enter a name",
+    "choosePdf": "Choose PDF file…",
+    "openSettings": "Open settings"
+  },
+  "errors": {
+    "unknown_repository": "There is no repository \"{{repository}}\" on Hugging Face. Check its name or address, and whether it is public.",
+    "no_onnx_model": "\"{{repository}}\" has no model in the ONNX format that Underscore can use.",
+    "incomplete_model": "This repository lacks what is needed to use its model.",
+    "unusable_model": "The model was fetched but did not work, so the default model is back in use.",
+    "printing": "The notes could not be put into the PDF: {{reason}}",
+    "generic": "Something went wrong",
+    "unidentified_address": "No DOI or arXiv id was found at this address.",
+    "unknown_work": "OpenAlex does not have this paper.",
+    "budget_exhausted": "Today's OpenAlex requests are used up.",
+    "not_held": "The PDF file of this paper is not in the papers folder.",
+    "unreadable_pdf": "This PDF cannot be read.",
+    "no_text": "This PDF has no text to search. It may be a scan.",
+    "ocr": "The letters of the scanned pages could not be read.",
+    "locked_pdf": "This PDF is locked with a password.",
+    "network": "Could not connect. Check the internet connection.",
+    "no_key": "An OpenAlex key is needed.",
+    "key_rejected": "The key was not accepted.",
+    "blank_title": "The title is blank.",
+    "invalid_year": "This is not a valid year.",
+    "invalid_doi": "This is not a DOI.",
+    "invalid_arxiv_id": "This is not an arXiv id.",
+    "invalid_work_id": "This is not an OpenAlex Work ID.",
+    "duplicate_work": "This paper is in the library already.",
+    "duplicate_tag": "There is a tag with this name already.",
+    "unsupported_page": "Not exported: marks cannot be put in the exact place on page {{page}} of this PDF.",
+    "missing_letter": "Not exported: the font {{font}} does not have the letter {{letter}} ({{code}}) of the note \"{{note}}\".",
+    "export_destination_is_source": "The paper itself cannot be overwritten. Choose another name or place."
+  },
+  "keys": {
+    "label": "API key",
+    "placeholder": "Paste a key",
+    "save": "Save key",
+    "clear": "Forget key",
+    "stored": "Key stored",
+    "missing": "No key",
+    "fault": "Keychain unavailable",
+    "clearMessage": "The key is removed from this computer. To use it again, you have to enter it again."
+  },
+  "nav": {
+    "home": "Home",
+    "addPaper": "Add paper",
+    "export": "Export",
+    "settings": "Settings",
+    "sideBySide": "Two papers side by side"
+  },
+  "status": {
+    "planned": "Pending",
+    "reading": "Reading",
+    "done": "Done"
+  },
+  "home": {
+    "ask": "Search by a question or what it is about",
+    "asking": "Searching",
+    "passages": "Passages close in meaning",
+    "noPassages": "There are no passages to search",
+    "noProjects": "No projects yet. Add a paper to start one.",
+    "deleteTitle": "Delete project",
+    "deleteMessage": "Delete \"{{name}}\" and everything recorded for it on this device? The PDF stays in the papers folder.",
+    "all": "All",
+    "search": "Find by title, author, year or text",
+    "clearSearch": "Clear the search",
+    "status": "Reading status",
+    "anyStatus": "Status",
+    "order": "Order",
+    "noMatch": "No paper matches.",
+    "showAll": "Clear the filters",
+    "orders": {
+      "opened": "Last opened",
+      "added": "Last added",
+      "name": "Title",
+      "year": "Year"
+    },
+    "inText_one": "In the text of {{count}} paper",
+    "inText_other": "In the text of {{count}} papers",
+    "unread_one": "{{count}} paper is not read yet",
+    "unread_other": "{{count}} papers are not read yet",
+    "places_one": "{{count}} place",
+    "places_other": "{{count}} places",
+    "lastOpened": "Last opened",
+    "tag": "Tag",
+    "newTag": "New tag",
+    "renameTag": "Rename tag",
+    "deleteTag": "Delete tag",
+    "deleteTagMessage": "Delete the tag \"{{name}}\"? The projects that have it stay.",
+    "tags": "Tags",
+    "addTag": "Add tag",
+    "filterByTag": "Filter by this tag",
+    "takeOffTag": "Remove from this paper",
+    "select": "Select",
+    "selectAll": "Select all",
+    "selected": "{{count}} selected",
+    "projects": "Projects",
+    "deleteManyMessage": "Delete {{count}} projects and everything recorded for them on this device? The PDF files stay in the papers folder.",
+    "edit": {
+      "title": "Edit paper",
+      "fields": {
+        "title": "Title",
+        "authors": "Authors (one per line)",
+        "year": "Year",
+        "venue": "Conference or journal",
+        "doi": "DOI",
+        "arxivId": "arXiv ID"
+      },
+      "detect": "Auto detect",
+      "detectHint": "Reads the PDF again and fills the fields. A DOI or arXiv ID that you change is looked up instead.",
+      "found": "Filled with what was found. Save to keep it.",
+      "nothing": "The paper was not found. Type its DOI or arXiv ID and try again.",
+      "open": "Edit paper…"
+    }
+  },
+  "folder": {
+    "title": "Choose a papers folder",
+    "pickTitle": "Papers folder",
+    "description": "Underscore keeps every PDF, mark and setting in one folder you choose. Pick a folder that is not synced by a cloud client while the app is open.",
+    "pick": "Choose folder…",
+    "useThis": "Use this folder",
+    "moveInterruptedTitle": "A folder move was interrupted",
+    "moveInterrupted": "Underscore was moving your papers to {{target}} when it stopped. Resume to finish the move, or abandon it to keep the old folder.",
+    "resume": "Resume move",
+    "abandon": "Abandon move",
+    "faultTitle": "The papers folder could not be opened"
+  },
+  "setup": {
+    "steps": {
+      "look": "Appearance",
+      "palette": "Highlight colors",
+      "services": "Choose services",
+      "scans": "Reading and search"
+    },
+    "next": "Next",
+    "back": "Back",
+    "skip": "Skip",
+    "getKey": "Get a key",
+    "check": "Check",
+    "start": "Start"
+  },
+  "correction": {
+    "corrected": "Corrected",
+    "read": "As first read",
+    "useCorrected": "Use the corrected words",
+    "useRead": "Use the words as first read",
+    "useCorrectedInPaper": "Use the corrected words in the whole paper",
+    "useReadInPaper": "Use the words as first read in the whole paper"
+  },
+  "formula": {
+    "title": "LaTeX",
+    "copy": "Copy LaTeX",
+    "copied": "Copied",
+    "printed": "The printed formula",
+    "reading": "Reading the formula…",
+    "none": "There is no formula in this area."
+  },
+  "energy": {
+    "onBattery": "Read papers ahead on battery too",
+    "reading_one": "Reading ahead, {{count}} page of this paper left",
+    "reading_other": "Reading ahead, {{count}} pages of this paper left",
+    "resting_one": "Goes on when plugged in, {{count}} page of this paper left",
+    "resting_other": "Goes on when plugged in, {{count}} pages of this paper left",
+    "done": "Everything is read."
+  },
+  "scans": {
+    "translation": "Translate English into Korean",
+    "meaning": "Search by meaning",
+    "fetchAgain": "Fetch the formula model again",
+    "formulas": "Read formulas as LaTeX",
+    "formulasLicense": "Licensed under CC BY-NC-SA 4.0, not for commercial use.",
+    "model": "Model",
+    "english": "English",
+    "korean": "Korean",
+    "perPage": "One page",
+    "size": "Size",
+    "default": "For new scans",
+    "unknown": "not read",
+    "seconds": "about {{seconds}} s",
+    "included": "with the app",
+    "gpu": "Read on a GPU",
+    "noGpu": "There is no GPU to use.",
+    "stop": "Stop fetching",
+    "models": {
+      "tiny": "Fast",
+      "small": "Accurate",
+      "korean": "Korean"
+    }
+  },
+  "ingest": {
+    "several": "Papers that are added together",
+    "added": "{{done}} of {{all}} added",
+    "openProject": "Open",
+    "onePerLine": "Several: one on each line",
+    "addSeveral_one": "Add {{count}} paper",
+    "addSeveral_other": "Add {{count}} papers",
+    "choosePdfs": "Choose PDF files…",
+    "choose": "Choose: {{title}}",
+    "adding": "Adding {{done}} / {{all}}",
+    "notAdded_one": "{{count}} paper was not added",
+    "notAdded_other": "{{count}} papers were not added",
+    "title": "Add paper",
+    "address": "Address",
+    "add": "Add",
+    "needsKey": "Adding by address needs an OpenAlex key.",
+    "exhausted": "Today's OpenAlex requests are used up. They come back in {{minutes}} minutes.",
+    "keychainFault": "The keychain cannot be read: {{fault}}",
+    "step": {
+      "find": "Looking for the paper…",
+      "fetch": "Fetching the open-access PDF…",
+      "import": "Copying the PDF…",
+      "start": "Creating the project…"
+    },
+    "nothing": "No paper found. Try fewer conditions.",
+    "citedBy_one": "cited once",
+    "citedBy_other": "cited {{count}} times",
+    "held": "PDF is here",
+    "open": "open access",
+    "closed": "needs your own PDF",
+    "pdfHint": "Title and authors are found from the PDF.",
+    "ways": {
+      "search": "Search",
+      "address": "Address",
+      "pdf": "PDF file"
+    },
+    "fields": {
+      "title": "Title",
+      "author": "Author",
+      "venue": "Full name of the venue",
+      "yearFrom": "From year",
+      "yearTo": "To"
+    },
+    "venues": "Searched in: {{names}}"
+  },
+  "export": {
+    "title": "Export annotated PDF",
+    "flatten": "Flatten",
+    "ocg": "Toggleable layer",
+    "run": "Export"
+  },
+  "reader": {
+    "closeTab": "Close tab",
+    "page": "Page",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "zoomLevel": "Zoom",
+    "fitWidth": "Fit width",
+    "invert": "Invert paper colors"
+  },
+  "tools": {
+    "textbox": "Text box",
+    "formula": "LaTeX formulas",
+    "correction": "Corrected words of the scan",
+    "text": "Text highlight",
+    "area": "Area highlight",
+    "freeform": "Freeform pen",
+    "note": "Sticky note",
+    "capture": "Capture",
+    "crop": "Capture a precise region",
+    "color": "Color {{n}}",
+    "weight": "Pen thickness",
+    "undo": "Undo",
+    "redo": "Redo",
+    "figure": "Image regions"
+  },
+  "fetch": {
+    "in_flight": "A fetch is already running.",
+    "why": {
+      "unreached": "The public PDF could not be fetched, as {{host}} was not reached.",
+      "status": "{{host}} did not give the public PDF. (HTTP {{status}})",
+      "not_pdf": "{{host}} sent something that is not a PDF.",
+      "other": "The public PDF could not be fetched: {{reason}}"
+    },
+    "failed": "The fetch failed.",
+    "noOa": {
+      "work_is_closed": "This paper is not open access.",
+      "no_oa_location_carries_a_pdf_url": "No public PDF address is known."
+    },
+    "unidentified": "This reference could not be matched to a paper, so it cannot be opened.",
+    "havePdf": "If you have the PDF of this paper, you can open it from there.",
+    "openOwn": "Open my own PDF…"
+  },
+  "extraction": {
+    "reading": "Reading the PDF…",
+    "failed": "The structure of this PDF could not be read: {{error}}"
+  },
+  "sidebar": {
+    "textboxes": "Text boxes",
+    "translation": "Terms",
+    "title": "Tools on the right",
+    "contents": "Contents",
+    "references": "References",
+    "highlights": "Highlights",
+    "notes": "Notes",
+    "captures": "Captures",
+    "floats": "Figures and tables"
+  },
+  "contents": {
+    "none": "This PDF has no bookmarks."
+  },
+  "highlights": {
+    "show": "Show this color",
+    "hide": "Hide this color",
+    "none": "No highlights yet.",
+    "skipped_one": "{{count}} highlight could not be read and is not shown.",
+    "skipped_other": "{{count}} highlights could not be read and are not shown.",
+    "kindText": "Text",
+    "kindArea": "Area",
+    "kindFreeform": "Pen",
+    "note": "Note",
+    "add": "Add highlight"
+  },
+  "notes": {
+    "none": "No notes yet.",
+    "showAll": "Show all",
+    "hideAll": "Hide all",
+    "show": "Show",
+    "hide": "Hide",
+    "empty": "Empty note",
+    "title": "Title",
+    "body": "Text",
+    "bodyPlaceholder": "Markdown, math and mermaid are rendered.",
+    "add": "Add note"
+  },
+  "insert": {
+    "formula": "Formula",
+    "title": "Insert from the paper",
+    "figure": "Figure",
+    "table": "Table",
+    "capture": "Capture"
+  },
+  "captures": {
+    "none": "No captures yet.",
+    "showAll": "Show all",
+    "hideAll": "Hide all",
+    "show": "Show",
+    "hide": "Hide",
+    "add": "Add capture",
+    "editRegion": "Adjust region",
+    "keys": "Ctrl+arrows to resize"
+  },
+  "floats": {
+    "none": "No figures or tables found."
+  },
+  "references": {
+    "thisPage": "This page ({{count}})",
+    "all": "All ({{count}})",
+    "showHidden": "Show hidden",
+    "hideHidden": "Hide hidden",
+    "add": "Add reference",
+    "noneOnPage": "No reference is cited on this page.",
+    "none": "No references yet.",
+    "noList": "No list of references was found in this PDF.",
+    "open": "Open",
+    "hide": "Hide",
+    "unhide": "Unhide",
+    "editTitle": "Edit reference",
+    "addTitle": "Add reference",
+    "fieldTitle": "Title",
+    "fieldYear": "Year",
+    "badYear": "The year must be a whole number from 1000 to 2200.",
+    "fieldPages": "Cited on pages",
+    "pagesPlaceholder": "3, 5, 9-10",
+    "badNotation": "That page notation is not valid.",
+    "pagesDisplay": "Shown as {{display}}",
+    "fromOpenalex": "Get them from OpenAlex",
+    "openalexHasNone": "OpenAlex has no list for this paper either.",
+    "unknownPaper": "It is not known which paper this is, so they cannot come from elsewhere either.",
+    "findNext": "Find the next citation in the paper"
+  },
+  "settings": {
+    "title": "Settings",
+    "saved": "Saved.",
+    "categories": {
+      "general": "Papers folder",
+      "storage": "Storage",
+      "openalex": "OpenAlex",
+      "semantic_scholar": "Semantic Scholar",
+      "palette": "Highlight colors",
+      "sidebar": "Sidebar",
+      "scans": "Reading and search",
+      "energy": "Energy saving",
+      "interface": "Interface",
+      "mcp": "MCP",
+      "about": "About",
+      "developer": "Developer tools"
+    },
+    "developer": {
+      "showSetup": "Show the first start again"
+    },
+    "general": {
+      "currentFolder": "Current folder",
+      "chooseAnother": "Move to another folder…",
+      "moveHere": "Move here"
+    },
+    "openalex": {
+      "requests": "Requests today",
+      "usd": "Spent by this library today",
+      "exhausted": "Budget",
+      "exhaustedFor": "exhausted, retry in {{minutes}} min",
+      "baseUrl": "API base URL",
+      "left": "Free credit left today",
+      "leftOf": "{{left}} of {{daily}}",
+      "renewed": "Renewed at"
+    },
+    "palette": {
+      "reset": "Reset to defaults"
+    },
+    "sidebar": {
+      "tools": "Tools",
+      "move": "Move {{name}}",
+      "show": "Show",
+      "hide": "Hide"
+    },
+    "interface": {
+      "language": "Language",
+      "theme": "Theme",
+      "themes": {
+        "light": "Light",
+        "dark": "Dark",
+        "system": "System"
+      },
+      "zoom": "Interface zoom",
+      "exportFont": "Export font",
+      "exportFontDefault": "Noto Sans KR (default)",
+      "noteFontSize": "Size of the text in notes",
+      "mainOnLeft": "The main paper always on the left"
+    },
+    "about": {
+      "version": "Version",
+      "platform": "Platform",
+      "credits": "Built on PDFium, OpenAlex and Tauri. Free software under the AGPL-3.0."
+    }
+  },
+  "menu": {
+    "cut": "Cut",
+    "copy": "Copy",
+    "paste": "Paste",
+    "selectAll": "Select all",
+    "openLink": "Open in browser",
+    "copyLink": "Copy link address",
+    "addMemo": "Write a memo",
+    "editMemo": "Edit memo",
+    "copyText": "Copy text",
+    "copyImage": "Copy as image",
+    "showOnPage": "Show on the page",
+    "openCited": "Open the cited paper",
+    "copyReference": "Copy reference",
+    "noteHere": "Put a note here",
+    "copyTitle": "Copy title",
+    "readAgain": "Read again with \"{{model}}\"",
+    "closeOthers": "Close other tabs",
+    "openProject": "Open",
+    "showOnRight": "Show on the right",
+    "closeSplit": "End side by side",
+    "originalTitle": "Back to its own title"
+  },
+  "storage": {
+    "primary": "Where papers are kept",
+    "places": {
+      "computer": "This computer",
+      "notion": "Notion"
+    },
+    "openDatabase": "Open in Notion",
+    "otherDatabase": "Change the page",
+    "here": "This computer",
+    "inNotion": "Notion",
+    "papers_one": "{{count}} paper",
+    "papers_other": "{{count}} papers",
+    "papersAndSize_one": "{{count}} paper, {{size}}",
+    "papersAndSize_other": "{{count}} papers, {{size}}",
+    "capacity": "Room for papers on this computer",
+    "often": "Also keep those opened most often",
+    "paperUnit": "",
+    "onlyKept": "Only remove papers by itself that are in Notion",
+    "tooLarge": "Papers too large for Notion",
+    "backingUp": "Backing up to Notion",
+    "count": "{{done}} of {{all}} papers",
+    "secondsLeft_one": "about {{count}} second left",
+    "secondsLeft_other": "about {{count}} seconds left",
+    "minutesLeft_one": "about {{count}} minute left",
+    "minutesLeft_other": "about {{count}} minutes left",
+    "failed": "The backup to Notion failed",
+    "refused_one": "{{count}} paper is too large for Notion",
+    "refused_other": "{{count}} papers are too large for Notion",
+    "full": "There is not enough room on this computer",
+    "onlyHere": "\"{{title}}\" is not in Notion.",
+    "removeThis": "Remove this paper ({{size}})",
+    "removeKept": "Remove \"{{title}}\", which is in Notion ({{size}})",
+    "alsoInNotion": "Keep in Notion too"
+  },
+  "mcp": {
+    "isOn": "Let AI apps use the library",
+    "days": "Keep the log for",
+    "dayUnit": "days",
+    "log": "Log",
+    "clear": "Clear the log",
+    "none": "Nothing is logged.",
+    "more": "Show more",
+    "unknownApp": "Unknown app"
+  },
+  "notion": {
+    "onlyInOther": "Some papers are only in the database in use now. Open them first to have them on this computer.",
+    "token": "Personal access token of Notion",
+    "makeToken": "Make a token",
+    "connect": "Connect",
+    "workspace": "Workspace",
+    "page": "Page",
+    "choosePage": "Choose a page",
+    "noPages": "No pages",
+    "untitled": "Untitled",
+    "notEmpty": "This page is not empty. Choose an empty one.",
+    "checkAgain": "Check again",
+    "name": "Name of the database",
+    "columns": "Columns",
+    "make": "Make the database",
+    "fields": {
+      "status": "Reading status",
+      "title": "Title",
+      "url": "Address",
+      "file": "PDF file",
+      "tags": "Tags",
+      "venue": "Conference or journal",
+      "year": "Year",
+      "authors": "Authors"
+    }
+  },
+  "translation": {
+    "toggle": "Drag to translate",
+    "title": "Translation",
+    "copy": "Copy the translation",
+    "loading": "Loading the translation model.",
+    "select": "Select text in the paper to translate it.",
+    "off": "The translation is off.",
+    "noTerms": "There are no words to explain."
+  },
+  "textboxes": {
+    "add": "Add a text box",
+    "none": "There are no text boxes.",
+    "text": "Text",
+    "size": "Size of the text",
+    "plain": "Black",
+    "hint": "Click to edit, drag to move",
+    "red": "Red",
+    "yellow": "Yellow",
+    "green": "Green",
+    "blue": "Blue",
+    "anyColor": "Choose any color"
+  },
+  "models": {
+    "other": "Use another model",
+    "repository": "Name or address of a repository on Hugging Face",
+    "look": "Look",
+    "license": "licence {{name}}",
+    "noLicense": "no licence named",
+    "page": "See it on Hugging Face",
+    "use": "Use",
+    "inUse": "In use",
+    "reset": "Go back to the default model"
+  },
+  "links": {
+    "repository": "On GitHub: {{name}}",
+    "site": "Site of the paper: {{name}}"
+  },
+  "find": {
+    "kinds": {
+      "text": "Find in this paper",
+      "latex": "Find LaTeX",
+      "meaning": "Search by meaning"
+    },
+    "passages": "Passages close in meaning",
+    "onPage": "Page {{page}}",
+    "unreadMeaning": "Some pages are not read yet, so passages may be missing.",
+    "readingFormulas": "Reading formulas: {{read}} of {{all}} pages",
+    "inFormulas": "Search the formulas",
+    "none": "None",
+    "reading": "Reading the scanned pages: {{read}} of {{all}}",
+    "previous": "Previous",
+    "next": "Next",
+    "close": "Close find"
+  },
+  "figures": {
+    "adjust": "Adjust region",
+    "remove": "Not an image",
+    "reset": "As read from the PDF"
+  },
+  "mermaid": {
+    "diagram": "Diagram",
+    "notDrawn": "Diagram, not drawn yet",
+    "drawing": "Drawing the diagram…",
+    "failed": "The diagram could not be drawn.",
+    "showReason": "Show the full reason",
+    "enlarge": "Enlarge the diagram",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out"
+  }
+}

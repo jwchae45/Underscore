@@ -1,0 +1,521 @@
+//! Translates English text of a paper into Korean, with the words of a list for its terms.
+
+use super::chosen::{require_known, How, Purpose};
+use super::engine::{environment, failed, nothing_kept, numbers_of, open, PAST};
+use super::model::{Fetchable, Folders, TRANSLATION, TRANSLATION_TOKENS, TRANSLATION_WEIGHTS};
+use super::{return_freed_memory, Presence};
+use crate::error::CoreError;
+use crate::facade::Core;
+use crate::vocabulary::Word;
+use ort::session::{Session, SessionInputValue};
+use ort::value::{DynValue, Tensor};
+use serde::Serialize;
+use std::borrow::Cow;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, LazyLock};
+use tokenizers::{DecodeOptions, EncodeOptions, Tokenizer};
+
+/// More are hardly faster.
+const MOST_THREADS: usize = 4;
+const END: u32 = 120_020;
+/// As the model was taught to be asked.
+const BEFORE: &str = "<｜hy_begin▁of▁sentence｜><｜hy_User｜>";
+const AFTER: &str = "<｜hy_Assistant｜>";
+/// A question is read in pieces of so many tokens, so that it can be stopped between them.
+const PIECE: usize = 32;
+/// A model that repeats itself would never end.
+const LONGEST: usize = 4096;
+
+/// An English term, and the Korean word for it, on each line. A term that stays English is there
+/// twice, with Korean in brackets that ends in a sound that takes the same particles.
+const TERMS: &str = include_str!("../../assets/terms.txt");
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Term {
+    /// Which word of the text it begins at.
+    pub at: usize,
+    pub english: String,
+    pub korean: String,
+    /// It is from the vocabulary of the user, as it is written there.
+    pub own: Option<Word>,
+    /// The translation has the English.
+    #[serde(skip)]
+    stays: bool,
+}
+
+/// What is known of a translation while it is written.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Translated {
+    /// All of the translation so far.
+    Text {
+        text: String,
+    },
+    Term(Term),
+}
+
+#[derive(Default)]
+pub(super) struct Kept {
+    model: Arc<tokio::sync::Mutex<Option<Translator>>>,
+    /// Counts what was asked for. Only the last is worth to go on with.
+    asked: Arc<AtomicU64>,
+}
+
+pub struct Translations<'a> {
+    core: &'a Core,
+}
+
+impl Core {
+    pub fn translations(&self) -> Translations<'_> {
+        Translations { core: self }
+    }
+}
+
+impl Translations<'_> {
+    pub fn presence(&self) -> Presence {
+        self.core.ocr_machine().presence(Fetchable::Translation)
+    }
+
+    /// Brings the model onto this machine and returns when it is here, or when
+    /// [`Self::stop_fetching`] ended it.
+    pub async fn fetch(&self) -> Result<(), CoreError> {
+        let machine = self.core.ocr_machine();
+        machine.fetch(Fetchable::Translation).await?;
+        let choices = self.core.model_choices();
+        let is_chosen = choices.chosen(Purpose::Translation)?.is_some();
+        if !is_chosen || !machine.folders.has(Fetchable::Translation) {
+            return Ok(());
+        }
+        // One that does not work gives way to the model the app was made with.
+        let tried = self.with_model(|model| model.is_working()).await;
+        self.end().await;
+        if tried.is_err() {
+            choices.unchoose(Purpose::Translation).await?;
+        }
+        tried.map_err(|e| CoreError::UnusableModel(e.to_string()))
+    }
+
+    pub fn stop_fetching(&self) {
+        let machine = self.core.ocr_machine();
+        machine.stop_fetching(Fetchable::Translation);
+    }
+
+    pub async fn remove(&self) -> Result<(), CoreError> {
+        self.end().await;
+        let folders = &self.core.ocr_machine().folders;
+        folders.remove(Fetchable::Translation)
+    }
+
+    /// Loads the model, which stays in memory until [`Self::end`]. Fails with `InvalidInput` when
+    /// it is not on this machine.
+    pub async fn start(&self) -> Result<(), CoreError> {
+        self.with_model(|_| Ok(())).await
+    }
+
+    /// Stops what is being translated and takes the model out of memory.
+    pub async fn end(&self) {
+        self.stop();
+        *self.kept().model.lock().await = None;
+        return_freed_memory();
+    }
+
+    pub fn stop(&self) {
+        self.kept().asked.fetch_add(1, Ordering::SeqCst);
+    }
+
+    /// Tells the terms of the list that the text has, then the translation while it is written.
+    /// Stops what was being translated before. Gives `false` when it was stopped itself.
+    pub async fn translate(
+        &self,
+        text: &str,
+        tell: impl Fn(Translated) + Send + 'static,
+    ) -> Result<bool, CoreError> {
+        let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        let asked = self.kept().asked.clone();
+        let own = asked.fetch_add(1, Ordering::SeqCst) + 1;
+        if text.is_empty() {
+            return Ok(true);
+        }
+        let own_words = self.core.vocabulary().words()?;
+        let goes_on = move || asked.load(Ordering::SeqCst) == own;
+        self.with_model(move |model| {
+            let terms = terms_in(&words_of(&text), &own_words);
+            for term in &terms {
+                tell(Translated::Term(term.clone()));
+            }
+            let translated = model.translate(&text, &terms, &goes_on, &tell)?;
+            Ok(translated.is_some())
+        })
+        .await
+    }
+
+    fn kept(&self) -> &Kept {
+        &self.core.ocr_machine().translation
+    }
+
+    async fn with_model<T: Send + 'static>(
+        &self,
+        work: impl FnOnce(&mut Translator) -> Result<T, CoreError> + Send + 'static,
+    ) -> Result<T, CoreError> {
+        let machine = self.core.ocr_machine();
+        machine.require(Fetchable::Translation)?;
+        let mut loaded = self.kept().model.clone().lock_owned().await;
+        let folders = machine.folders.clone();
+        let done = tokio::task::spawn_blocking(move || match &mut *loaded {
+            Some(model) => work(model),
+            empty => work(empty.insert(Translator::open(&folders)?)),
+        });
+        done.await.map_err(failed)?
+    }
+}
+
+struct Translator {
+    model: Session,
+    tokens: Tokenizer,
+    before: String,
+    after: String,
+    ends: Vec<u32>,
+    /// Which tokens have Chinese or Japanese letters, which models mix into Korean.
+    foreign: Vec<bool>,
+}
+
+/// What the model has read and written so far, as it keeps it.
+struct Written {
+    length: usize,
+    kept: Vec<(String, DynValue)>,
+}
+
+impl Translator {
+    fn open(folders: &Folders) -> Result<Translator, CoreError> {
+        let (model, tokens, how) = match folders.chosen(Fetchable::Translation)? {
+            Some(chosen) => {
+                let files = folders.files_of(Fetchable::Translation, &chosen);
+                let [model, .., tokens] = &files[..] else {
+                    return Err(failed("the chosen model has no files"));
+                };
+                (model.clone(), tokens.clone(), Some(chosen.how))
+            }
+            None => {
+                // The model looks for them beside itself.
+                folders.find(&TRANSLATION_WEIGHTS)?;
+                let tokens = folders.find(&TRANSLATION_TOKENS)?;
+                (folders.find(&TRANSLATION)?, tokens, None)
+            }
+        };
+        let (before, after, ends) = match how {
+            Some(How::Translation {
+                before,
+                after,
+                ends,
+            }) => (before, after, ends),
+            _ => (BEFORE.to_owned(), AFTER.to_owned(), vec![END]),
+        };
+        let cores = std::thread::available_parallelism().map_or(1, usize::from);
+        let threads = Some(cores.min(MOST_THREADS));
+        let model = open(environment(folders)?, &model, None, threads)?;
+        let inputs: Vec<&str> = model.inputs().iter().map(|input| input.name()).collect();
+        let known = [
+            "input_ids",
+            "attention_mask",
+            "position_ids",
+            "num_logits_to_keep",
+        ];
+        require_known(&inputs, |name| {
+            known.contains(&name) || name.starts_with(PAST)
+        })?;
+        if !inputs.iter().any(|name| name.starts_with(PAST)) {
+            return Err(failed("the model does not keep what it has read"));
+        }
+        let mut opened = Translator {
+            model,
+            tokens: tokenizers::from_file(tokens).map_err(failed)?,
+            before,
+            after,
+            ends,
+            foreign: Vec::new(),
+        };
+        let tokens: Vec<u32> = opened
+            .tokens
+            .get_vocab(true)
+            .map(|(_, token)| token)
+            .collect();
+        let count = tokens.iter().max().map_or(0, |last| *last as usize + 1);
+        opened.foreign = vec![false; count];
+        for token in tokens {
+            opened.foreign[token as usize] = opened.text(&[token])?.chars().any(is_foreign);
+        }
+        Ok(opened)
+    }
+
+    /// Fails when it cannot write a word.
+    fn is_working(&mut self) -> Result<(), CoreError> {
+        let mut written = self.nothing()?;
+        let asked = self.asked("a");
+        self.read(&mut written, &asked, &|| true).map(|_| ())
+    }
+
+    fn asked(&self, question: &str) -> String {
+        format!("{}{question}{}", self.before, self.after)
+    }
+
+    /// `None` when it was stopped.
+    fn translate(
+        &mut self,
+        text: &str,
+        terms: &[Term],
+        goes_on: &impl Fn() -> bool,
+        tell: &impl Fn(Translated),
+    ) -> Result<Option<()>, CoreError> {
+        // The wording the model was published with.
+        let mut question = String::new();
+        if !terms.is_empty() {
+            question.push_str("Reference the following translations:\n");
+            for term in terms {
+                question.push_str(&format!("{} translates to {}\n", term.english, term.korean));
+            }
+            question.push('\n');
+        }
+        question.push_str(
+            "Translate the following text into Korean. Note that you must ONLY output the \
+             translated result without any additional explanation:\n\n",
+        );
+        question.push_str(text);
+        let mut written = self.nothing()?;
+        let mut next = self.read(&mut written, &self.asked(&question), goes_on)?;
+        let mut answer = Vec::new();
+        while let Some(token) = next {
+            let is_end = self.ends.contains(&token) || answer.len() == LONGEST;
+            if !is_end {
+                answer.push(token);
+            }
+            let text = self.text(&answer)?;
+            // A letter can take several tokens.
+            if is_end || !text.ends_with(char::REPLACEMENT_CHARACTER) {
+                let text = in_english(text.trim(), terms, is_end);
+                tell(Translated::Text { text });
+            }
+            if is_end {
+                return Ok(Some(()));
+            }
+            next = self.run(&mut written, &[token], goes_on)?;
+        }
+        Ok(None)
+    }
+
+    fn text(&self, tokens: &[u32]) -> Result<String, CoreError> {
+        let options = DecodeOptions::default();
+        self.tokens.decode(tokens, &options).map_err(failed)
+    }
+
+    fn nothing(&self) -> Result<Written, CoreError> {
+        let kept = nothing_kept(&self.model)?;
+        Ok(Written { length: 0, kept })
+    }
+
+    /// The likeliest token after a text. `None` when it was stopped.
+    fn read(
+        &mut self,
+        written: &mut Written,
+        text: &str,
+        goes_on: &impl Fn() -> bool,
+    ) -> Result<Option<u32>, CoreError> {
+        let options = EncodeOptions::no_specials();
+        let encoded = self.tokens.encode(text, &options).wait().map_err(failed)?;
+        let ids: Vec<u32> = encoded.iter().flat_map(|one| one.ids()).copied().collect();
+        let mut next = None;
+        for piece in ids.chunks(PIECE) {
+            next = self.run(written, piece, goes_on)?;
+            if next.is_none() {
+                break;
+            }
+        }
+        Ok(next)
+    }
+
+    fn run(
+        &mut self,
+        written: &mut Written,
+        tokens: &[u32],
+        goes_on: &impl Fn() -> bool,
+    ) -> Result<Option<u32>, CoreError> {
+        if !goes_on() {
+            return Ok(None);
+        }
+        let from = written.length as i64;
+        written.length += tokens.len();
+        let shape = [1, tokens.len()];
+        let ids: Vec<i64> = tokens.iter().map(|token| i64::from(*token)).collect();
+        let places: Vec<i64> = (from..written.length as i64).collect();
+        let all = vec![1_i64; written.length];
+        let mut inputs: Vec<(Cow<str>, SessionInputValue)> = Vec::new();
+        let mut give = |name: &'static str, shape: Vec<usize>, numbers: Vec<i64>| {
+            if self.model.inputs().iter().any(|input| input.name() == name) {
+                let numbers = Tensor::from_array((shape, numbers)).map_err(failed)?;
+                inputs.push((name.into(), numbers.into()));
+            }
+            Ok::<_, CoreError>(())
+        };
+        give("input_ids", shape.to_vec(), ids)?;
+        give("attention_mask", vec![1, all.len()], all)?;
+        give("position_ids", shape.to_vec(), places)?;
+        give("num_logits_to_keep", Vec::new(), vec![1])?;
+        for (name, value) in &written.kept {
+            inputs.push((format!("{PAST}{name}").into(), value.into()));
+        }
+        let mut output = self.model.run(inputs).map_err(failed)?;
+        let sure = &output["logits"];
+        let count = sure.shape().last().map_or(0, |count| *count as usize);
+        let sure = numbers_of(sure)?;
+        let last = (0_u32..).zip(&sure[sure.len() - count..]);
+        let likeliest = last.filter(|(token, _)| self.foreign.get(*token as usize) != Some(&true));
+        let likeliest = likeliest.max_by(|a, b| a.1.total_cmp(b.1));
+        let next = likeliest.map(|(token, _)| token);
+        for (name, value) in &mut written.kept {
+            let present = format!("present.{name}");
+            *value = output.remove(&present).ok_or_else(|| failed(present))?;
+        }
+        Ok(next)
+    }
+}
+
+/// Puts the terms that stay English in the place of their Korean. The model does not leave them
+/// English when it is told to, but it does write the Korean it was given. What may still become a
+/// term is left out until the end.
+fn in_english(text: &str, terms: &[Term], is_end: bool) -> String {
+    let mut stay: Vec<&Term> = terms.iter().filter(|term| term.stays).collect();
+    stay.sort_by_key(|term| std::cmp::Reverse(term.korean.len()));
+    let mut done = String::with_capacity(text.len());
+    let mut rest = text;
+    'text: while let Some(letter) = rest.chars().next() {
+        for term in &stay {
+            match begins_with(rest, &term.korean) {
+                Begins::Whole(length) => {
+                    done.push_str(&term.english);
+                    rest = &rest[length..];
+                    continue 'text;
+                }
+                Begins::Partly if !is_end => return done,
+                _ => {}
+            }
+        }
+        done.push(letter);
+        rest = &rest[letter.len_utf8()..];
+    }
+    done
+}
+
+enum Begins {
+    /// With so many bytes of the text.
+    Whole(usize),
+    /// The text ends before.
+    Partly,
+    No,
+}
+
+/// The model may write a hyphen or nothing in the place of a space.
+fn begins_with(text: &str, korean: &str) -> Begins {
+    let mut length = 0;
+    for expected in korean.chars() {
+        match (expected, text[length..].chars().next()) {
+            (' ', Some(' ' | '-')) => length += 1,
+            (' ', _) => {}
+            (_, None) => return Begins::Partly,
+            (_, Some(letter)) if letter == expected => length += letter.len_utf8(),
+            _ => return Begins::No,
+        }
+    }
+    Begins::Whole(length)
+}
+
+/// Kana and Chinese characters.
+fn is_foreign(letter: char) -> bool {
+    matches!(letter, '\u{3040}'..='\u{30ff}' | '\u{3400}'..='\u{4dbf}' | '\u{4e00}'..='\u{9fff}')
+}
+
+/// The words as they stand in the text, a hyphen being a part of a word.
+fn words_of(text: &str) -> Vec<&str> {
+    text.split(|c: char| !c.is_alphanumeric() && c != '-')
+        .map(|word| word.trim_matches('-'))
+        .filter(|word| !word.is_empty())
+        .collect()
+}
+
+/// Small letters, and without the ending of a plural.
+fn plain(word: &str) -> String {
+    let word = word.to_lowercase();
+    match word.strip_suffix('s') {
+        Some(one) if !one.ends_with('s') => one.to_owned(),
+        _ => word,
+    }
+}
+
+/// The parts of the words, as "cross-entropy" stands for "cross entropy" too, and the word each is
+/// from.
+fn parts(words: &[&str]) -> Vec<(usize, String)> {
+    let parts = words.iter().enumerate();
+    let parts = parts.flat_map(|(at, word)| word.split('-').map(move |part| (at, plain(part))));
+    parts.filter(|(_, part)| !part.is_empty()).collect()
+}
+
+struct Listed {
+    parts: Vec<String>,
+    term: Term,
+}
+
+fn listed(english: &str, korean: &str, own: Option<Word>) -> Listed {
+    let sound = korean.strip_prefix(english);
+    let sound = sound.and_then(|rest| rest.strip_prefix(" (")?.strip_suffix(')'));
+    let parts = parts(&words_of(english)).into_iter();
+    Listed {
+        parts: parts.map(|(_, part)| part).collect(),
+        term: Term {
+            at: 0,
+            english: english.to_owned(),
+            korean: sound.unwrap_or(korean).to_owned(),
+            own,
+            stays: sound.is_some(),
+        },
+    }
+}
+
+/// The terms of the list and of the user in a text, the longer one where two begin. Each once, where it stands
+/// first.
+fn terms_in(words: &[&str], own_words: &[Word]) -> Vec<Term> {
+    static LISTED: LazyLock<Vec<Listed>> = LazyLock::new(|| {
+        let lines = TERMS.lines().filter_map(|line| line.split_once(" = "));
+        lines
+            .map(|(term, korean)| listed(term, korean, None))
+            .collect()
+    });
+    // Of two that are as long the last is taken: the user's before the list, and the first of the
+    // user's.
+    let own_words = own_words.iter().rev();
+    let own: Vec<Listed> = own_words
+        .map(|word| listed(&word.english, &word.korean, Some(word.clone())))
+        .collect();
+    let parts = parts(words);
+    let mut terms: Vec<Term> = Vec::new();
+    let mut from = 0;
+    while from < parts.len() {
+        let is_here = |listed: &&Listed| {
+            let here = parts[from..].iter().map(|(_, part)| part);
+            parts.len() - from >= listed.parts.len() && here.zip(&listed.parts).all(|(a, b)| a == b)
+        };
+        let here = LISTED.iter().chain(&own).filter(is_here);
+        let Some(longest) = here.max_by_key(|listed| listed.parts.len()) else {
+            from += 1;
+            continue;
+        };
+        let at = parts[from].0;
+        if terms
+            .iter()
+            .all(|term| term.english != longest.term.english)
+        {
+            terms.push(Term {
+                at,
+                ..longest.term.clone()
+            });
+        }
+        from += longest.parts.len();
+    }
+    terms
+}

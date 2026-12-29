@@ -1,0 +1,596 @@
+{
+  "common": {
+    "retry": "다시 시도",
+    "cancel": "취소",
+    "close": "닫기",
+    "ok": "확인",
+    "confirm": "확인",
+    "notice": "알림",
+    "loading": "불러오는 중…",
+    "save": "저장",
+    "delete": "삭제",
+    "edit": "편집",
+    "rename": "이름 바꾸기",
+    "emptyName": "이름을 입력하세요",
+    "choosePdf": "PDF 파일 선택…",
+    "openSettings": "설정 열기"
+  },
+  "errors": {
+    "unknown_repository": "Hugging Face에서 \"{{repository}}\" 저장소를 찾지 못했습니다. 이름이나 주소가 맞는지, 공개된 저장소인지 확인해 주세요.",
+    "no_onnx_model": "\"{{repository}}\"에는 Underscore가 쓸 수 있는 ONNX 형식의 모델이 없습니다.",
+    "incomplete_model": "이 저장소에는 모델을 쓰는 데 필요한 정보가 빠져 있어 쓸 수 없습니다.",
+    "unusable_model": "받은 모델을 써 봤지만 동작하지 않아 기본 모델로 돌아왔습니다.",
+    "printing": "노트를 PDF에 넣지 못했습니다: {{reason}}",
+    "generic": "문제가 발생했습니다",
+    "unidentified_address": "이 주소에서 DOI나 arXiv id를 찾지 못했습니다.",
+    "unknown_work": "OpenAlex에 없는 논문입니다.",
+    "budget_exhausted": "오늘 쓸 수 있는 OpenAlex 요청을 다 썼습니다.",
+    "not_held": "이 논문의 PDF 파일이 papers 폴더에 없습니다.",
+    "unreadable_pdf": "읽을 수 없는 PDF입니다.",
+    "no_text": "이 PDF에는 찾을 수 있는 글자가 없습니다. 스캔한 PDF일 수 있습니다.",
+    "ocr": "스캔한 페이지의 글자를 읽지 못했습니다.",
+    "locked_pdf": "암호가 걸린 PDF입니다.",
+    "network": "연결하지 못했습니다. 인터넷 연결을 확인해 주세요.",
+    "no_key": "OpenAlex 키가 필요합니다.",
+    "key_rejected": "키가 맞지 않습니다.",
+    "blank_title": "제목이 비어 있습니다.",
+    "invalid_year": "올바른 연도가 아닙니다.",
+    "invalid_doi": "DOI가 아닙니다.",
+    "invalid_arxiv_id": "arXiv 번호가 아닙니다.",
+    "invalid_work_id": "OpenAlex Work ID가 아닙니다.",
+    "duplicate_work": "라이브러리에 이미 있는 논문입니다.",
+    "duplicate_tag": "이미 있는 태그 이름입니다.",
+    "unsupported_page": "내보내지 못했습니다. 이 PDF의 {{page}}쪽에는 표시를 정확한 자리에 넣을 수 없습니다.",
+    "missing_letter": "내보내지 못했습니다. 노트 \"{{note}}\"의 글자 {{letter}}({{code}})가 글꼴 {{font}}에 없습니다.",
+    "export_destination_is_source": "논문의 원본 파일에는 저장할 수 없습니다. 다른 이름이나 위치를 골라 주세요."
+  },
+  "keys": {
+    "label": "API 키",
+    "placeholder": "키를 붙여 넣기",
+    "save": "키 저장",
+    "clear": "키 삭제",
+    "stored": "키 저장됨",
+    "missing": "키 없음",
+    "fault": "키체인 사용 불가",
+    "clearMessage": "이 컴퓨터에 저장된 키를 지웁니다. 다시 쓰려면 키를 새로 입력해야 합니다."
+  },
+  "nav": {
+    "home": "Home",
+    "addPaper": "논문 추가",
+    "export": "내보내기",
+    "settings": "설정",
+    "sideBySide": "두 논문 나란히 보기"
+  },
+  "status": {
+    "planned": "대기",
+    "reading": "읽는 중",
+    "done": "완료"
+  },
+  "home": {
+    "ask": "질문이나 내용으로 찾기",
+    "asking": "찾는 중",
+    "passages": "뜻이 가까운 구절",
+    "noPassages": "찾을 구절이 없습니다",
+    "noProjects": "프로젝트가 없습니다. 논문을 추가하면 프로젝트가 만들어집니다.",
+    "deleteTitle": "프로젝트 삭제",
+    "deleteMessage": "\"{{name}}\" 프로젝트와 이 기기에 기록된 내용을 모두 삭제합니다. PDF 파일은 papers 폴더에 남습니다.",
+    "all": "전체",
+    "search": "제목, 저자, 연도, 본문으로 찾기",
+    "clearSearch": "검색어 지우기",
+    "status": "읽기 상태",
+    "anyStatus": "상태",
+    "order": "정렬",
+    "noMatch": "조건에 맞는 논문이 없습니다.",
+    "showAll": "조건 지우기",
+    "orders": {
+      "opened": "최근에 연 순",
+      "added": "최근에 추가한 순",
+      "name": "제목 순",
+      "year": "연도 순"
+    },
+    "inText": "본문에서 찾은 논문 {{count}}편",
+    "unread": "{{count}}편은 아직 읽는 중",
+    "places": "{{count}}곳",
+    "lastOpened": "마지막으로 연 때",
+    "tag": "태그",
+    "newTag": "새 태그",
+    "renameTag": "태그 이름 바꾸기",
+    "deleteTag": "태그 삭제",
+    "deleteTagMessage": "\"{{name}}\" 태그를 삭제합니다. 이 태그가 붙은 프로젝트는 그대로 남습니다.",
+    "tags": "태그",
+    "addTag": "태그 추가",
+    "filterByTag": "이 태그로 거르기",
+    "takeOffTag": "이 논문에서 떼기",
+    "select": "선택",
+    "selectAll": "모두 선택",
+    "selected": "{{count}}개 선택",
+    "projects": "프로젝트",
+    "deleteManyMessage": "프로젝트 {{count}}개와 이 기기에 기록된 내용을 모두 삭제합니다. PDF 파일은 papers 폴더에 남습니다.",
+    "edit": {
+      "title": "논문 정보 수정",
+      "fields": {
+        "title": "제목",
+        "authors": "저자 (한 줄에 한 명)",
+        "year": "연도",
+        "venue": "학회 또는 저널",
+        "doi": "DOI",
+        "arxivId": "arXiv 번호"
+      },
+      "detect": "자동 인식",
+      "detectHint": "PDF를 다시 읽어 칸을 채웁니다. DOI나 arXiv 번호를 고치면 그것으로 찾습니다.",
+      "found": "찾은 정보로 채웠습니다. 저장을 눌러야 반영됩니다.",
+      "nothing": "이 논문을 찾지 못했습니다. DOI나 arXiv 번호를 쓰고 다시 눌러 보세요.",
+      "open": "논문 정보 수정…"
+    }
+  },
+  "folder": {
+    "title": "papers 폴더 선택",
+    "pickTitle": "papers 폴더",
+    "description": "Underscore는 모든 PDF, 마크, 설정을 선택한 폴더 하나에 보관합니다. 앱이 열려 있는 동안 클라우드 클라이언트가 동기화하지 않는 폴더를 선택해 주세요.",
+    "pick": "폴더 선택…",
+    "useThis": "이 폴더 사용",
+    "moveInterruptedTitle": "폴더 이동이 중단되었습니다",
+    "moveInterrupted": "{{target}}로 이동하던 중 앱이 멈췄습니다. 이어서 진행하거나, 이동을 포기하고 기존 폴더를 유지할 수 있습니다.",
+    "resume": "이동 재개",
+    "abandon": "이동 포기",
+    "faultTitle": "papers 폴더를 열 수 없습니다"
+  },
+  "setup": {
+    "steps": {
+      "look": "화면",
+      "palette": "하이라이트 색상",
+      "services": "서비스 선택",
+      "scans": "읽기와 찾기"
+    },
+    "next": "다음",
+    "back": "이전",
+    "skip": "건너뛰기",
+    "getKey": "키 발급",
+    "check": "확인",
+    "start": "시작"
+  },
+  "correction": {
+    "corrected": "정정한 글자",
+    "read": "처음 읽은 글자",
+    "useCorrected": "정정한 글자 쓰기",
+    "useRead": "처음 읽은 글자 쓰기",
+    "useCorrectedInPaper": "논문 전체에 정정한 글자 쓰기",
+    "useReadInPaper": "논문 전체에 처음 읽은 글자 쓰기"
+  },
+  "formula": {
+    "title": "LaTeX",
+    "copy": "LaTeX 복사",
+    "copied": "복사했습니다",
+    "printed": "인쇄된 수식",
+    "reading": "수식을 읽는 중…",
+    "none": "이 영역에서 수식을 찾지 못했습니다."
+  },
+  "energy": {
+    "onBattery": "배터리를 쓸 때도 논문을 미리 읽기",
+    "reading": "미리 읽는 중, 지금 논문 {{count}}쪽 남음",
+    "resting": "전원을 꽂으면 이어서 읽습니다. 지금 논문 {{count}}쪽 남음",
+    "done": "모두 읽었습니다."
+  },
+  "scans": {
+    "translation": "영어를 한국어로 번역하기",
+    "meaning": "뜻으로 찾기",
+    "fetchAgain": "수식 모델 다시 받기",
+    "formulas": "수식을 LaTeX로 읽기",
+    "formulasLicense": "CC BY-NC-SA 4.0 라이선스로, 상업적 용도로는 쓸 수 없습니다.",
+    "model": "모델",
+    "english": "영어",
+    "korean": "한국어",
+    "perPage": "한 쪽",
+    "size": "크기",
+    "default": "새 스캔에 쓰기",
+    "unknown": "읽지 못함",
+    "seconds": "약 {{seconds}}초",
+    "included": "앱에 포함",
+    "gpu": "GPU로 읽기",
+    "noGpu": "쓸 수 있는 GPU가 없습니다.",
+    "stop": "받기 멈추기",
+    "models": {
+      "tiny": "빠르게",
+      "small": "정확하게",
+      "korean": "한국어"
+    }
+  },
+  "ingest": {
+    "several": "한꺼번에 추가하는 논문",
+    "added": "{{all}}편 중 {{done}}편 추가함",
+    "openProject": "열기",
+    "onePerLine": "여러 편은 한 줄에 하나씩",
+    "addSeveral": "{{count}}편 추가",
+    "choosePdfs": "PDF 파일 선택…",
+    "choose": "고르기: {{title}}",
+    "adding": "추가하는 중 {{done}} / {{all}}",
+    "notAdded": "{{count}}편을 추가하지 못함",
+    "title": "논문 추가",
+    "address": "주소",
+    "add": "추가",
+    "needsKey": "주소로 추가하려면 OpenAlex 키가 필요합니다.",
+    "exhausted": "오늘 쓸 수 있는 OpenAlex 요청을 다 썼습니다. {{minutes}}분 뒤에 다시 쓸 수 있습니다.",
+    "keychainFault": "키체인을 읽을 수 없습니다: {{fault}}",
+    "step": {
+      "find": "논문을 찾는 중…",
+      "fetch": "오픈 액세스 PDF를 가져오는 중…",
+      "import": "PDF를 복사하는 중…",
+      "start": "프로젝트를 만드는 중…"
+    },
+    "nothing": "찾은 논문이 없습니다. 조건을 줄여 보세요.",
+    "citedBy": "인용 {{count}}회",
+    "held": "PDF 있음",
+    "open": "PDF 받을 수 있음",
+    "closed": "PDF 직접 필요",
+    "pdfHint": "제목과 저자는 PDF에서 확인해 자동으로 채웁니다.",
+    "ways": {
+      "search": "검색",
+      "address": "주소",
+      "pdf": "PDF 파일"
+    },
+    "fields": {
+      "title": "제목",
+      "author": "저자",
+      "venue": "학회나 저널의 전체 이름",
+      "yearFrom": "연도부터",
+      "yearTo": "까지"
+    },
+    "venues": "찾은 학회와 저널: {{names}}"
+  },
+  "export": {
+    "title": "주석 PDF 내보내기",
+    "flatten": "병합",
+    "ocg": "전환 가능한 레이어",
+    "run": "내보내기"
+  },
+  "reader": {
+    "closeTab": "탭 닫기",
+    "page": "페이지",
+    "zoomIn": "확대",
+    "zoomOut": "축소",
+    "zoomLevel": "배율",
+    "fitWidth": "폭 맞춤",
+    "invert": "논문 색상 반전"
+  },
+  "tools": {
+    "textbox": "텍스트 상자",
+    "formula": "LaTeX 수식",
+    "correction": "오인식 정정",
+    "text": "텍스트 하이라이트",
+    "area": "영역 하이라이트",
+    "freeform": "자유 펜",
+    "note": "스티키 노트",
+    "capture": "캡처",
+    "crop": "영역을 다듬어 캡처",
+    "color": "색상 {{n}}",
+    "weight": "펜 굵기",
+    "undo": "되돌리기",
+    "redo": "다시 하기",
+    "figure": "이미지 영역"
+  },
+  "fetch": {
+    "in_flight": "이미 가져오는 중입니다.",
+    "why": {
+      "unreached": "{{host}}에 연결하지 못해 공개된 PDF를 받지 못했습니다.",
+      "status": "{{host}}에서 공개된 PDF를 주지 않았습니다. (HTTP {{status}})",
+      "not_pdf": "{{host}}에서 PDF가 아닌 것을 보냈습니다.",
+      "other": "공개된 PDF를 받지 못했습니다: {{reason}}"
+    },
+    "failed": "가져오기에 실패했습니다.",
+    "noOa": {
+      "work_is_closed": "오픈 액세스가 아닙니다.",
+      "no_oa_location_carries_a_pdf_url": "공개된 PDF 주소가 없습니다."
+    },
+    "unidentified": "이 참고문헌이 어떤 논문인지 찾지 못해 열 수 없습니다.",
+    "havePdf": "이 논문의 PDF를 가지고 있으면 그 파일로 열 수 있습니다.",
+    "openOwn": "가진 PDF로 열기…"
+  },
+  "extraction": {
+    "reading": "PDF를 읽는 중…",
+    "failed": "이 PDF의 구조를 읽을 수 없습니다: {{error}}"
+  },
+  "sidebar": {
+    "textboxes": "텍스트 상자",
+    "translation": "용어",
+    "title": "오른쪽 도구",
+    "contents": "목차",
+    "references": "참고문헌",
+    "highlights": "하이라이트",
+    "notes": "노트",
+    "captures": "캡처",
+    "floats": "그림과 표"
+  },
+  "contents": {
+    "none": "이 PDF에는 책갈피가 없습니다."
+  },
+  "highlights": {
+    "show": "이 색상 보이기",
+    "hide": "이 색상 숨기기",
+    "none": "하이라이트가 없습니다.",
+    "skipped": "하이라이트 {{count}}개를 읽을 수 없어 표시하지 않습니다.",
+    "kindText": "텍스트",
+    "kindArea": "영역",
+    "kindFreeform": "펜",
+    "note": "메모",
+    "add": "하이라이트 추가"
+  },
+  "notes": {
+    "none": "노트가 없습니다.",
+    "showAll": "모두 보이기",
+    "hideAll": "모두 숨기기",
+    "show": "보이기",
+    "hide": "숨기기",
+    "empty": "빈 노트",
+    "title": "제목",
+    "body": "내용",
+    "bodyPlaceholder": "Markdown, 수식, mermaid가 렌더링됩니다.",
+    "add": "노트 추가"
+  },
+  "insert": {
+    "formula": "수식",
+    "title": "논문에서 넣기",
+    "figure": "그림",
+    "table": "표",
+    "capture": "캡처"
+  },
+  "captures": {
+    "none": "캡처가 없습니다.",
+    "showAll": "모두 보이기",
+    "hideAll": "모두 숨기기",
+    "show": "보이기",
+    "hide": "숨기기",
+    "add": "캡처 추가",
+    "editRegion": "영역 다시 자르기",
+    "keys": "Ctrl+화살표로 크기 조절"
+  },
+  "floats": {
+    "none": "그림과 표를 찾지 못했습니다."
+  },
+  "references": {
+    "thisPage": "이 페이지 ({{count}})",
+    "all": "전체 ({{count}})",
+    "showHidden": "숨긴 항목 보이기",
+    "hideHidden": "숨긴 항목 감추기",
+    "add": "참고문헌 추가",
+    "noneOnPage": "이 페이지에서 인용된 참고문헌이 없습니다.",
+    "none": "참고문헌이 없습니다.",
+    "noList": "이 PDF에서 참고문헌 목록을 찾지 못했습니다.",
+    "open": "열기",
+    "hide": "숨기기",
+    "unhide": "숨기기 해제",
+    "editTitle": "참고문헌 편집",
+    "addTitle": "참고문헌 추가",
+    "fieldTitle": "제목",
+    "fieldYear": "연도",
+    "badYear": "연도는 1000부터 2200까지의 정수여야 합니다.",
+    "fieldPages": "인용된 페이지",
+    "pagesPlaceholder": "3, 5, 9-10",
+    "badNotation": "페이지 표기가 올바르지 않습니다.",
+    "pagesDisplay": "표시: {{display}}",
+    "fromOpenalex": "OpenAlex에서 가져오기",
+    "openalexHasNone": "OpenAlex에도 이 논문의 참고문헌 목록이 없습니다.",
+    "unknownPaper": "어떤 논문인지 확정되지 않아 다른 곳에서 가져올 수도 없습니다.",
+    "findNext": "본문에서 다음 인용 찾기"
+  },
+  "settings": {
+    "title": "설정",
+    "saved": "저장했습니다.",
+    "categories": {
+      "general": "papers 폴더",
+      "storage": "저장 위치",
+      "openalex": "OpenAlex",
+      "semantic_scholar": "Semantic Scholar",
+      "palette": "하이라이트 색상",
+      "sidebar": "사이드바",
+      "scans": "읽기와 찾기",
+      "energy": "에너지 절약",
+      "interface": "인터페이스",
+      "mcp": "MCP",
+      "about": "정보",
+      "developer": "개발자 도구"
+    },
+    "developer": {
+      "showSetup": "처음 화면 다시 보기"
+    },
+    "general": {
+      "currentFolder": "현재 폴더",
+      "chooseAnother": "다른 폴더로 이동…",
+      "moveHere": "여기로 이동"
+    },
+    "openalex": {
+      "requests": "오늘 보낸 요청",
+      "usd": "이 라이브러리가 오늘 쓴 금액",
+      "exhausted": "예산",
+      "exhaustedFor": "소진됨, {{minutes}}분 후 재시도",
+      "baseUrl": "API 기본 URL",
+      "left": "오늘 남은 무료 한도",
+      "leftOf": "{{daily}} 중 {{left}}",
+      "renewed": "다시 채워지는 때"
+    },
+    "palette": {
+      "reset": "기본값으로 되돌리기"
+    },
+    "sidebar": {
+      "tools": "도구",
+      "move": "{{name}} 옮기기",
+      "show": "보이기",
+      "hide": "숨기기"
+    },
+    "interface": {
+      "language": "언어",
+      "theme": "테마",
+      "themes": {
+        "light": "라이트",
+        "dark": "다크",
+        "system": "시스템"
+      },
+      "zoom": "인터페이스 배율",
+      "exportFont": "내보내기 글꼴",
+      "exportFontDefault": "Noto Sans KR (기본)",
+      "noteFontSize": "노트 글자 크기",
+      "mainOnLeft": "메인 논문을 항상 왼쪽에"
+    },
+    "about": {
+      "version": "버전",
+      "platform": "플랫폼",
+      "credits": "PDFium, OpenAlex, Tauri 위에 만들었습니다. AGPL-3.0으로 공개합니다."
+    }
+  },
+  "menu": {
+    "cut": "잘라내기",
+    "copy": "복사",
+    "paste": "붙여넣기",
+    "selectAll": "모두 선택",
+    "openLink": "브라우저에서 열기",
+    "copyLink": "링크 주소 복사",
+    "addMemo": "메모 쓰기",
+    "editMemo": "메모 고치기",
+    "copyText": "글 복사",
+    "copyImage": "이미지로 복사",
+    "showOnPage": "논문에서 보기",
+    "openCited": "인용된 논문 열기",
+    "copyReference": "참고문헌 복사",
+    "noteHere": "여기에 노트 붙이기",
+    "copyTitle": "제목 복사",
+    "readAgain": "\"{{model}}\" 모델로 다시 읽기",
+    "closeOthers": "다른 탭 모두 닫기",
+    "openProject": "열기",
+    "showOnRight": "오른쪽에 나란히 보기",
+    "closeSplit": "나란히 보기 끝내기",
+    "originalTitle": "원래 제목으로"
+  },
+  "storage": {
+    "primary": "논문을 보관하는 곳",
+    "places": {
+      "computer": "이 컴퓨터",
+      "notion": "노션"
+    },
+    "openDatabase": "노션에서 열기",
+    "otherDatabase": "다른 페이지로 바꾸기",
+    "here": "이 컴퓨터",
+    "inNotion": "노션",
+    "papers": "{{count}}편",
+    "papersAndSize": "{{count}}편, {{size}}",
+    "capacity": "이 컴퓨터에 둘 용량",
+    "often": "자주 연 논문도 함께 두기",
+    "paperUnit": "편",
+    "onlyKept": "노션에 사본이 있을 때만 자동으로 지우기",
+    "tooLarge": "너무 커서 노션에 올릴 수 없는 논문",
+    "backingUp": "노션으로 백업하는 중",
+    "count": "{{all}}편 중 {{done}}편",
+    "secondsLeft": "약 {{count}}초 남음",
+    "minutesLeft": "약 {{count}}분 남음",
+    "failed": "노션으로 백업하지 못했습니다",
+    "refused": "너무 커서 노션에 올리지 못한 논문 {{count}}편",
+    "full": "이 컴퓨터의 용량이 부족합니다",
+    "onlyHere": "\"{{title}}\"은 노션에 사본이 없습니다.",
+    "removeThis": "이 논문을 지우기 ({{size}})",
+    "removeKept": "노션에 사본이 있는 \"{{title}}\" 지우기 ({{size}})",
+    "alsoInNotion": "노션에도 보관"
+  },
+  "mcp": {
+    "isOn": "AI 앱이 라이브러리를 쓸 수 있게 하기",
+    "days": "기록을 두는 기간",
+    "dayUnit": "일",
+    "log": "기록",
+    "clear": "기록 지우기",
+    "none": "기록이 없습니다.",
+    "more": "더 보기",
+    "unknownApp": "알 수 없는 앱"
+  },
+  "notion": {
+    "onlyInOther": "지금 쓰는 데이터베이스에만 있는 논문이 있습니다. 먼저 그 논문들을 열어 이 컴퓨터로 받아 주세요.",
+    "token": "노션 개인 액세스 토큰",
+    "makeToken": "토큰 만들기",
+    "connect": "연결",
+    "workspace": "워크스페이스",
+    "page": "페이지",
+    "choosePage": "페이지 선택",
+    "noPages": "페이지 없음",
+    "untitled": "제목 없음",
+    "notEmpty": "빈 페이지가 아닙니다. 빈 페이지를 골라 주세요.",
+    "checkAgain": "다시 확인",
+    "name": "데이터베이스 이름",
+    "columns": "칼럼",
+    "make": "데이터베이스 만들기",
+    "fields": {
+      "status": "읽기 상태",
+      "title": "제목",
+      "url": "주소",
+      "file": "PDF 파일",
+      "tags": "태그",
+      "venue": "학회나 저널",
+      "year": "연도",
+      "authors": "저자"
+    }
+  },
+  "translation": {
+    "toggle": "드래그해서 번역",
+    "title": "번역",
+    "copy": "번역 복사",
+    "loading": "번역 모델을 불러오는 중입니다.",
+    "select": "논문에서 글을 선택하면 번역합니다.",
+    "off": "번역이 꺼져 있습니다.",
+    "noTerms": "뜻을 보일 낱말이 없습니다."
+  },
+  "textboxes": {
+    "add": "텍스트 상자 추가",
+    "none": "텍스트 상자가 없습니다.",
+    "text": "텍스트",
+    "size": "글자 크기",
+    "plain": "검정",
+    "hint": "클릭해서 고치기, 끌어서 옮기기",
+    "red": "빨강",
+    "yellow": "노랑",
+    "green": "초록",
+    "blue": "파랑",
+    "anyColor": "다른 색 고르기"
+  },
+  "models": {
+    "other": "다른 모델 쓰기",
+    "repository": "Hugging Face 저장소 이름이나 주소",
+    "look": "찾기",
+    "license": "라이선스 {{name}}",
+    "noLicense": "라이선스 표시 없음",
+    "page": "Hugging Face에서 보기",
+    "use": "쓰기",
+    "inUse": "쓰는 중",
+    "reset": "기본 모델로 돌아가기"
+  },
+  "links": {
+    "repository": "GitHub에서 보기: {{name}}",
+    "site": "공식 사이트: {{name}}"
+  },
+  "find": {
+    "kinds": {
+      "text": "본문에서 찾기",
+      "latex": "LaTeX 찾기",
+      "meaning": "뜻으로 찾기"
+    },
+    "passages": "뜻이 가까운 구절",
+    "onPage": "{{page}}쪽",
+    "unreadMeaning": "아직 읽지 않은 쪽이 있어 빠진 구절이 있을 수 있습니다.",
+    "readingFormulas": "수식을 읽는 중: {{all}}쪽 중 {{read}}쪽",
+    "inFormulas": "수식에서 찾기",
+    "none": "없음",
+    "reading": "스캔한 페이지를 읽는 중: {{all}}쪽 중 {{read}}쪽",
+    "previous": "이전",
+    "next": "다음",
+    "close": "찾기 닫기"
+  },
+  "figures": {
+    "adjust": "영역 조정",
+    "remove": "이미지 아님",
+    "reset": "PDF에서 읽은 대로"
+  },
+  "mermaid": {
+    "diagram": "다이어그램",
+    "notDrawn": "아직 그리지 않은 다이어그램",
+    "drawing": "다이어그램을 그리는 중…",
+    "failed": "다이어그램을 그리지 못했습니다.",
+    "showReason": "이유 모두 보기",
+    "enlarge": "다이어그램 확대",
+    "zoomIn": "확대",
+    "zoomOut": "축소"
+  }
+}

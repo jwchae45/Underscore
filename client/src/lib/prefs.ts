@@ -1,0 +1,56 @@
+import type { WidgetId } from "./sidebar"
+import type { AppTheme } from "./theme"
+
+const KEY = "underscore:prefs"
+
+/** What the projects are sorted by, the latest or the first of the alphabet on top. */
+export type ProjectOrder = "opened" | "added" | "name" | "year"
+
+export interface Prefs {
+  theme: AppTheme
+  zoomLevel: number
+  language: string
+  contentsWidth: number
+  rightWidth: number
+  contentsOpen: boolean
+  rightPanel: WidgetId | null
+  /** The first screen shows the projects that have all of these tags. */
+  tagIds: string[]
+  projectOrder: ProjectOrder
+  /** Whether the main paper of a project stays on the left of two. */
+  mainOnLeft: boolean
+}
+
+export const DEFAULT_ZOOM_LEVEL = 1
+
+const DEFAULTS: Prefs = {
+  theme: "system",
+  zoomLevel: DEFAULT_ZOOM_LEVEL,
+  language: "en",
+  contentsWidth: 320,
+  rightWidth: 380,
+  contentsOpen: true,
+  rightPanel: null,
+  tagIds: [],
+  projectOrder: "opened",
+  mainOnLeft: true,
+}
+
+export function loadPrefs(): Prefs {
+  try {
+    const raw = localStorage.getItem(KEY)
+    if (!raw) return { ...DEFAULTS }
+    return { ...DEFAULTS, ...(JSON.parse(raw) as Partial<Prefs>) }
+  } catch {
+    return { ...DEFAULTS }
+  }
+}
+
+export function savePrefs(patch: Partial<Prefs>): Prefs {
+  const next = { ...loadPrefs(), ...patch }
+  try {
+    localStorage.setItem(KEY, JSON.stringify(next))
+  } catch {
+  }
+  return next
+}
