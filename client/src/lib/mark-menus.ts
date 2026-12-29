@@ -70,7 +70,7 @@ export function textBoxMenu(reader: ReaderStore, box: TextBox, t: TFunction): Me
         reader.getState().writeText(box)
       },
     },
-    { kind: "action", label: t("menu.copyText"), icon: Copy, run: () => navigator.clipboard.writeText(box.text) },
+    { kind: "action", label: t(box.is_formula ? "formula.copy" : "menu.copyText"), icon: Copy, run: () => navigator.clipboard.writeText(box.text) },
     SEPARATOR,
     { kind: "action", label: t("common.delete"), icon: Trash2, isDestructive: true, run: () => reader.getState().deleteText(box.id) },
   ]

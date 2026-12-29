@@ -619,6 +619,7 @@ impl Server {
                 "page": text_box.page,
                 "box": text_box.rect,
                 "text": text_box.text,
+                "is_formula": text_box.is_formula,
                 "size": text_box.size_pt,
                 "color": text_box.color.as_deref().unwrap_or("black"),
             })).collect::<Vec<_>>(),

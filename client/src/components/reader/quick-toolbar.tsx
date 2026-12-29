@@ -10,7 +10,7 @@ import {
   Square,
   Undo2,
 } from "lucide-react"
-import { CaptureIcon, ContentsIcon, CropIcon, FormulasIcon, HighlightIcon, NoteIcon, TextBoxIcon, ZoomInIcon, ZoomOutIcon } from "@/lib/icons"
+import { CaptureIcon, ContentsIcon, CropIcon, FormulaBoxIcon, FormulasIcon, HighlightIcon, NoteIcon, TextBoxIcon, ZoomInIcon, ZoomOutIcon } from "@/lib/icons"
 import { IconButton } from "@/components/ui/icon-button"
 import { Swatch } from "@/components/ui/swatch"
 import { sidebarTools, type WidgetId } from "@/lib/sidebar"
@@ -41,7 +41,10 @@ const TOOLS: Record<WidgetId, ToolChoice[]> = {
     { tool: "crop", icon: CropIcon, labelKey: "tools.crop" },
   ],
   notes: [{ tool: "note", icon: NoteIcon, labelKey: "tools.note" }],
-  textboxes: [{ tool: "textbox", icon: TextBoxIcon, labelKey: "tools.textbox" }],
+  textboxes: [
+    { tool: "textbox", icon: TextBoxIcon, labelKey: "tools.textbox" },
+    { tool: "formulabox", icon: FormulaBoxIcon, labelKey: "tools.formulabox" },
+  ],
   floats: [],
   formulas: [],
   translation: [],

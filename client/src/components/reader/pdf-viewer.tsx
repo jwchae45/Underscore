@@ -536,7 +536,7 @@ export function PdfViewer({ paper, place: left, onRest, palette, invert }: Props
           paddingLeft: `round(${space(reach.left)}, ${1 / pixelRatio}px)`,
           paddingTop: GUTTER + px(reach.top),
           paddingBottom: GUTTER + reach.bottom * scale,
-          cursor: isDrawing ? "crosshair" : tool === "note" ? "copy" : tool === "textbox" ? "text" : cursor,
+          cursor: isDrawing ? "crosshair" : tool === "note" ? "copy" : tool === "textbox" || tool === "formulabox" ? "text" : cursor,
         }}
         {...handlers}
         onCopy={copy}

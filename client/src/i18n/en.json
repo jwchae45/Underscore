@@ -264,6 +264,7 @@
   },
   "tools": {
     "textbox": "Text box",
+    "formulabox": "Formula box",
     "formula": "LaTeX formulas",
     "correction": "Corrected words of the scan",
     "text": "Text highlight",
@@ -614,6 +615,8 @@
   },
   "textboxes": {
     "add": "Add a text box",
+    "addFormula": "Add a formula box",
+    "latex": "LaTeX",
     "none": "There are no text boxes.",
     "text": "Text",
     "size": "Size of the text",

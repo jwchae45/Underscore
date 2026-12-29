@@ -118,7 +118,7 @@ function draftOf({ tool, page, start, stroke, pen }: Drag, at: Point): Draft | n
   if (tool === "freeform") return stroke.length < 2 ? null : highlight({ kind: "freeform", path: stroke, pen })
   const bounds = intersect(drawn, page)
   if (bounds.w < MIN_AREA_PT || bounds.h < MIN_AREA_PT) return null
-  if (tool === "capture" || tool === "crop" || tool === "figure" || tool === "correction" || tool === "formula" || tool === "textbox") return { kind: "capture", bounds, page }
+  if (tool === "capture" || tool === "crop" || tool === "figure" || tool === "correction" || tool === "formula" || tool === "textbox" || tool === "formulabox") return { kind: "capture", bounds, page }
   return highlight({ kind: "area", rect: { ...bounds, ...onPage(page, bounds) } })
 }
 
@@ -288,7 +288,8 @@ export function usePageGestures({
 
   function writeAt(page: PageBox, { x, y, w }: Bounds) {
     const width = Math.max(MIN_TEXT_WIDTH_PT, w)
-    reader.getState().writeText({ page: page.page, rect: { x: Math.max(0, Math.min(x, page.w - width)), y, w: width, h: 0 } })
+    const is_formula = reader.getState().tool === "formulabox"
+    reader.getState().writeText({ page: page.page, is_formula, rect: { x: Math.max(0, Math.min(x, page.w - width)), y, w: width, h: 0 } })
   }
 
   /** `opening` is the event of a click that opens what is cited. */
@@ -307,7 +308,7 @@ export function usePageGestures({
     const clicked = highlightAt(highlights.get(page.page) ?? [], local)
     selectHighlight(clicked?.id ?? null)
     if (!clicked && tool === "note") void createNote(at)
-    if (tool === "textbox" && contains(page, at)) writeAt(page, { ...local, w: Math.min(TEXT_WIDTH_PT, page.w - local.x), h: 0 })
+    if ((tool === "textbox" || tool === "formulabox") && contains(page, at)) writeAt(page, { ...local, w: Math.min(TEXT_WIDTH_PT, page.w - local.x), h: 0 })
   }
 
   function look() {
@@ -434,7 +435,7 @@ export function usePageGestures({
       const { setCut, setFixing } = reader.getState()
       if (current.tool === "correction") drawnArea.current = { page: page.page, area: region }
       else if (current.tool === "formula") onAskFormula({ page: page.page, area: region })
-      else if (current.tool === "textbox") writeAt(page, region)
+      else if (current.tool === "textbox" || current.tool === "formulabox") writeAt(page, region)
       else if (current.tool === "figure") setFixing({ page: page.page, original: null, edit: null, before: null, region })
       else if (current.tool === "crop") setCut({ id: null, page: page.page, region })
       else void keep(made, () => storeCut({ id: null, page: page.page, region }))

@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next"
 import { Pencil, Trash2 } from "lucide-react"
+import { Formula } from "@/components/formula"
 import { IconButton } from "@/components/ui/icon-button"
 import { textBoxMenu } from "@/lib/mark-menus"
 import type { TextBox } from "@/lib/types"
@@ -21,8 +22,14 @@ export function TextBoxesWidget() {
   const deleteText = useReaderStore((s) => s.deleteText)
   const ordered = [...boxes].sort((a, b) => a.page - b.page || a.rect.y - b.rect.y)
   const go = ({ page, rect }: TextBox) => jumpTo({ page, ...rect })
+  const add = (
+    <div className="space-y-2">
+      <AddButton label={t("textboxes.add")} isPressed={tool === "textbox"} onClick={() => setTool("textbox")} />
+      <AddButton label={t("textboxes.addFormula")} isPressed={tool === "formulabox"} onClick={() => setTool("formulabox")} />
+    </div>
+  )
   return (
-    <WidgetFrame widget="textboxes" add={<AddButton label={t("textboxes.add")} isPressed={tool === "textbox"} onClick={() => setTool("textbox")} />}>
+    <WidgetFrame widget="textboxes" add={add}>
       {boxes.length === 0 && <EmptyWidget>{t("textboxes.none")}</EmptyWidget>}
       {ordered.map((box) => (
         <div
@@ -39,7 +46,11 @@ export function TextBoxesWidget() {
               className="flex min-w-0 flex-1 gap-3 self-stretch rounded-md py-1.5 text-left text-body outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <span className="w-1 shrink-0 rounded-full bg-foreground" style={box.color ? { background: box.color } : undefined} />
-              <span className="line-clamp-2 min-w-0 flex-1 whitespace-pre-line break-words">{box.text}</span>
+              {box.is_formula ? (
+                <Formula latex={box.text} className="min-w-0 flex-1 overflow-hidden" />
+              ) : (
+                <span className="line-clamp-2 min-w-0 flex-1 whitespace-pre-line break-words">{box.text}</span>
+              )}
             </button>
             <IconButton
               size="row"

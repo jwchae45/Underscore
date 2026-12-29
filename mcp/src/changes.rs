@@ -80,8 +80,10 @@ pub struct TextBoxPut {
     page: Option<i32>,
     /// Where it lies. The lines break at its width. A new text box needs it.
     region: Option<Region>,
-    /// Plain text. A new text box needs it.
+    /// Plain text, or LaTeX for a formula. A new text box needs it.
     text: Option<String>,
+    /// Whether `text` is the LaTeX of one formula, without dollar signs, to be drawn as such. Default for a new one: false.
+    is_formula: Option<bool>,
     /// The size of the letters in points. A new text box needs it.
     size: Option<f64>,
     /// Any color as #rrggbb. Default for a new one: black.
@@ -520,6 +522,7 @@ impl Server {
             page,
             rect,
             text: text.ok_or_else(|| needs("text"))?,
+            is_formula: put.is_formula.unwrap_or(old.is_some_and(|old| old.is_formula)),
             size_pt: size_pt.ok_or_else(|| needs("size"))?,
             color: put.color.or(old.and_then(|old| old.color.clone())),
         };

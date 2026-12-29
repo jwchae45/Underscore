@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState, type CSSProperties } from "react"
+import { Formula } from "@/components/formula"
 import { MarkdownContent } from "@/components/markdown"
 import * as api from "@/lib/api"
-import { NOTE_BAR, NOTE_BODY, NOTE_CARD, NOTE_TITLE, TEXT_BOX } from "@/lib/note-look"
+import { FORMULA_BOX, NOTE_BAR, NOTE_BODY, NOTE_CARD, NOTE_TITLE, TEXT_BOX } from "@/lib/note-look"
 import { PrintingContext } from "@/lib/printing"
 import type { Settings, StickyNote, TextBox } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -30,7 +31,7 @@ export function PrintedNotes({ paperKey }: { paperKey: string }) {
 }
 
 function Sheets({ paperKey, notes, boxes: all, settings }: Notes & { paperKey: string }) {
-  /** Texts that are longer than their box, as an AI app can make them. The core writes them to their end. */
+  /** Texts that are longer than their box, as an AI app can make them. The core writes them to their end, which it cannot do with a formula. */
   const [tooLong, setTooLong] = useState<string[]>([])
   const boxes = useMemo(() => all.filter(({ id }) => !tooLong.includes(id)), [all, tooLong])
   const awaited = useMemo<Promise<unknown>[]>(() => [], [])
@@ -46,7 +47,7 @@ function Sheets({ paperKey, notes, boxes: all, settings }: Notes & { paperKey: s
       // Only what is laid out asks for its fonts.
       void document.body.offsetHeight
       await document.fonts.ready
-      const long = boxes.filter(({ id, rect }) => (document.getElementById(id)?.offsetHeight ?? 0) > Math.ceil(rect.h)).map(({ id }) => id)
+      const long = boxes.filter(({ id, rect, is_formula }) => !is_formula && (document.getElementById(id)?.offsetHeight ?? 0) > Math.ceil(rect.h)).map(({ id }) => id)
       if (long.length > 0) return setTooLong([...tooLong, ...long])
       await api.notesDrawn({ ids: [...notes, ...boxes].map(({ id }) => id), width, height }, null)
     }
@@ -86,10 +87,10 @@ function Sheets({ paperKey, notes, boxes: all, settings }: Notes & { paperKey: s
           </div>
         </section>
       ))}
-      {boxes.map(({ id, rect, text, size_pt, color }) => (
+      {boxes.map(({ id, rect, text, is_formula, size_pt, color }) => (
         <section key={id} className="overflow-hidden not-last:break-after-page" style={{ width, height: height - SPARE_PX }}>
-          <div id={id} className={TEXT_BOX} style={{ width: rect.w, fontSize: size_pt, transform: `scale(${PX_PER_PT})`, color: color ?? "black" }}>
-            {text}
+          <div id={id} className={is_formula ? FORMULA_BOX : TEXT_BOX} style={{ width: is_formula ? undefined : rect.w, fontSize: size_pt, transform: `scale(${PX_PER_PT})`, color: color ?? "black" }}>
+            {is_formula ? <Formula latex={text} isDisplay /> : text}
           </div>
         </section>
       ))}

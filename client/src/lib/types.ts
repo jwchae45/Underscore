@@ -178,6 +178,8 @@ export interface TextBox {
   page: number
   rect: Bounds
   text: string
+  /** The text is the LaTeX of one formula, whose lines do not break. */
+  is_formula: boolean
   size_pt: number
   /** `#rrggbb`. */
   color: string | null

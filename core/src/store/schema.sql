@@ -114,6 +114,8 @@ CREATE TABLE text_boxes (
   w REAL NOT NULL,
   h REAL NOT NULL,
   text TEXT NOT NULL,
+  -- The text is LaTeX.
+  is_formula INTEGER NOT NULL DEFAULT 0,
   size_pt REAL NOT NULL,
   -- #rrggbb, NULL is black.
   color TEXT,

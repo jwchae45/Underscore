@@ -228,6 +228,9 @@ pub struct TextBox {
     /// Page-local points. The lines break at its width.
     pub rect: Bounds,
     pub text: String,
+    /// The text is the LaTeX of one formula, whose lines do not break.
+    #[serde(default)]
+    pub is_formula: bool,
     pub size_pt: f64,
     /// `#rrggbb`. `None` is black.
     pub color: Option<String>,
@@ -241,6 +244,8 @@ pub struct NewTextBox {
     pub page: i32,
     pub rect: Bounds,
     pub text: String,
+    #[serde(default)]
+    pub is_formula: bool,
     pub size_pt: f64,
     pub color: Option<String>,
 }
@@ -385,7 +390,7 @@ async fn put_figure_edit(db: &mut SqliteConnection, edit: &FigureEdit) -> Result
 
 async fn put_text_box(db: &mut SqliteConnection, text_box: &TextBox) -> Result<(), CoreError> {
     sqlx::query(
-        "INSERT OR REPLACE INTO text_boxes (id, paper_key, page, x, y, w, h, text, size_pt, color, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT OR REPLACE INTO text_boxes (id, paper_key, page, x, y, w, h, text, is_formula, size_pt, color, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(&text_box.id)
     .bind(&text_box.paper_key)
@@ -395,6 +400,7 @@ async fn put_text_box(db: &mut SqliteConnection, text_box: &TextBox) -> Result<(
     .bind(text_box.rect.w)
     .bind(text_box.rect.h)
     .bind(&text_box.text)
+    .bind(text_box.is_formula)
     .bind(text_box.size_pt)
     .bind(&text_box.color)
     .bind(&text_box.created_at)
@@ -818,7 +824,7 @@ impl Marks<'_> {
         created_at: String,
         input: NewTextBox,
     ) -> Result<TextBox, CoreError> {
-        let NewTextBox { paper_key, page, rect, text, size_pt, color } = input;
+        let NewTextBox { paper_key, page, rect, text, is_formula, size_pt, color } = input;
         let library = self.core.library()?;
         let keys = library.keys.read().await;
         let text_box = TextBox {
@@ -827,6 +833,7 @@ impl Marks<'_> {
             page,
             rect,
             text,
+            is_formula,
             size_pt,
             color,
             created_at,
@@ -866,6 +873,7 @@ impl Marks<'_> {
                     h: row.try_get("h")?,
                 },
                 text: row.try_get("text")?,
+                is_formula: row.try_get("is_formula")?,
                 size_pt: row.try_get("size_pt")?,
                 color: row.try_get("color")?,
                 created_at: row.try_get("created_at")?,

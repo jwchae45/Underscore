@@ -31,7 +31,7 @@ import type {
 } from "@/lib/types"
 import { useAppStore } from "./app-store"
 
-export type Tool = "text" | "area" | "freeform" | "note" | "capture" | "crop" | "figure" | "correction" | "formula" | "textbox"
+export type Tool = "text" | "area" | "freeform" | "note" | "capture" | "crop" | "figure" | "correction" | "formula" | "textbox" | "formulabox"
 
 /** A text on the page while it is written. Without an id it is new. */
 export type TextDraft = Omit<NewTextBox, "paper_key"> & { id: string | null }
@@ -257,7 +257,7 @@ interface ReaderState extends OpenTab {
   cancelNoteDraft: () => void
   deleteNote: (id: string) => Promise<void>
   /** Starts writing a text box, or a new one at a place, after the one before is stored. */
-  writeText: (box: TextBox | { page: number; rect: Bounds }) => void
+  writeText: (box: TextBox | Pick<TextBox, "page" | "rect" | "is_formula">) => void
   updateText: (patch: Partial<TextDraft>) => void
   /** Stores what is written. Without any text the box goes. */
   finishText: () => Promise<void>
@@ -621,8 +621,8 @@ function createReaderStore(): ReaderStore {
       },
       writeText: (box) => {
         void get().finishText()
-        const { id, page, rect, text, size_pt, color } = { id: null, text: "", ...lastLook, ...box }
-        set({ tool: null, textDraft: { id, page, rect, text, size_pt, color } })
+        const { id, page, rect, text, is_formula, size_pt, color } = { id: null, text: "", ...lastLook, ...box }
+        set({ tool: null, textDraft: { id, page, rect, text, is_formula, size_pt, color } })
       },
       updateText: (patch) => {
         const { textDraft } = get()

@@ -16,6 +16,7 @@ export {
   Quote as ReferencesIcon,
   RotateCw as UpdateIcon,
   Sigma as FormulasIcon,
+  SquareFunction as FormulaBoxIcon,
   StickyNote as NoteIcon,
   ZoomIn as ZoomInIcon,
   ZoomOut as ZoomOutIcon,

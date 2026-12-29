@@ -1,6 +1,9 @@
 /** Text on the page itself, laid out in points like a note. */
 export const TEXT_BOX = "origin-top-left whitespace-pre-wrap break-keep break-words font-sans leading-[1.35]"
 
+/** A formula of its own, as wide as it is. */
+export const FORMULA_BOX = "origin-top-left w-max p-[2px] font-sans leading-[1.35] [&_.katex-display]:m-0!"
+
 /** Beside black, from the text colors of the PDF viewer of Chromium: `TEXT_AND_SIGNATURE_COLORS` in its `constants.ts`. */
 export const TEXT_COLORS = [
   { color: "#e94235", labelKey: "textboxes.red" },
