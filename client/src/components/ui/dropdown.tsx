@@ -47,7 +47,8 @@ export function Dropdown({ children, label, sections, hasNoArrow, isPlain, final
         {!hasNoArrow && <ChevronDown className="size-4 shrink-0 text-muted-foreground" />}
       </Menu.Trigger>
       <Menu.Portal>
-        <Menu.Positioner side="bottom" align="start" sideOffset={4} className="z-50">
+        {/* React hands a press in here on to the page of a paper that the button may stand on. */}
+        <Menu.Positioner data-overlay side="bottom" align="start" sideOffset={4} className="z-50">
           <Menu.Popup
             finalFocus={finalFocus}
             className="thin-scroll max-h-96 min-w-52 max-w-80 overflow-y-auto rounded-xl border bg-popover p-1.5 text-body text-popover-foreground shadow-lg outline-none"

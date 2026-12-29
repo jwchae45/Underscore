@@ -17,14 +17,14 @@ import { EmptyWidget, ROW, WidgetFrame } from "./widget-frame"
 const begun = (start: string) => (/[.!?]$/.test(start) ? start : `${start.replace(/-$/, "")}…`)
 
 /** Of its own, so that only the row under the pointer hears of the scale. */
-function FloatPreview({ float: { kind, target }, anchor }: { float: Float; anchor: RefObject<Element | null> }) {
+function FloatPreview({ float: { kind, label, target }, anchor }: { float: Float; anchor: RefObject<Element | null> }) {
   const paper = useReaderStore((s) => s.paper)!
   const scale = useReaderStore((s) => s.scale)
   const invert = isPaperInverted(useSettings())
   return (
     <LinkPreview
       paperKey={paper.paper_key}
-      link={{ kind, target }}
+      link={{ kind, target, printed: label }}
       page={paper.pages[target.page - 1]}
       scale={scale}
       invert={invert}

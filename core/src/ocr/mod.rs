@@ -12,6 +12,7 @@ mod model;
 mod order;
 mod resources;
 mod service;
+mod table;
 mod translation;
 
 use crate::error::{io_at, CoreError};
@@ -32,7 +33,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 use tokio::sync::Notify;
 
-pub use chosen::{ModelChoice, ModelChoices, Offer, Offers, Purpose};
+pub use chosen::{LocalModel, ModelChoice, ModelChoices, Offer, Offers, Purpose};
 pub use figure::FloatArea;
 pub use formula::{Formula, Formulas, PageFormulas};
 pub use gpu::Gpu;
@@ -43,7 +44,7 @@ pub use resources::{
     InMemory, MemoryUse, ModelInMemory, ModelKind, Performance, ResourceState, Resources,
 };
 pub use service::{Service, ServiceKey, TranslationChoice};
-pub use translation::{Term, Translated, Translations};
+pub use translation::{listed_words, Term, Translated, Translations};
 
 /// A printed line as it was read, in points from the top left of its page.
 #[derive(Serialize, Deserialize)]
@@ -198,6 +199,8 @@ pub enum ModelState {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ModelView {
     pub model: OcrModel,
+    /// All its files, also those that come with the app.
+    pub size: u64,
     #[serde(flatten)]
     pub presence: Presence,
 }
@@ -411,6 +414,7 @@ impl Ocr<'_> {
     pub fn models(&self) -> Vec<ModelView> {
         let machine = self.core.ocr_machine();
         let view = |model: OcrModel| ModelView {
+                size: Fetchable::Print(model).size(),
             model,
             presence: machine.presence(Fetchable::Print(model)),
         };

@@ -105,11 +105,14 @@ pub struct LinkTarget {
 }
 
 /// A link in the text to something the document numbers. One that is broken over two lines is two.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DocumentLink {
     pub kind: LinkKind,
     pub page: i32,
     pub bounds: Bounds,
+    /// What stands there, such as "3" or "Figure 3". Two figures side by side can have one place.
+    #[serde(default)]
+    pub printed: String,
     /// Where the figure, table, equation or algorithm starts.
     pub target: LinkTarget,
 }
@@ -191,7 +194,7 @@ pub struct ExtractionView {
 }
 
 /// Raised when a PDF is read differently, so that what is kept of it is read again.
-const READER: i64 = 13;
+const READER: i64 = 14;
 
 pub struct Extraction<'a> {
     core: &'a Core,
@@ -450,6 +453,13 @@ async fn read_pdf(path: PathBuf) -> Result<(ExtractionOutputs, Vec<String>), Cor
     })
     .await
     .map_err(failed)?
+}
+
+fn printed_in(lines: &[TextLine], bounds: &Bounds) -> String {
+    let glyphs = lines.iter().flat_map(|line| &line.glyphs);
+    let inside = glyphs.filter(|glyph| bounds.contains(glyph.bounds.center()));
+    let printed: String = inside.map(|glyph| glyph.text).collect();
+    printed.trim().to_owned()
 }
 
 fn reference(ordinal: i32, entry: &Entry, links: &[WebLink], style: Option<Style>) -> Reference {
@@ -720,7 +730,14 @@ fn assemble(
             .map(|bookmark| Ok(section(document.lines(bookmark.place.page)?, bookmark)))
             .collect::<Result<_, CoreError>>()?,
         figures: structure.figures,
-        links: structure.links,
+        links: structure
+            .links
+            .into_iter()
+            .map(|link| {
+                let printed = printed_in(document.lines(link.page)?, &link.bounds);
+                Ok(DocumentLink { printed, ..link })
+            })
+            .collect::<Result<_, CoreError>>()?,
         floats,
     })
 }

@@ -10,6 +10,7 @@ use crate::paper_key;
 use crate::projects::ProjectStatus;
 use crate::secret::Secret;
 use crate::util::{hex, now, sha256_file};
+use crate::venues::short_name;
 use api::Api;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -27,6 +28,8 @@ const WORKSPACES: &str = "notion_workspaces";
 /// The most of a name or a title that Notion takes.
 const LONGEST_TEXT: usize = 2000;
 const LONGEST_OPTION: usize = 100;
+/// What Notion calls the states of a new status, but for `Done`, which the app has too.
+const OF_NOTION: [&str; 2] = ["Not started", "In progress"];
 
 /// What a column of the database is about.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -45,7 +48,10 @@ pub enum Field {
 impl Field {
     fn schema(self) -> Value {
         match self {
-            Field::Status => json!({ "status": {} }),
+            Field::Status => {
+                let options = ProjectStatus::ALL.map(status_option);
+                json!({ "status": { "options": options } })
+            }
             Field::Title => json!({ "title": {} }),
             Field::Url => json!({ "url": {} }),
             Field::File => json!({ "files": {} }),
@@ -55,6 +61,25 @@ impl Field {
             Field::Authors => json!({ "rich_text": {} }),
         }
     }
+}
+
+/// As the app calls them in English, the language of the names of the columns.
+fn name_of(status: ProjectStatus) -> &'static str {
+    match status {
+        ProjectStatus::Planned => "Pending",
+        ProjectStatus::Reading => "Reading",
+        ProjectStatus::Done => "Done",
+    }
+}
+
+/// With one of the groups that each such column of Notion has.
+fn status_option(status: ProjectStatus) -> Value {
+    let (group, color) = match status {
+        ProjectStatus::Planned => ("To-do", "default"),
+        ProjectStatus::Reading => ("In progress", "blue"),
+        ProjectStatus::Done => ("Complete", "green"),
+    };
+    json!({ "name": name_of(status), "group": group, "color": color })
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -98,8 +123,18 @@ pub struct Workspace {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Connection {
     pub workspace: Workspace,
+    /// The title of the page that the database is on, `None` before it was asked for.
+    #[serde(default)]
+    pub page: Option<String>,
     pub url: String,
     data_source_id: String,
+    /// Its status has the names of the app.
+    #[serde(default)]
+    has_states: bool,
+    /// Its columns stand in the order of [`Field`], and the names that Notion gives a new status
+    /// are gone.
+    #[serde(default)]
+    is_tidy: bool,
     columns: BTreeMap<Field, String>,
     /// The most bytes of one file.
     pub limit: u64,
@@ -340,12 +375,16 @@ impl Notion<'_> {
             return Err(CoreError::Notion("the page is not empty".to_owned()));
         }
         let account = api.account().await?;
+        let page = api.page_title(page_id).await?;
         let made = api.create_database(page_id, title, &columns).await?;
         let connection = Connection {
             workspace: Workspace {
                 id: workspace_id.to_owned(),
                 name: account.workspace,
             },
+            page: Some(page),
+            has_states: false,
+            is_tidy: false,
             url: made.url,
             data_source_id: made.data_source_id,
             columns,
@@ -358,6 +397,30 @@ impl Notion<'_> {
         }
         self.store(CONNECTION, &connection).await?;
         Ok(connection)
+    }
+
+    /// Asks Notion what the workspace and the page are called now. Does nothing without a database.
+    pub async fn look_up_names(&self) -> Result<(), CoreError> {
+        let Some(mut connection) = self.stored::<Option<Connection>>(CONNECTION).await? else {
+            return Ok(());
+        };
+        let api = self.api(&connection.workspace.id)?;
+        connection.workspace.name = api.account().await?.workspace;
+        connection.page = Some(api.title_above(&connection.data_source_id).await?);
+        // It may have been arranged meanwhile.
+        let Some(now) = self.stored::<Option<Connection>>(CONNECTION).await? else {
+            return Ok(());
+        };
+        if now.data_source_id != connection.data_source_id {
+            return Ok(());
+        }
+        let (workspace, page) = (connection.workspace, connection.page);
+        let now = Connection {
+            workspace,
+            page,
+            ..now
+        };
+        self.store(CONNECTION, &Some(now)).await
     }
 
     pub async fn set_storage(&self, storage: &Storage) -> Result<(), CoreError> {
@@ -551,6 +614,15 @@ impl Notion<'_> {
         let api = self.api(&connection.workspace.id)?;
         // A workspace that is paid for since then takes more.
         connection.limit = api.account().await?.limit;
+        if !connection.has_states {
+            let status = connection.columns.get(&Field::Status);
+            if let Some(status) = status {
+                let options = ProjectStatus::ALL.map(status_option);
+                api.add_options(&connection.data_source_id, status, &options)
+                    .await?;
+            }
+            connection.has_states = true;
+        }
         self.memory().is_limit_fresh.store(true, Ordering::Relaxed);
         self.store(CONNECTION, &connection).await?;
         sqlx::query("DELETE FROM papers_refused WHERE bytes <= ?")
@@ -644,6 +716,19 @@ impl Notion<'_> {
                 bytes_done += paper.bytes;
             }
         }
+        // After the papers, which do not depend on it.
+        if !connection.is_tidy {
+            let columns: Vec<&String> = connection.columns.values().collect();
+            api.order_columns(&connection.data_source_id, &columns)
+                .await?;
+            // Only now that no paper of the app has them.
+            if let Some(status) = connection.columns.get(&Field::Status) {
+                api.remove_unused(&connection.data_source_id, status, &OF_NOTION)
+                    .await?;
+            }
+            connection.is_tidy = true;
+            self.store(CONNECTION, &connection).await?;
+        }
         let refused = self.refused(true).await?;
         sqlx::query("UPDATE papers_refused SET is_told = 1")
             .execute(pool)
@@ -691,15 +776,17 @@ impl Notion<'_> {
                 Field::Title => json!({ "title": written(&paper.title) }),
                 Field::Url => json!({ "url": address }),
                 Field::Tags => json!({ "multi_select": tags }),
-                Field::Venue => json!({ "select": identity.venue.as_deref().map(option) }),
+                Field::Venue => {
+                    let venue = identity.venue.as_deref();
+                    let short = venue.and_then(short_name);
+                    json!({ "select": short.as_deref().or(venue).map(option) })
+                }
                 Field::Year => json!({ "number": identity.year }),
                 Field::Authors => json!({ "rich_text": written(&identity.authors.join(", ")) }),
-                // The options that Notion gives a new column.
-                Field::Status => match status {
-                    Some(ProjectStatus::Reading) => json!({ "status": { "name": "In progress" } }),
-                    Some(ProjectStatus::Done) => json!({ "status": { "name": "Done" } }),
-                    _ => json!({ "status": { "name": "Not started" } }),
-                },
+                Field::Status => {
+                    let status = status.unwrap_or(ProjectStatus::Planned);
+                    json!({ "status": { "name": name_of(status) } })
+                }
             };
         }
         Ok(properties)

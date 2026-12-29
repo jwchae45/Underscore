@@ -39,19 +39,23 @@ import { SidebarSection } from "./sections/sidebar-section"
 import { StorageSection } from "./sections/storage-section"
 import { TranslationSection } from "./sections/translation-section"
 
-const SECTIONS: { id: SettingsSection; icon: LucideIcon; hasDraft: boolean }[] = [
-  { id: "general", icon: FolderOpen, hasDraft: false },
+/**
+ * One that is eager is read while another is shown, so that it does not grow under the eyes when it is chosen. The others
+ * ask the network, or are hardly ever chosen.
+ */
+const SECTIONS: { id: SettingsSection; icon: LucideIcon; hasDraft: boolean; isEager?: true }[] = [
+  { id: "general", icon: FolderOpen, hasDraft: false, isEager: true },
   { id: "storage", icon: HardDrive, hasDraft: false },
   { id: "openalex", icon: Globe, hasDraft: true },
-  { id: "semantic_scholar", icon: GraduationCap, hasDraft: false },
-  { id: "palette", icon: Palette, hasDraft: true },
-  { id: "sidebar", icon: PanelRight, hasDraft: true },
-  { id: "scans", icon: ScanText, hasDraft: false },
-  { id: "translation", icon: BookA, hasDraft: false },
-  { id: "resources", icon: Leaf, hasDraft: true },
-  { id: "interface", icon: Languages, hasDraft: true },
-  { id: "mcp", icon: Plug, hasDraft: false },
-  { id: "about", icon: Info, hasDraft: false },
+  { id: "semantic_scholar", icon: GraduationCap, hasDraft: false, isEager: true },
+  { id: "palette", icon: Palette, hasDraft: true, isEager: true },
+  { id: "sidebar", icon: PanelRight, hasDraft: true, isEager: true },
+  { id: "scans", icon: ScanText, hasDraft: false, isEager: true },
+  { id: "translation", icon: BookA, hasDraft: false, isEager: true },
+  { id: "resources", icon: Leaf, hasDraft: true, isEager: true },
+  { id: "interface", icon: Languages, hasDraft: true, isEager: true },
+  { id: "mcp", icon: Plug, hasDraft: false, isEager: true },
+  { id: "about", icon: Info, hasDraft: false, isEager: true },
   { id: "developer", icon: Wrench, hasDraft: false },
 ]
 
@@ -65,6 +69,8 @@ export function SettingsView({ section }: { section: SettingsSection }) {
   const closeSettings = useAppStore((s) => s.closeSettings)
   const [draft, setDraft] = useState(() => draftOf(settings))
   const [result, setResult] = useState<SaveResult | null>(null)
+  const [seen, setSeen] = useState<ReadonlySet<SettingsSection>>(new Set())
+  useEffect(() => setSeen((s) => new Set(s).add(section)), [section])
   // No library is open while its files move, so there is nothing to go back to.
   const [isMoving, setMoving] = useState(false)
 
@@ -103,6 +109,37 @@ export function SettingsView({ section }: { section: SettingsSection }) {
     }
   }
 
+  function contentOf(id: SettingsSection) {
+    switch (id) {
+      case "general":
+        return <GeneralSection onMoving={setMoving} />
+      case "storage":
+        return <StorageSection />
+      case "openalex":
+        return <OpenAlexSection {...draftProps} />
+      case "semantic_scholar":
+        return <SemanticScholarSection />
+      case "palette":
+        return <PaletteSection {...draftProps} />
+      case "sidebar":
+        return <SidebarSection {...draftProps} />
+      case "scans":
+        return <ScansSection />
+      case "translation":
+        return <TranslationSection />
+      case "resources":
+        return <ResourcesSection {...draftProps} />
+      case "interface":
+        return <InterfaceSection {...draftProps} />
+      case "mcp":
+        return <McpPanel />
+      case "about":
+        return <AboutSection />
+      case "developer":
+        return <DeveloperSection />
+    }
+  }
+
   return (
     <div
       className="absolute inset-0 z-50 flex items-center justify-center bg-black/45 p-8"
@@ -138,38 +175,28 @@ export function SettingsView({ section }: { section: SettingsSection }) {
           </nav>
         </aside>
         <div className="flex min-w-0 flex-1 flex-col">
-          <div className="thin-scroll flex-1 overflow-y-auto py-6 pl-8 pr-[calc(--spacing(8)-var(--scrollbar-size))]">
-            <div className="mx-auto max-w-2xl space-y-6">
-              <div className="flex items-center justify-between">
-                <h2 className="text-title">{t(`settings.categories.${section}`)}</h2>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={closeSettings}
-                  disabled={isMoving}
-                  // Its cross, not its frame, ends where the fields end.
-                  className="-mr-3.5"
-                  title={t("common.close")}
-                  aria-label={t("common.close")}
-                >
-                  <X />
-                </Button>
+          {SECTIONS.filter(({ id, isEager }) => id === section || isEager || seen.has(id)).map(({ id }) => (
+            <div key={id} hidden={id !== section} className="thin-scroll flex-1 overflow-y-auto py-6 pl-8 pr-[calc(--spacing(8)-var(--scrollbar-size))]">
+              <div className="mx-auto max-w-2xl space-y-6">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-title">{t(`settings.categories.${id}`)}</h2>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={closeSettings}
+                    disabled={isMoving}
+                    // Its cross, not its frame, ends where the fields end.
+                    className="-mr-3.5"
+                    title={t("common.close")}
+                    aria-label={t("common.close")}
+                  >
+                    <X />
+                  </Button>
+                </div>
+                {contentOf(id)}
               </div>
-              {section === "general" && <GeneralSection onMoving={setMoving} />}
-              {section === "storage" && <StorageSection />}
-              {section === "openalex" && <OpenAlexSection {...draftProps} />}
-              {section === "semantic_scholar" && <SemanticScholarSection />}
-              {section === "palette" && <PaletteSection {...draftProps} />}
-              {section === "sidebar" && <SidebarSection {...draftProps} />}
-              {section === "scans" && <ScansSection />}
-              {section === "translation" && <TranslationSection />}
-              {section === "resources" && <ResourcesSection {...draftProps} />}
-              {section === "interface" && <InterfaceSection {...draftProps} />}
-              {section === "mcp" && <McpPanel />}
-              {section === "about" && <AboutSection />}
-              {section === "developer" && <DeveloperSection />}
             </div>
-          </div>
+          ))}
           {SECTIONS.some((s) => s.id === section && s.hasDraft) && (
             <div className="shrink-0 border-t bg-background px-8 py-3">
               <div className="mx-auto flex max-w-2xl items-center justify-end gap-4">

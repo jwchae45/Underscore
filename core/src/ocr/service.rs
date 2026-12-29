@@ -21,6 +21,8 @@ const LOOK: Duration = Duration::from_millis(100);
 /// With what a model thinks.
 const MOST_TOKENS: u32 = 16_000;
 
+const COMPLETIONS: &str = "/chat/completions";
+
 const INSTRUCTION: &str = "\
 You translate passages of English research papers into Korean. The reader is a researcher who has the original beside your translation.
 
@@ -41,6 +43,9 @@ pub enum Service {
     Claude,
     Openai,
     Gemini,
+    /// A server at an address of the user that answers as OpenAI's chat completions do, which most
+    /// programs that run models offer.
+    Endpoint,
 }
 
 /// A key that a service asks for. Papago has two.
@@ -54,6 +59,7 @@ pub enum ServiceKey {
     Claude,
     Openai,
     Gemini,
+    Endpoint,
 }
 
 impl ServiceKey {
@@ -66,6 +72,7 @@ impl ServiceKey {
             ServiceKey::Claude => "claude",
             ServiceKey::Openai => "openai",
             ServiceKey::Gemini => "gemini",
+            ServiceKey::Endpoint => "translation_endpoint",
         }
     }
 }
@@ -79,12 +86,13 @@ impl Service {
             Service::Claude => "Claude",
             Service::Openai => "OpenAI",
             Service::Gemini => "Gemini",
+            Service::Endpoint => "The endpoint",
         }
     }
 
     fn default_model(self) -> Option<&'static str> {
         match self {
-            Service::Deepl | Service::Google | Service::Papago => None,
+            Service::Deepl | Service::Google | Service::Papago | Service::Endpoint => None,
             Service::Claude => Some("claude-opus-5-6"),
             Service::Openai => Some("gpt-6.1-terra"),
             Service::Gemini => Some("gemini-3.5-flash-lite"),
@@ -137,12 +145,19 @@ pub struct TranslationChoice {
     /// The language model of a service that has several.
     pub models: BTreeMap<Service, String>,
     pub instruction: String,
+    /// The address of [`Service::Endpoint`], up to `/chat/completions`.
+    pub endpoint: String,
 }
 
 impl TranslationChoice {
     /// What was left empty is as the app was made.
     fn filled(mut self) -> TranslationChoice {
-        for service in [Service::Claude, Service::Openai, Service::Gemini] {
+        for service in [
+            Service::Claude,
+            Service::Openai,
+            Service::Gemini,
+            Service::Endpoint,
+        ] {
             let model = service.default_model().unwrap_or_default();
             self.models
                 .entry(service)
@@ -165,6 +180,9 @@ impl TranslationChoice {
         if self.instruction == INSTRUCTION {
             self.instruction.clear();
         }
+        let endpoint = self.endpoint.trim().trim_end_matches('/');
+        let endpoint = endpoint.strip_suffix(COMPLETIONS).unwrap_or(endpoint);
+        self.endpoint = endpoint.to_owned();
         self
     }
 }
@@ -189,6 +207,17 @@ impl Core {
     ) -> Result<TranslationChoice, CoreError> {
         let library = self.library()?;
         let choice = choice.emptied();
+        if !choice.endpoint.is_empty() {
+            let address = reqwest::Url::parse(&choice.endpoint).ok();
+            let is_web = |url: &reqwest::Url| {
+                matches!(url.scheme(), "http" | "https") && url.query().is_none()
+            };
+            if !address.as_ref().is_some_and(is_web) {
+                return Err(CoreError::InvalidInput(
+                    "the endpoint has to begin with http:// or https://".to_owned(),
+                ));
+            }
+        }
         let mut tx = library.store.begin().await?;
         sqlx::query(
             "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
@@ -207,7 +236,11 @@ impl Core {
     }
 
     /// The service with the keys it needs. Fails with `NoServiceKey` when one is not stored.
-    pub(super) fn asked_service(&self, service: Service) -> Result<Asked, CoreError> {
+    pub(super) fn asked_service(
+        &self,
+        service: Service,
+        choice: &TranslationChoice,
+    ) -> Result<Asked, CoreError> {
         let key = |key| self.key_of(service, key);
         let (key, id) = match service {
             Service::Deepl => (key(ServiceKey::Deepl)?, None),
@@ -219,8 +252,23 @@ impl Core {
             Service::Claude => (key(ServiceKey::Claude)?, None),
             Service::Openai => (key(ServiceKey::Openai)?, None),
             Service::Gemini => (key(ServiceKey::Gemini)?, None),
+            Service::Endpoint => {
+                let has_model = choice.models.get(&service).is_some_and(|m| !m.is_empty());
+                if choice.endpoint.is_empty() || !has_model {
+                    return Err(service.failed("its address or its model is not set"));
+                }
+                // A server on the user's own machine often takes none.
+                let key = self.credential_store().get(ServiceKey::Endpoint.account())?;
+                (key.unwrap_or_else(|| Secret::new(String::new())), None)
+            }
         };
-        Ok(Asked { service, key, id })
+        let endpoint = choice.endpoint.clone();
+        Ok(Asked {
+            service,
+            key,
+            id,
+            endpoint,
+        })
     }
 }
 
@@ -243,6 +291,7 @@ pub(super) struct Asked {
     service: Service,
     key: Secret<String>,
     id: Option<Secret<String>>,
+    endpoint: String,
 }
 
 impl Asked {
@@ -407,6 +456,22 @@ impl Asked {
                     .bearer_auth(key)
                     .json(&body)
             }
+            Service::Endpoint => {
+                let request = http
+                    .post(format!("{}{COMPLETIONS}", self.endpoint))
+                    .json(&json!({
+                        "model": model,
+                        "messages": [
+                            { "role": "system", "content": instruction },
+                            { "role": "user", "content": text },
+                        ],
+                        "stream": true,
+                    }));
+                match key.is_empty() {
+                    true => request,
+                    false => request.bearer_auth(key),
+                }
+            }
             _ => {
                 let mut body = json!({
                     "system_instruction": { "parts": [{ "text": instruction }] },
@@ -523,6 +588,16 @@ fn heard(service: Service, event: &Value) -> Heard {
                 },
             }
         }
+        (Service::Endpoint, _) => Heard {
+            text: string("/choices/0/delta/content")
+                .unwrap_or_default()
+                .to_owned(),
+            end: match string("/choices/0/finish_reason") {
+                None | Some("") => None,
+                Some("stop") => Some(Ok(())),
+                Some(reason) => Some(Err(reason.to_owned())),
+            },
+        },
         _ => Heard::default(),
     }
 }

@@ -1,7 +1,9 @@
 //! Models of the user's choice from Hugging Face, in place of the ones the app was made with.
 
 use super::engine::failed;
+use super::table::{Head, TIED};
 use super::model::{Fetchable, HUB};
+use super::Presence;
 use crate::error::CoreError;
 use crate::facade::Core;
 use minijinja::syntax::SyntaxConfig;
@@ -53,6 +55,16 @@ pub struct ModelChoice {
     pub file: String,
 }
 
+/// A model that can do a task on this machine.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct LocalModel {
+    /// `None` for the one the app was made with.
+    pub chosen: Option<ModelChoice>,
+    pub is_used: bool,
+    #[serde(flatten)]
+    pub presence: Presence,
+}
+
 /// What is kept of a choice, so that the model is used without asking the network again.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(super) struct Chosen {
@@ -62,6 +74,9 @@ pub(super) struct Chosen {
     /// The first is the model, the last its tokenizer.
     pub files: Vec<ChosenFile>,
     pub how: How,
+    /// The one the app was made with is used again, and this one stays on the machine.
+    #[serde(default)]
+    pub is_set_aside: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -93,6 +108,12 @@ pub(super) enum How {
         /// The model only translates: what stands before asks for it already.
         #[serde(default)]
         only_translates: bool,
+        /// The model takes the vectors of the tokens, which its last step has.
+        #[serde(default)]
+        takes_vectors: bool,
+        /// How long the vectors are that it keeps of what it has read.
+        #[serde(default)]
+        kept_length: Option<usize>,
     },
 }
 
@@ -210,7 +231,7 @@ impl ModelChoices<'_> {
         let stated = Stated { own, base };
         let how = match purpose {
             Purpose::Meanings => stated.meanings().await?,
-            Purpose::Translation => stated.translation().await?,
+            Purpose::Translation => stated.translation(file).await?,
         };
         let chosen = Chosen {
             repository: stated.own.name,
@@ -218,25 +239,78 @@ impl ModelChoices<'_> {
             file: file.to_owned(),
             files,
             how,
+            is_set_aside: false,
         };
         self.put(purpose, Some(&chosen)).await
     }
 
-    /// Goes back to the model the app was made with.
+    /// The model the app was made with, then the one of the user's choice.
+    pub fn on_this_machine(&self, purpose: Purpose) -> Result<Vec<LocalModel>, CoreError> {
+        let machine = self.core.ocr_machine();
+        let (model, folders) = (purpose.fetchable(), &machine.folders);
+        let own = folders.kept_choice(model)?;
+        let is_own_used = own.as_ref().is_some_and(|own| !own.is_set_aside);
+        let of = |choice: Option<&Chosen>| {
+            let is_used = choice.is_some() == is_own_used;
+            let presence = match is_used {
+                true => machine.presence(model),
+                false => folders.presence_of(model, choice),
+            };
+            LocalModel {
+                chosen: choice.map(|own| ModelChoice {
+                    repository: own.repository.clone(),
+                    file: own.file.clone(),
+                }),
+                is_used,
+                presence,
+            }
+        };
+        let mut all = vec![of(None)];
+        all.extend(own.as_ref().map(|own| of(Some(own))));
+        Ok(all)
+    }
+
+    /// Uses the model of the user's choice, or the one the app was made with, and keeps the other.
+    pub async fn use_own(&self, purpose: Purpose, is_own: bool) -> Result<(), CoreError> {
+        self.unload(purpose).await;
+        let folders = &self.core.ocr_machine().folders;
+        folders.set_aside(purpose.fetchable(), !is_own)
+    }
+
+    /// Takes the files of one of the two off this machine. The other is used then, if this one was.
+    pub async fn remove(&self, purpose: Purpose, is_own: bool) -> Result<(), CoreError> {
+        if is_own {
+            return self.unchoose(purpose).await;
+        }
+        let model = purpose.fetchable();
+        let folders = &self.core.ocr_machine().folders;
+        if folders.chosen(model)?.is_none() {
+            self.unload(purpose).await;
+        }
+        folders.remove_of(model, None)
+    }
+
+    /// Goes back to the model the app was made with, and takes the other off this machine.
     pub async fn unchoose(&self, purpose: Purpose) -> Result<(), CoreError> {
         self.put(purpose, None).await
     }
 
     async fn put(&self, purpose: Purpose, chosen: Option<&Chosen>) -> Result<(), CoreError> {
-        let machine = self.core.ocr_machine();
-        machine.stop_fetching(purpose.fetchable());
+        self.unload(purpose).await;
+        let folders = &self.core.ocr_machine().folders;
+        folders.choose(purpose.fetchable(), chosen)?;
+        self.core.background_queue().wake();
+        Ok(())
+    }
+
+    async fn unload(&self, purpose: Purpose) {
+        self.core
+            .ocr_machine()
+            .stop_fetching(purpose.fetchable());
         match purpose {
             Purpose::Meanings => self.core.meanings().unload().await,
             Purpose::Translation => self.core.translations().end().await,
         }
-        machine.folders.choose(purpose.fetchable(), chosen)?;
-        self.core.background_queue().wake();
-        Ok(())
     }
 }
 
@@ -426,7 +500,7 @@ impl Stated {
         Ok(stated.map(|(.., pooling)| pooling))
     }
 
-    async fn translation(&self) -> Result<How, CoreError> {
+    async fn translation(&self, file: &str) -> Result<How, CoreError> {
         let name = &self.own.name;
         let config: Value = self
             .json("tokenizer_config.json")
@@ -455,11 +529,22 @@ impl Stated {
                 .pointer(&format!("/decoder/inputs/{input}"))
                 .is_some()
         };
-        if is_given("inputs_embeds") && !is_given("input_ids") {
-            return Err(refused(format!(
-                "the model of {name} takes the vectors of the tokens, and the app gives it the tokens"
-            )));
+        let takes_vectors = is_given("inputs_embeds") && !is_given("input_ids");
+        if takes_vectors {
+            let kind = converted.get("type").and_then(Value::as_str);
+            let is_tied = kind.is_some_and(|kind| TIED.contains(&kind));
+            // Looked at before the weights are fetched, which are thousands of times as large.
+            let url = address(name, &self.own.revision, file);
+            let model = answer_of(name, &url).await?.bytes().await;
+            let model = model.map_err(|e| CoreError::Network(format!("Hugging Face: {e}")))?;
+            if !is_tied || Head::of(&model).is_err() {
+                return Err(refused(format!(
+                    "the model of {name} takes the vectors of the tokens, and the repository lacks them"
+                )));
+            }
         }
+        let kept_length = converted.pointer("/decoder/head_size");
+        let kept_length = kept_length.and_then(Value::as_u64);
         let mut ends = Vec::new();
         for file in ["generation_config.json", "config.json", CONVERTED] {
             let config: Value = match file {
@@ -489,6 +574,8 @@ impl Stated {
             after,
             ends,
             only_translates,
+            takes_vectors,
+            kept_length: kept_length.and_then(|length| usize::try_from(length).ok()),
         })
     }
 }
@@ -573,6 +660,11 @@ pub(super) fn address(repository: &str, revision: &str, path: &str) -> String {
 }
 
 async fn text_of(repository: &str, url: &str) -> Result<String, CoreError> {
+    let text = answer_of(repository, url).await?.text().await;
+    text.map_err(|e| CoreError::Network(format!("Hugging Face: {e}")))
+}
+
+async fn answer_of(repository: &str, url: &str) -> Result<reqwest::Response, CoreError> {
     let unreachable = |e: reqwest::Error| CoreError::Network(format!("Hugging Face: {e}"));
     let client = reqwest::Client::builder()
         .timeout(PATIENCE)
@@ -583,8 +675,7 @@ async fn text_of(repository: &str, url: &str) -> Result<String, CoreError> {
     if matches!(answer.status().as_u16(), 401 | 403 | 404) {
         return Err(CoreError::UnknownRepository(repository.to_owned()));
     }
-    let answer = answer.error_for_status().map_err(unreachable)?;
-    answer.text().await.map_err(unreachable)
+    answer.error_for_status().map_err(unreachable)
 }
 
 /// The licence of some models has to be agreed to before their files can be read.

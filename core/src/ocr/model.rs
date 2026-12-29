@@ -1,6 +1,7 @@
 //! The models that recognise print, where their files are and how they come onto the machine.
 
 use super::chosen::{address, Chosen};
+use super::{ModelState, Presence};
 use crate::error::{io_at, CoreError};
 use crate::util::hex;
 use serde::{Deserialize, Serialize};
@@ -265,6 +266,10 @@ impl Fetchable {
         }
     }
 
+    pub fn size(self) -> u64 {
+        self.files().iter().map(|file| file.bytes).sum()
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             Fetchable::Print(model) => model.as_str(),
@@ -363,6 +368,12 @@ impl Folders {
 
     /// The model of the user's choice, `None` for the one the app was made with.
     pub fn chosen(&self, model: Fetchable) -> Result<Option<Chosen>, CoreError> {
+        let chosen = self.kept_choice(model)?;
+        Ok(chosen.filter(|chosen| !chosen.is_set_aside))
+    }
+
+    /// Also one that is not used now.
+    pub fn kept_choice(&self, model: Fetchable) -> Result<Option<Chosen>, CoreError> {
         let path = self.choice_file(model);
         match std::fs::read(&path) {
             Ok(bytes) => Ok(serde_json::from_slice(&bytes)?),
@@ -373,15 +384,34 @@ impl Folders {
 
     /// Takes the files of the choice before off this machine.
     pub fn choose(&self, model: Fetchable, chosen: Option<&Chosen>) -> Result<(), CoreError> {
-        let before = self.chosen(model)?;
+        let before = self.kept_choice(model)?;
         if before.as_ref() == chosen {
             return Ok(());
         }
-        if before.is_some() {
-            self.remove(model)?;
+        if let Some(before) = before {
+            let is_same = chosen.is_some_and(|chosen| chosen.id() == before.id());
+            if !is_same {
+                self.remove_of(model, Some(&before))?;
+            }
         }
+        self.write_choice(model, chosen)
+    }
+
+    fn write_choice(&self, model: Fetchable, chosen: Option<&Chosen>) -> Result<(), CoreError> {
         let bytes = serde_json::to_vec_pretty(&chosen)?;
         crate::papers::fs::atomic_write(&self.choice_file(model), &bytes)
+    }
+
+    /// Leaves the files where they are.
+    pub fn set_aside(&self, model: Fetchable, is_set_aside: bool) -> Result<(), CoreError> {
+        let Some(chosen) = self.kept_choice(model)? else {
+            return Ok(());
+        };
+        let chosen = Chosen {
+            is_set_aside,
+            ..chosen
+        };
+        self.write_choice(model, Some(&chosen))
     }
 
     /// The files of a model of the user's choice, in the order it names them.
@@ -396,7 +426,11 @@ impl Folders {
 
     fn wanted(&self, model: Fetchable) -> Vec<Wanted> {
         // A choice that cannot be read is told of when the model is opened.
-        let Ok(Some(chosen)) = self.chosen(model) else {
+        self.wanted_of(model, self.chosen(model).ok().flatten().as_ref())
+    }
+
+    fn wanted_of(&self, model: Fetchable, chosen: Option<&Chosen>) -> Vec<Wanted> {
+        let Some(chosen) = chosen else {
             return model.fetched().iter().map(Wanted::from).collect();
         };
         let wanted = |file: &super::chosen::ChosenFile| Wanted {
@@ -421,13 +455,39 @@ impl Folders {
     }
 
     pub fn bytes_here(&self, model: Fetchable) -> u64 {
-        let wanted = self.wanted(model).into_iter();
-        let here = wanted.filter(|file| self.is_fetched(&file.name, file.bytes));
+        self.here_of(&self.wanted(model))
+    }
+
+    fn here_of(&self, wanted: &[Wanted]) -> u64 {
+        let here = wanted
+            .iter()
+            .filter(|file| self.is_fetched(&file.name, file.bytes));
         here.map(|file| file.bytes).sum()
     }
 
+    /// Of a model that is not used now, so it is not fetched either.
+    pub fn presence_of(&self, model: Fetchable, chosen: Option<&Chosen>) -> Presence {
+        let wanted = self.wanted_of(model, chosen);
+        let bytes = wanted.iter().map(|file| file.bytes).sum();
+        let bytes_here = self.here_of(&wanted);
+        let state = match bytes_here == bytes {
+            true => ModelState::Ready,
+            false => ModelState::Missing,
+        };
+        Presence {
+            state,
+            bytes_here,
+            bytes,
+        }
+    }
+
     pub fn remove(&self, model: Fetchable) -> Result<(), CoreError> {
-        for file in self.wanted(model) {
+        self.remove_of(model, self.chosen(model)?.as_ref())
+    }
+
+    /// Of the user's choice, or without one that of the app.
+    pub fn remove_of(&self, model: Fetchable, chosen: Option<&Chosen>) -> Result<(), CoreError> {
+        for file in self.wanted_of(model, chosen) {
             let path = self.fetched.join(file.name);
             if path.is_file() {
                 std::fs::remove_file(&path).map_err(|e| io_at(&path, e))?;

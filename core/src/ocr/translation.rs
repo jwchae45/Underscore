@@ -4,6 +4,7 @@ use super::chosen::{require_known, How, Purpose};
 use super::engine::{environment, failed, nothing_kept, numbers_of, open, PAST};
 use super::model::{Fetchable, Folders, TRANSLATION, TRANSLATION_TOKENS, TRANSLATION_WEIGHTS};
 use super::service::TranslationChoice;
+use super::table::Table;
 use super::{return_freed_memory, ModelKind, Presence};
 use crate::error::CoreError;
 use crate::facade::Core;
@@ -27,6 +28,8 @@ const AFTER: &str = "<｜hy_Assistant｜>";
 const PIECE: usize = 32;
 /// A model that repeats itself would never end.
 const LONGEST: usize = 4096;
+const TOKENS: &str = "input_ids";
+const VECTORS: &str = "inputs_embeds";
 
 /// An English term, and the Korean word for it, on each line. A term that stays English is there
 /// twice, with Korean in brackets that ends in a sound that takes the same particles.
@@ -113,8 +116,9 @@ impl Translations<'_> {
     /// it is not on this machine.
     /// With a service there is nothing to load, and it fails with `NoServiceKey` without a key.
     pub async fn start(&self) -> Result<(), CoreError> {
-        match self.choice().await?.service {
-            Some(service) => self.core.asked_service(service).map(drop),
+        let choice = self.choice().await?;
+        match choice.service {
+            Some(service) => self.core.asked_service(service, &choice).map(drop),
             None => self.with_model(|_| Ok(())).await,
         }
     }
@@ -151,7 +155,7 @@ impl Translations<'_> {
         let goes_on = move || asked.load(Ordering::SeqCst) == own;
         let choice = self.choice().await?;
         if let Some(service) = choice.service {
-            let asked = self.core.asked_service(service)?;
+            let asked = self.core.asked_service(service, &choice)?;
             return asked
                 .translate(&text, &places, &choice, &goes_on, &tell)
                 .await;
@@ -208,6 +212,10 @@ pub(super) struct Translator {
     ends: Vec<u32>,
     /// What stands before a question asks for the translation already.
     only_translates: bool,
+    /// For a model that takes the vectors of the tokens and not the tokens.
+    table: Option<Table>,
+    /// How long the vectors are that it keeps, when it does not say so itself.
+    kept_length: Option<usize>,
     /// Which tokens have Chinese or Japanese letters, which models mix into Korean.
     foreign: Vec<bool>,
 }
@@ -235,21 +243,30 @@ impl Translator {
                 (folders.find(&TRANSLATION)?, tokens, None)
             }
         };
-        let (before, after, ends, only_translates) = match how {
+        let (before, after, ends, only_translates, takes_vectors, kept_length) = match how {
             Some(How::Translation {
                 before,
                 after,
                 ends,
                 only_translates,
-            }) => (before, after, ends, only_translates),
-            _ => (BEFORE.to_owned(), AFTER.to_owned(), vec![END], false),
+                takes_vectors,
+                kept_length,
+            }) => {
+                let vectors = (takes_vectors, kept_length);
+                (before, after, ends, only_translates, vectors.0, vectors.1)
+            }
+            _ => {
+                let (before, after) = (BEFORE.to_owned(), AFTER.to_owned());
+                (before, after, vec![END], false, false, None)
+            }
         };
+        let table = takes_vectors.then(|| Table::open(&model)).transpose()?;
         let cores = std::thread::available_parallelism().map_or(1, usize::from);
         let threads = Some(cores.min(MOST_THREADS));
         let model = open(environment(folders)?, &model, None, threads)?;
         let inputs: Vec<&str> = model.inputs().iter().map(|input| input.name()).collect();
         let known = [
-            "input_ids",
+            if table.is_some() { VECTORS } else { TOKENS },
             "attention_mask",
             "position_ids",
             "num_logits_to_keep",
@@ -267,6 +284,8 @@ impl Translator {
             after,
             ends,
             only_translates,
+            table,
+            kept_length,
             foreign: Vec::new(),
         };
         let tokens: Vec<u32> = opened
@@ -303,7 +322,8 @@ impl Translator {
     ) -> Result<Option<()>, CoreError> {
         // The wording the model was published with.
         let mut question = String::new();
-        if !terms.is_empty() {
+        // A model that only translates would translate this too, and may end after it.
+        if !terms.is_empty() && !self.only_translates {
             question.push_str("Reference the following translations:\n");
             for term in terms {
                 question.push_str(&format!("{} translates to {}\n", term.english, term.korean));
@@ -345,7 +365,7 @@ impl Translator {
     }
 
     fn nothing(&self) -> Result<Written, CoreError> {
-        let kept = nothing_kept(&self.model)?;
+        let kept = nothing_kept(&self.model, self.kept_length)?;
         Ok(Written { length: 0, kept })
     }
 
@@ -392,10 +412,15 @@ impl Translator {
             }
             Ok::<_, CoreError>(())
         };
-        give("input_ids", shape.to_vec(), ids)?;
+        give(TOKENS, shape.to_vec(), ids)?;
         give("attention_mask", vec![1, all.len()], all)?;
         give("position_ids", shape.to_vec(), places)?;
         give("num_logits_to_keep", Vec::new(), vec![1])?;
+        if let Some(table) = &mut self.table {
+            let shape = [1, tokens.len(), table.length()];
+            let vectors = Tensor::from_array((shape, table.vectors(tokens)?)).map_err(failed)?;
+            inputs.push((VECTORS.into(), vectors.into()));
+        }
         for (name, value) in &written.kept {
             inputs.push((format!("{PAST}{name}").into(), value.into()));
         }
@@ -505,6 +530,8 @@ fn listed(word: Word) -> Listed {
     } = &word;
     let sound = korean.strip_prefix(english.as_str());
     let sound = sound.and_then(|rest| rest.strip_prefix(" (")?.strip_suffix(')'));
+    // Without a sound the model is given the English, which it mostly keeps then.
+    let stays = sound.is_some() || korean == english;
     let parts = parts(&words_of(english)).into_iter();
     Listed {
         parts: parts.map(|(_, part)| part).collect(),
@@ -512,7 +539,7 @@ fn listed(word: Word) -> Listed {
             at: 0,
             english: english.to_owned(),
             korean: sound.unwrap_or(korean).to_owned(),
-            stays: sound.is_some(),
+            stays,
             word,
         },
     }
@@ -542,20 +569,22 @@ impl Place {
     }
 }
 
+/// The list that comes with the app.
+pub fn listed_words() -> Vec<Word> {
+    let lines = TERMS.lines().filter_map(|line| line.split_once(" = "));
+    lines
+        .map(|(english, korean)| Word {
+            english: english.to_owned(),
+            korean: korean.to_owned(),
+            is_starred: false,
+        })
+        .collect()
+}
+
 /// Where the text has terms of the list and of the user, the longer one where two begin.
 fn places_in(text: &str, own_words: &[Word]) -> Vec<Place> {
-    static LISTED: LazyLock<Vec<Listed>> = LazyLock::new(|| {
-        let lines = TERMS.lines().filter_map(|line| line.split_once(" = "));
-        lines
-            .map(|(english, korean)| {
-                listed(Word {
-                    english: english.to_owned(),
-                    korean: korean.to_owned(),
-                    is_starred: false,
-                })
-            })
-            .collect()
-    });
+    static LISTED: LazyLock<Vec<Listed>> =
+        LazyLock::new(|| listed_words().into_iter().map(listed).collect());
     // Of two that are as long the last is taken: the user's before the list, and the first of the
     // user's.
     let own_words = own_words.iter().rev();

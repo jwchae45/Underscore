@@ -38,7 +38,7 @@ export function useInsertions(query: string | null): Insertion[] {
     if (!paper) return []
     const printed = floats.map(({ kind, label, start, target }) => {
       const page = paper.pages[target.page - 1]
-      const region = (areas && areaAt({ kind, target }, floats, areas, page)) ?? shownFrom({ kind, target }, page)
+      const region = (areas && areaAt({ kind, target, printed: label }, floats, areas, page)) ?? shownFrom({ kind, target }, page)
       return { key: `${target.page} ${label}`, kind: t(`insert.${kind}`), label, detail: start, text: asImage(label, regionAddress({ page: target.page, region })) }
     })
     const cut = captures.map(({ id, name, page, region }) => ({

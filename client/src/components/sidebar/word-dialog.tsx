@@ -26,7 +26,7 @@ export function WordDialog({ word, onSave, onDelete, onClose }: Props) {
   const [stays, setStays] = useState(word ? readKorean(word).stays : false)
   const [error, setError] = useState<unknown>(null)
   const [isBusy, setIsBusy] = useState(false)
-  const canSave = english.trim() !== "" && korean.trim() !== "" && !isBusy
+  const canSave = english.trim() !== "" && (stays || korean.trim() !== "") && !isBusy
 
   async function run(action: () => Promise<void>) {
     setIsBusy(true)

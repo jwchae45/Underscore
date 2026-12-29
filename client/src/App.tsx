@@ -6,6 +6,7 @@ import { useAppStore } from "@/stores/app-store"
 import { useUpdateStore } from "@/stores/update-store"
 import { BASE_FONT_SIZE_PX, useZoomStore } from "@/stores/zoom-store"
 import { isImeComposing } from "@/lib/keyboard"
+import { watchMemory } from "@/lib/memory-history"
 import { loadPrefs } from "@/lib/prefs"
 import { ContextMenu } from "@/components/context-menu"
 import { ErrorBoundary } from "@/components/error-boundary"
@@ -67,6 +68,7 @@ export default function App() {
 
   // Without a network nobody has to hear of it.
   useEffect(() => void useUpdateStore.getState().look(), [])
+  useEffect(watchMemory, [])
 
   useEffect(() => {
     applyDocumentZoom(zoomLevel)

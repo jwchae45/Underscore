@@ -240,7 +240,8 @@ export interface Storage {
 export interface Workspace { id: string; name: string }
 export interface NotionPage { id: string; title: string }
 export type NotionField = "status" | "title" | "url" | "file" | "tags" | "venue" | "year" | "authors"
-export interface NotionConnection { workspace: Workspace; url: string; limit: number }
+/** `page` is the title of the page that the database is on, null before it was asked for. */
+export interface NotionConnection { workspace: Workspace; page: string | null; url: string; limit: number }
 export interface StoredPaper { paper_key: string; title: string; bytes: number }
 export interface BackupProgress {
   title: string
@@ -329,6 +330,8 @@ export interface DocumentLink {
   kind: "figure" | "table" | "equation" | "algorithm"
   page: number
   bounds: Bounds
+  /** What stands there, such as "3" or "Figure 3". */
+  printed: string
   target: { page: number; y: number }
 }
 /** `start` is the first line of its caption without the label. */
@@ -504,7 +507,7 @@ export type Translated =
       /** As it is written in the vocabulary of the user or in the list. */
       word: Word
     }
-export type TranslationService = "deepl" | "google" | "papago" | "claude" | "openai" | "gemini"
+export type TranslationService = "deepl" | "google" | "papago" | "claude" | "openai" | "gemini" | "endpoint"
 export type ServiceKey = Exclude<TranslationService, "papago"> | "papago_id" | "papago_secret"
 export interface TranslationChoice {
   /** Null for the model on this computer. */
@@ -512,6 +515,8 @@ export interface TranslationChoice {
   /** The language model of a service that has several. */
   models: Partial<Record<TranslationService, string>>
   instruction: string
+  /** The address of a server of the user, up to `/chat/completions`. */
+  endpoint: string
 }
 export interface Word {
   english: string
@@ -580,7 +585,10 @@ export interface Presence {
   /** How much is fetched for it, 0 for what comes with the app. */
   bytes: number
 }
-export interface OcrModelView extends Presence { model: OcrModel }
+/** `size` counts all its files, also those that come with the app. */
+export interface OcrModelView extends Presence { model: OcrModel; size: number }
+/** `chosen` is null for the one the app was made with. */
+export interface LocalModel extends Presence { chosen: ModelChoice | null; is_used: boolean }
 /** A formula in the picture of a page. Its LaTeX is null until it is read. */
 export interface Formula { bounds: Bounds; is_display: boolean; latex: string | null }
 /** A figure or table with its caption. `label` is that of its `Float`. */

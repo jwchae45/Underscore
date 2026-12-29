@@ -6,6 +6,7 @@ import { Failure } from "@/components/failure"
 import { Button } from "@/components/ui/button"
 import { Dropdown } from "@/components/ui/dropdown"
 import { IconButton } from "@/components/ui/icon-button"
+import { Input } from "@/components/ui/input"
 import { Segmented } from "@/components/ui/segmented"
 import * as api from "@/lib/api"
 import { fileName } from "@/lib/pdf-files"
@@ -22,7 +23,9 @@ const TEXT_ONLY = [{ name: "Text", extensions: ["txt"] }]
 export function TranslationWidget() {
   const { t } = useTranslation()
   const { isOn, isLoading, isWriting, terms, paperKey, error } = useTranslationStore()
-  const [view, setView] = useState<"here" | "own">("here")
+  const [view, setView] = useState<"here" | "own" | "listed">("here")
+  const [listed, setListed] = useState<Word[]>([])
+  const [sought, setSought] = useState("")
   const [vocabulary, setVocabulary] = useState<Vocabulary>({ words: [], link: null })
   const [failure, setFailure] = useState<unknown>(null)
   const [edited, setEdited] = useState<{ word: Word | null } | null>(null)
@@ -47,6 +50,10 @@ export function TranslationWidget() {
     return () => window.removeEventListener("focus", read)
   }, [])
 
+  useEffect(() => {
+    if (view === "listed" && listed.length === 0) void api.vocabularyListed().then(setListed, setFailure)
+  }, [view, listed])
+
   const ownOf = (word: Word) => words.find((own) => isSameWord(own, word)) ?? words.find((own) => own.english === word.english) ?? null
 
   async function exportTo() {
@@ -61,7 +68,9 @@ export function TranslationWidget() {
     setTaken({ path, conflicts })
   }
 
-  const shown = view === "own" ? words.map((word) => ({ word, own: word })) : terms.map(({ word }) => ({ word: ownOf(word) ?? word, own: ownOf(word) }))
+  const isSought = ({ english, korean }: Word) => `${english} ${korean}`.toLowerCase().includes(sought.trim().toLowerCase())
+  const known = view === "listed" ? listed.filter(isSought) : terms.map(({ word }) => word)
+  const shown = view === "own" ? words.map((word) => ({ word, own: word })) : known.map((word) => ({ word: ownOf(word) ?? word, own: ownOf(word) }))
   const name = link && fileName(link.path)
 
   return (
@@ -96,10 +105,16 @@ export function TranslationWidget() {
           options={[
             { value: "here", label: t("vocabulary.here") },
             { value: "own", label: t("vocabulary.own") },
+            { value: "listed", label: t("vocabulary.listed") },
           ]}
         />
       }
     >
+      {view === "listed" && (
+        <div className="px-4 pb-2">
+          <Input type="search" value={sought} onChange={(e) => setSought(e.target.value)} aria-label={t("vocabulary.seek")} placeholder={t("vocabulary.seek")} />
+        </div>
+      )}
       {failure !== null && <Failure error={failure} className="px-4 py-2" />}
       {link && link.state !== "same" && (
         <div className="grid gap-2 px-4 py-2 text-body">
@@ -133,7 +148,7 @@ export function TranslationWidget() {
                 <Star className={own?.is_starred ? "fill-current" : undefined} />
               </IconButton>
               <span className="w-2/5 shrink-0 select-text break-words py-1 font-medium">{word.english}</span>
-              <span className="min-w-0 flex-1 select-text break-words py-1">{readKorean(word).korean}</span>
+              <span className="min-w-0 flex-1 select-text break-words py-1">{readKorean(word).korean || word.english}</span>
               <IconButton size="row" className={TO_EDGE} label={t("common.edit")} onClick={() => setEdited({ word })}>
                 <Pencil />
               </IconButton>

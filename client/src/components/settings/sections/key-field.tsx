@@ -64,7 +64,7 @@ export function KeyField({ label, readStatus, store, clear }: Props) {
     >
       <div className="flex items-center justify-between">
         <Label htmlFor={id}>{label ?? t("keys.label")}</Label>
-        {status && <KeyState status={status} />}
+        {status ? <KeyState status={status} /> : <span className="h-icon" />}
       </div>
       <div className="flex gap-2">
         <Input

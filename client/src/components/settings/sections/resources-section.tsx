@@ -5,15 +5,15 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
 import * as api from "@/lib/api"
 import type { BackgroundState, Performance } from "@/lib/types"
-import { inUnits, useResources } from "@/lib/use-resources"
+import { useResources } from "@/lib/use-resources"
 import type { DraftProps } from "../settings-draft"
+import { MemoryChart } from "./memory-chart"
 
 /** Nothing tells when the power is plugged in or out. */
 const LOOK_EVERY_MS = 2000
 const PERFORMANCES: Performance[] = ["saving_memory", "fast"]
 
-const statusOf = ({ pages_left, is_saving_energy, is_saving_memory }: BackgroundState) => {
-  if (pages_left === 0) return "resources.done"
+const statusOf = ({ is_saving_energy, is_saving_memory }: BackgroundState) => {
   if (is_saving_energy) return "resources.resting"
   return is_saving_memory ? "resources.waiting" : "resources.reading"
 }
@@ -67,11 +67,7 @@ export function ResourcesSection({ draft, edit }: DraftProps) {
         </div>
       )}
       {error !== null && <Failure error={error} />}
-      {resources?.memory && (
-        <p className="text-body tabular-nums">
-          {t("resources.memory", { now: inUnits(resources.memory.now), peak: inUnits(resources.memory.peak) })}
-        </p>
-      )}
+      {resources?.memory && <MemoryChart {...resources.memory} />}
       <div className="space-y-2">
         <div className="flex items-center gap-3">
           <Checkbox
@@ -82,7 +78,7 @@ export function ResourcesSection({ draft, edit }: DraftProps) {
           />
           <Label htmlFor="background-on-battery">{t("resources.onBattery")}</Label>
         </div>
-        {state && (
+        {state !== null && state.pages_left > 0 && (
           <p role="status" className="pt-2 text-label tabular-nums text-muted-foreground">
             {t(statusOf(state), { count: state.pages_left })}
           </p>

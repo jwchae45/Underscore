@@ -24,7 +24,7 @@ use underscore_core::oa::{FetchOutcome, FetchPlan};
 use underscore_core::background::BackgroundState;
 use underscore_core::mcp::{McpCall, McpChoice};
 use underscore_core::ocr::{
-    Answers, CorrectedWords, FloatArea, Formula, Gpu, ModelChoice, ModelKind, ModelView, OcrChoice, OcrModel, Offers, PageArea, PageFormulas, Performance, Presence, Purpose, ResourceState, ScannedPage, ServiceKey, Translated, TranslationChoice,
+    Answers, CorrectedWords, FloatArea, Formula, Gpu, LocalModel, ModelChoice, ModelKind, ModelView, OcrChoice, OcrModel, Offers, PageArea, PageFormulas, Performance, Presence, Purpose, ResourceState, ScannedPage, ServiceKey, Translated, TranslationChoice,
 };
 use underscore_core::openalex::model::WorkSummary;
 use underscore_core::openalex::{OpenAlexBudget, OpenAlexStatus, PromotionOutcome, WorkQuery, WorkSearch};
@@ -643,6 +643,11 @@ pub fn translation_stop(state: State<'_, AppState>) {
 }
 
 #[tauri::command]
+pub fn vocabulary_listed() -> Vec<Word> {
+    underscore_core::ocr::listed_words()
+}
+
+#[tauri::command]
 pub fn vocabulary(state: State<'_, AppState>) -> Cmd<Vocabulary> {
     Ok(state.core.vocabulary().get()?)
 }
@@ -743,6 +748,21 @@ pub async fn model_choose(
 #[tauri::command(rename_all = "snake_case")]
 pub async fn model_unchoose(state: State<'_, AppState>, purpose: Purpose) -> Cmd<()> {
     Ok(state.core.model_choices().unchoose(purpose).await?)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn models_here(state: State<'_, AppState>, purpose: Purpose) -> Cmd<Vec<LocalModel>> {
+    Ok(state.core.model_choices().on_this_machine(purpose)?)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn model_use(state: State<'_, AppState>, purpose: Purpose, is_own: bool) -> Cmd<()> {
+    Ok(state.core.model_choices().use_own(purpose, is_own).await?)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn model_remove(state: State<'_, AppState>, purpose: Purpose, is_own: bool) -> Cmd<()> {
+    Ok(state.core.model_choices().remove(purpose, is_own).await?)
 }
 
 /// In one paper, or in all without a key.
@@ -1368,6 +1388,11 @@ pub async fn notion_connect(
 }
 
 #[tauri::command(rename_all = "snake_case")]
+pub async fn notion_look_up_names(state: State<'_, AppState>) -> Cmd<()> {
+    Ok(state.core.notion().look_up_names().await?)
+}
+
+#[tauri::command(rename_all = "snake_case")]
 pub async fn notion_want(state: State<'_, AppState>, paper_key: String) -> Cmd<()> {
     Ok(state.core.notion().want(&paper_key).await?)
 }
@@ -1486,6 +1511,9 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         model_chosen,
         model_choose,
         model_unchoose,
+        models_here,
+        model_use,
+        model_remove,
         translation_model,
         translation_fetch,
         translation_stop_fetching,
@@ -1499,6 +1527,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         set_service_key,
         clear_service_key,
         vocabulary,
+        vocabulary_listed,
         vocabulary_put,
         vocabulary_remove,
         vocabulary_link,
@@ -1593,6 +1622,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         notion_pages,
         notion_is_page_empty,
         notion_connect,
+        notion_look_up_names,
         notion_want,
     ]
 }

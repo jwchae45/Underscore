@@ -103,7 +103,11 @@ pub(super) fn open(
 pub(super) const PAST: &str = "past_key_values.";
 
 /// What such a model is given before the first token, by the names after [`PAST`].
-pub(super) fn nothing_kept(model: &Session) -> Result<Vec<(String, DynValue)>, CoreError> {
+/// Some models leave open how long the vectors are too, which is `length` then.
+pub(super) fn nothing_kept(
+    model: &Session,
+    length: Option<usize>,
+) -> Result<Vec<(String, DynValue)>, CoreError> {
     let mut kept = Vec::new();
     for input in model.inputs() {
         let Some(name) = input.name().strip_prefix(PAST) else {
@@ -113,7 +117,12 @@ pub(super) fn nothing_kept(model: &Session) -> Result<Vec<(String, DynValue)>, C
         let shape = shape.unwrap_or_default().into_iter().enumerate();
         // What is open is how many texts there are, first, and how many tokens.
         let shape: Vec<usize> = shape
-            .map(|(at, length)| usize::try_from(length).unwrap_or(usize::from(at == 0)))
+            .map(|(at, known)| match (usize::try_from(known), at) {
+                (Ok(known), _) => known,
+                (_, 0) => 1,
+                (_, 3) => length.unwrap_or(0),
+                _ => 0,
+            })
             .collect();
         let allocator = model.allocator();
         let empty = match input.dtype().tensor_type() {

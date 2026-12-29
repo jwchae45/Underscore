@@ -16,7 +16,8 @@ interface Props {
   chosen: ModelChoice | null
   isBusy: boolean
   onChoose: (choice: ModelChoice) => void
-  onReset: () => void
+  /** Goes back to the model the app was made with. Absent where both are in a list. */
+  onReset?: () => void
 }
 
 /** Takes a model of the user's choice from Hugging Face. */
@@ -84,7 +85,7 @@ export function ModelPicker({ chosen, isBusy, onChoose, onReset }: Props) {
           </ul>
         </div>
       )}
-      {chosen && (
+      {chosen && onReset && (
         <Button variant="outline" disabled={isBusy} onClick={onReset}>
           {t("models.reset")}
         </Button>

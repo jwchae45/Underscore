@@ -17,7 +17,6 @@ export {
   Quote as ReferencesIcon,
   RotateCw as UpdateIcon,
   Sigma as FormulasIcon,
-  SquareFunction as FormulaBoxIcon,
   StickyNote as NoteIcon,
   ZoomIn as ZoomInIcon,
   ZoomOut as ZoomOutIcon,
@@ -32,12 +31,19 @@ export function GitHubIcon(props: SVGProps<SVGSVGElement>) {
   )
 }
 
-/** A letter with the caret after it, drawn like the icons of Lucide. */
-export function TextBoxIcon(props: SVGProps<SVGSVGElement>) {
+/** Something written with the caret after it, drawn like the icons of Lucide. */
+function Written({ letter, ...props }: SVGProps<SVGSVGElement> & { letter: string }) {
   return (
     <svg viewBox="0 0 24 24" width={24} height={24} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden {...props}>
-      <path d="M3 8V6h11v2M8.5 6v12M6.5 18h4" />
+      <path d={letter} />
       <path d="M17 4c1.5 0 2.5.6 2.5 2 0-1.4 1-2 2.5-2M17 20c1.5 0 2.5-.6 2.5-2 0 1.4 1 2 2.5 2M19.5 6v12" />
     </svg>
   )
 }
+
+export const TextBoxIcon = (props: SVGProps<SVGSVGElement>) => <Written letter="M3 8V6h11v2M8.5 6v12M6.5 18h4" {...props} />
+
+/** The f of a formula. */
+export const FormulaBoxIcon = (props: SVGProps<SVGSVGElement>) => (
+  <Written letter="M13.5 5.6c-.3-1-1-1.6-1.9-1.6-1.7 0-2.4 1.3-2.8 3.4L6.9 16.6c-.4 2.1-1.1 3.4-2.8 3.4-.9 0-1.6-.6-1.9-1.6M4.8 10.5h7" {...props} />
+)

@@ -329,6 +329,7 @@ impl<'d> Reader<'d> {
                             kind,
                             page: number,
                             bounds,
+                            printed: String::new(),
                             target: LinkTarget {
                                 page: place.page,
                                 y: place.y,

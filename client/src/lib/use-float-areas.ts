@@ -116,14 +116,28 @@ export async function findFloatsAgain({ paper_key, pages }: PaperView) {
   }
 }
 
+/** What a link names, or a label itself. */
+export type Named = Pick<DocumentLink, "kind" | "target"> & Partial<Pick<DocumentLink, "printed">>
+
+const numberIn = (text: string) => /\d[\w.]*$/.exec(text.trim())?.[0].toLowerCase() ?? null
+
+/** Two figures side by side can begin at one place of the PDF, and only what is printed tells them apart then. */
+function isNamed(label: string, printed: string | undefined): boolean {
+  const number = printed && numberIn(printed)
+  const own = numberIn(label)
+  // "3a" is a part of "Figure 3".
+  return Boolean(number && own && (number === own || (number.startsWith(own) && /^[a-z]+$/.test(number.slice(own.length)))))
+}
+
 /** The area of the figure or table that begins at a place, with its caption. */
 export function areaAt(
-  { kind, target }: Pick<DocumentLink, "kind" | "target">,
+  { kind, target, printed }: Named,
   floats: Float[],
   areas: ReadonlyMap<number, FloatArea[]>,
   page: PageSize,
 ): Bounds | null {
-  const float = floats.find((one) => one.kind === kind && one.target.page === target.page && one.target.y === target.y)
+  const here = floats.filter((one) => one.kind === kind && one.target.page === target.page && one.target.y === target.y)
+  const float = here.find(({ label }) => isNamed(label, printed)) ?? here[0]
   const area = float && areas.get(target.page)?.find((one) => one.kind === kind && one.label === float.label)?.bounds
   if (!area) return null
   const x = Math.max(0, area.x - MARGIN_PT)

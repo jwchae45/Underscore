@@ -40,9 +40,8 @@ export function OpenAlexSection({ draft, edit }: DraftProps) {
         }}
         clear={api.openalexClearKey}
       />
-      {status && (
-        <Rows
-          rows={[
+      <Rows
+        rows={[
             ...(budget !== null
               ? [
                   [
@@ -54,9 +53,9 @@ export function OpenAlexSection({ draft, edit }: DraftProps) {
                   [t("settings.openalex.renewed"), budget === "asking" ? WAITING : renewedAt(budget, i18n.language)] as const,
                 ]
               : []),
-            [t("settings.openalex.usd"), usd(status.today.usd_spent)],
-            [t("settings.openalex.requests"), status.today.requests.toLocaleString(i18n.language)],
-            ...(status.exhausted_for_seconds === null
+            [t("settings.openalex.usd"), status ? usd(status.today.usd_spent) : WAITING],
+            [t("settings.openalex.requests"), status ? status.today.requests.toLocaleString(i18n.language) : WAITING],
+            ...(!status || status.exhausted_for_seconds === null
               ? []
               : [
                   [
@@ -65,8 +64,7 @@ export function OpenAlexSection({ draft, edit }: DraftProps) {
                   ] as const,
                 ]),
           ]}
-        />
-      )}
+      />
       <div className="space-y-2">
         <Label htmlFor="openalex-url">{t("settings.openalex.baseUrl")}</Label>
         <Input

@@ -161,11 +161,14 @@ export const modelOffers = (repository: string) => call<T.ModelOffers>("model_of
 export const modelChosen = (purpose: T.ModelPurpose) => call<T.ModelChoice | null>("model_chosen", { purpose })
 /** The one before leaves this machine when it was chosen too. The new one is to be fetched then. */
 export const modelChoose = (purpose: T.ModelPurpose, choice: T.ModelChoice) => call<void>("model_choose", { purpose, ...choice })
+/** The model the app was made with, then the one of the user's choice. */
+export const modelsHere = (purpose: T.ModelPurpose) => call<T.LocalModel[]>("models_here", { purpose })
+export const modelUse = (purpose: T.ModelPurpose, isOwn: boolean) => call<void>("model_use", { purpose, is_own: isOwn })
+export const modelRemove = (purpose: T.ModelPurpose, isOwn: boolean) => call<void>("model_remove", { purpose, is_own: isOwn })
 export const modelUnchoose = (purpose: T.ModelPurpose) => call<void>("model_unchoose", { purpose })
 export const translationModel = () => call<T.Presence>("translation_model")
 export const translationFetch = () => call<void>("translation_fetch")
 export const translationStopFetching = () => call<void>("translation_stop_fetching")
-export const translationRemove = () => call<void>("translation_remove")
 /** Loads the model, which takes seconds and a gigabyte of memory until `translationEnd`. */
 export const translationStart = () => call<void>("translation_start")
 export const translationEnd = () => call<void>("translation_end")
@@ -178,6 +181,8 @@ export const serviceKeyStatus = (key: T.ServiceKey) => call<T.KeyStatus>("servic
 export const setServiceKey = (key: T.ServiceKey, value: string) => call<void>("set_service_key", { key, value })
 export const clearServiceKey = (key: T.ServiceKey) => call<void>("clear_service_key", { key })
 
+/** The terms that come with the app. */
+export const vocabularyListed = () => call<T.Word[]>("vocabulary_listed")
 export const vocabulary = () => call<T.Vocabulary>("vocabulary")
 /** Writes a word, in the place of `old` when there is one. */
 export const vocabularyPut = (word: T.Word, old: T.Word | null) => call<T.Vocabulary>("vocabulary_put", { word, old })
@@ -308,6 +313,8 @@ export const notionAddWorkspace = (token: string) => call<T.Workspace>("notion_a
 export const notionRemoveWorkspace = (id: string) => call<void>("notion_remove_workspace", { id })
 export const notionPages = (workspace_id: string, title: string) => call<T.NotionPage[]>("notion_pages", { workspace_id, title })
 export const notionIsPageEmpty = (workspace_id: string, page_id: string) => call<boolean>("notion_is_page_empty", { workspace_id, page_id })
+/** Asks Notion what the workspace and the page are called now. */
+export const notionLookUpNames = () => call<void>("notion_look_up_names")
 export const notionConnect = (workspace_id: string, page_id: string, title: string, columns: Partial<Record<T.NotionField, string>>) =>
   call<T.NotionConnection>("notion_connect", { workspace_id, page_id, title, columns })
 /** Lets a paper go to Notion too, with the next backup. */

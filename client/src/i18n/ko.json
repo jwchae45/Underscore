@@ -172,18 +172,21 @@
     "saving_memory": "메모리 절약",
     "fast": "최고 성능",
     "about": {
-      "saving_memory": "모델을 한 번에 하나만 메모리에 두고, 다 쓰면 비웁니다. 번역하는 동안에는 논문을 미리 읽지 않습니다.",
-      "fast": "한 번 쓴 모델을 메모리에 계속 둡니다. 모델 네 개가 모두 올라올 수 있습니다."
+      "saving_memory": "모델을 한 번에 하나만 메모리에 둡니다.",
+      "fast": "쓴 모델을 메모리에 계속 둡니다."
     },
-    "memory": "지금 메모리 {{now}}, 앱을 켠 뒤 최대 {{peak}}",
+    "memory": "메모리",
+    "now": "지금",
+    "peak": "최대",
+    "chart": "메모리: 지금 {{now}}, 최대 {{peak}}",
+    "ago": "{{count}}초 전",
+    "minutesAgo": "{{count}}분 전",
     "waiting": "번역 모델을 내리면 이어서 읽습니다. 지금 논문 {{count}}쪽 남음",
     "onBattery": "배터리를 쓸 때도 논문을 미리 읽기",
     "reading": "미리 읽는 중, 지금 논문 {{count}}쪽 남음",
-    "resting": "전원을 꽂으면 이어서 읽습니다. 지금 논문 {{count}}쪽 남음",
-    "done": "모두 읽었습니다."
+    "resting": "전원을 꽂으면 이어서 읽습니다. 지금 논문 {{count}}쪽 남음"
   },
   "scans": {
-    "translation": "영어를 한국어로 번역하기",
     "meaning": "뜻으로 찾기",
     "fetchAgain": "수식 모델 다시 받기",
     "formulas": "수식을 LaTeX로 읽기",
@@ -192,11 +195,10 @@
     "english": "영어",
     "korean": "한국어",
     "perPage": "한 쪽",
-    "size": "크기",
+    "size": "모델 크기",
     "default": "새 스캔에 쓰기",
     "unknown": "읽지 못함",
-    "seconds": "약 {{seconds}}초",
-    "included": "앱에 포함",
+    "seconds": "~{{seconds}}초",
     "gpu": "GPU로 읽기",
     "noGpu": "쓸 수 있는 GPU가 없습니다.",
     "stop": "받기 멈추기",
@@ -489,8 +491,6 @@
     },
     "openDatabase": "노션에서 열기",
     "otherDatabase": "다른 페이지로 바꾸기",
-    "here": "이 컴퓨터",
-    "inNotion": "노션",
     "papers": "{{count}}편",
     "papersAndSize": "{{count}}편, {{size}}",
     "capacity": "이 컴퓨터에 둘 용량",
@@ -508,7 +508,9 @@
     "onlyHere": "\"{{title}}\"은 노션에 사본이 없습니다.",
     "removeThis": "이 논문을 지우기 ({{size}})",
     "removeKept": "노션에 사본이 있는 \"{{title}}\" 지우기 ({{size}})",
-    "alsoInNotion": "노션에도 보관"
+    "alsoInNotion": "노션에도 보관",
+    "notConnected": "연결 안 됨",
+    "connected": "연결됨"
   },
   "mcp": {
     "isOn": "AI 앱이 라이브러리를 쓸 수 있게 하기",
@@ -566,7 +568,7 @@
     "unstar": "별표 지우기",
     "english": "영어",
     "korean": "한국어",
-    "sound": "한국어 발음",
+    "sound": "한국어 발음 (선택)",
     "stays": "번역문에 영어 그대로 두기",
     "more": "단어장 파일",
     "export": "내보내고 연동…",
@@ -584,26 +586,35 @@
     "theirs": "다른 단어장",
     "both": "둘 다",
     "write": "직접 작성",
-    "apply": "더하기"
+    "apply": "더하기",
+    "listed": "기본 용어",
+    "seek": "기본 용어 찾기"
   },
   "translator": {
     "who": "번역할 곳",
-    "here": "이 컴퓨터의 모델",
+    "local": "로컬 모델",
+    "apis": "번역 API",
+    "llms": "LLM API",
+    "own": "직접 연결",
+    "default": "기본 로컬 모델",
+    "installed": "설치됨",
+    "notInstalled": "설치 안 됨, {{size}}",
+    "download": "받기",
+    "remove": "이 컴퓨터에서 지우기",
+    "addModel": "Hugging Face에서 모델 추가",
+    "connected": "연결됨",
+    "endpoint": "OpenAI 호환 엔드포인트",
+    "address": "기본 URL",
     "about": {
-      "here": "글이 컴퓨터 밖으로 나가지 않습니다. 메모리를 약 1.9 GB 씁니다.",
-      "deepl": "번역 전용 서비스. 무료 키로 보낸 글은 DeepL이 저장하고 학습에 쓸 수 있습니다.",
-      "google": "번역 전용 서비스.",
-      "papago": "번역 전용 서비스. 네이버 클라우드 플랫폼의 키를 씁니다.",
-      "claude": "언어 모델. 용어와 지시문을 따릅니다.",
-      "openai": "언어 모델. 용어와 지시문을 따릅니다.",
-      "gemini": "언어 모델. 무료 키로 보낸 글은 Google이 제품 개선에 쓰고 사람이 볼 수 있습니다."
+      "deepl": "무료 키로 보낸 글은 DeepL이 저장하고 학습에 쓸 수 있습니다.",
+      "gemini": "무료 키로 보낸 글은 Google이 쓸 수 있고 사람이 볼 수 있습니다.",
+      "endpoint": "Ollama, LM Studio, vLLM, OpenRouter 등"
     },
-    "noModel": "모델을 아직 받지 않았습니다.",
-    "getModel": "모델 받기",
-    "sent": "번역할 때마다 선택한 글을 {{name}}에 보냅니다. 요금은 키의 계정에 청구됩니다.",
+    "sent": "번역할 때마다 선택한 글을 {{name}}에 보냅니다.",
     "keys": {
       "papago_id": "Client ID",
-      "papago_secret": "Client Secret"
+      "papago_secret": "Client Secret",
+      "endpoint": "API 키 (선택)"
     },
     "model": "모델",
     "instruction": "지시문",

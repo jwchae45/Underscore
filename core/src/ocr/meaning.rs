@@ -466,7 +466,7 @@ impl Reader {
             let numbers = Tensor::from_array(([1, count], numbers)).map_err(failed)?;
             inputs.push((name.into(), numbers.into()));
         }
-        for (name, nothing) in nothing_kept(&self.model)? {
+        for (name, nothing) in nothing_kept(&self.model, None)? {
             inputs.push((format!("{PAST}{name}").into(), nothing.into()));
         }
         let output = self.model.run(inputs).map_err(failed)?;

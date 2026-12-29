@@ -1,27 +1,15 @@
-import { useEffect, useState, type ComponentType } from "react"
+import { useEffect, useState } from "react"
 import { SunMoon } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import { PaperLinkButtons } from "@/components/paper-links"
-import { CaptureIcon, FloatsIcon, FormulasIcon, HighlightIcon, ModelsIcon, NoteIcon, ReferencesIcon, TermsIcon, TextBoxIcon } from "@/lib/icons"
 import { IconButton } from "@/components/ui/icon-button"
 import * as api from "@/lib/api"
 import { isPaperInverted, paperRenderingSetting } from "@/lib/paper-rendering"
 import { sidebarTools, type WidgetId } from "@/lib/sidebar"
+import { TOOL_ICONS } from "@/lib/tool-icons"
 import type { PaperLinks } from "@/lib/types"
 import { useAppStore, useCanTranslate, useSettings } from "@/stores/app-store"
 import { useReaderStore } from "@/stores/reader-store"
-
-const ICONS: Record<WidgetId, ComponentType> = {
-  references: ReferencesIcon,
-  highlights: HighlightIcon,
-  captures: CaptureIcon,
-  notes: NoteIcon,
-  textboxes: TextBoxIcon,
-  floats: FloatsIcon,
-  formulas: FormulasIcon,
-  translation: TermsIcon,
-  models: ModelsIcon,
-}
 
 /** Of the paper that is read. */
 function OwnLinks() {
@@ -80,7 +68,7 @@ export function ToolRail() {
   return (
     <nav aria-label={t("sidebar.title")} className="flex shrink-0 flex-col items-center gap-1 border-l bg-muted/50 px-1.5 py-2">
       {tools.map(({ id }) => {
-        const Icon = ICONS[id]
+        const Icon = TOOL_ICONS[id]
         return (
           <IconButton
             key={id}

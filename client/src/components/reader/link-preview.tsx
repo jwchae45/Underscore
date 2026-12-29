@@ -2,7 +2,7 @@ import type { RefObject } from "react"
 import { Tooltip } from "@base-ui/react/tooltip"
 import { usePixelRatio } from "@/lib/device-pixels"
 import type { Bounds, PageSize, DocumentLink } from "@/lib/types"
-import { areaAt, useFloatAreas, useFloats } from "@/lib/use-float-areas"
+import { areaAt, useFloatAreas, useFloats, type Named } from "@/lib/use-float-areas"
 import { cn } from "@/lib/utils"
 import { PaperInversion } from "./paper-inversion"
 import { useRegionPicture } from "./region-picture"
@@ -24,7 +24,7 @@ export function shownFrom({ kind, target }: Pick<DocumentLink, "kind" | "target"
 
 interface Props {
   paperKey: string
-  link: Pick<DocumentLink, "kind" | "target">
+  link: Named
   /** The page that the link leads to. */
   page: PageSize
   scale: number

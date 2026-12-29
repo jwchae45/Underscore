@@ -18,6 +18,12 @@ pub enum ProjectStatus {
 }
 
 impl ProjectStatus {
+    pub(crate) const ALL: [ProjectStatus; 3] = [
+        ProjectStatus::Planned,
+        ProjectStatus::Reading,
+        ProjectStatus::Done,
+    ];
+
     pub fn as_str(&self) -> &'static str {
         match self {
             ProjectStatus::Planned => "planned",

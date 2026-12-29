@@ -65,6 +65,24 @@ fn text<'a>(value: &'a Value, path: &str) -> Result<&'a str, CoreError> {
     found.ok_or_else(|| unexpected(path))
 }
 
+/// Notion tells names apart without regard to case.
+fn is_named_alike(a: &Value, b: &Value) -> bool {
+    let name = |option: &Value| option["name"].as_str().unwrap_or_default().to_lowercase();
+    name(a) == name(b)
+}
+
+/// An option that is named by its id stays as it is.
+fn kept(option: &Value) -> Value {
+    json!({ "id": option["id"] })
+}
+
+fn title_of(page: &Value) -> Option<String> {
+    let properties = page["properties"].as_object()?;
+    let title = properties.values().find_map(|p| p["title"].as_array())?;
+    let parts = title.iter().filter_map(|part| part["plain_text"].as_str());
+    Some(parts.collect())
+}
+
 impl Api {
     pub fn new(token: Secret<String>) -> Result<Api, CoreError> {
         let http = reqwest::Client::builder()
@@ -131,6 +149,11 @@ impl Api {
         self.send(Method::GET, path, Ok).await
     }
 
+    async fn patch(&self, path: &str, body: Value) -> Result<Value, CoreError> {
+        self.send(Method::PATCH, path, |request| Ok(request.json(&body)))
+            .await
+    }
+
     async fn post(&self, path: &str, body: Value) -> Result<Value, CoreError> {
         self.send(Method::POST, path, |request| Ok(request.json(&body)))
             .await
@@ -174,16 +197,126 @@ impl Api {
         });
         Ok(own
             .filter_map(|page| {
-                let properties = page["properties"].as_object()?;
-                let title = properties.values().find_map(|p| p["title"].as_array())?;
-                let title: String = title
-                    .iter()
-                    .filter_map(|part| part["plain_text"].as_str())
-                    .collect();
                 let id = page["id"].as_str()?.to_owned();
+                let title = title_of(page)?;
                 Some(NotionPage { id, title })
             })
             .collect())
+    }
+
+    pub async fn page_title(&self, page_id: &str) -> Result<String, CoreError> {
+        let page = self.get(&format!("pages/{page_id}")).await?;
+        title_of(&page).ok_or_else(|| unexpected("title"))
+    }
+
+    async fn database_of(&self, data_source_id: &str) -> Result<(String, Value), CoreError> {
+        let source = self.get(&format!("data_sources/{data_source_id}")).await?;
+        Ok((text(&source, "/parent/database_id")?.to_owned(), source))
+    }
+
+    /// Of the page that the database is on.
+    pub async fn title_above(&self, data_source_id: &str) -> Result<String, CoreError> {
+        let (database, _) = self.database_of(data_source_id).await?;
+        let database = self.get(&format!("databases/{database}")).await?;
+        self.page_title(text(&database, "/parent/page_id")?).await
+    }
+
+    /// Adds the options that a status column lacks. Does nothing when there is no such column.
+    pub async fn add_options(
+        &self,
+        data_source_id: &str,
+        column: &str,
+        options: &[Value],
+    ) -> Result<(), CoreError> {
+        self.set_options(data_source_id, column, |known| {
+            let lacks = |option: &&Value| known.iter().all(|one| !is_named_alike(one, option));
+            let new: Vec<Value> = options.iter().filter(lacks).cloned().collect();
+            (!new.is_empty()).then(|| known.iter().map(kept).chain(new).collect())
+        })
+        .await
+    }
+
+    /// Takes options out of a status column that no page has.
+    pub async fn remove_unused(
+        &self,
+        data_source_id: &str,
+        column: &str,
+        names: &[&str],
+    ) -> Result<(), CoreError> {
+        let mut unused = Vec::new();
+        for name in names {
+            let having = json!({
+                "filter": { "property": column, "status": { "equals": name } },
+                "page_size": 1,
+            });
+            let path = format!("data_sources/{data_source_id}/query");
+            let having = self.post(&path, having).await?;
+            if having["results"].as_array().is_some_and(Vec::is_empty) {
+                unused.push(json!({ "name": name }));
+            }
+        }
+        self.set_options(data_source_id, column, |known| {
+            let is_unused = |one: &&Value| unused.iter().any(|name| is_named_alike(one, name));
+            let stays: Vec<Value> = known.iter().filter(|o| !is_unused(o)).map(kept).collect();
+            (stays.len() < known.len()).then_some(stays)
+        })
+        .await
+    }
+
+    async fn set_options(
+        &self,
+        data_source_id: &str,
+        column: &str,
+        change: impl FnOnce(&[Value]) -> Option<Vec<Value>>,
+    ) -> Result<(), CoreError> {
+        let path = format!("data_sources/{data_source_id}");
+        let source = self.get(&path).await?;
+        // The user may have changed the column since.
+        let Some(known) = source["properties"][column]["status"]["options"].as_array() else {
+            return Ok(());
+        };
+        let Some(options) = change(known) else {
+            return Ok(());
+        };
+        let properties = json!({ column: { "status": { "options": options } } });
+        self.patch(&path, json!({ "properties": properties }))
+            .await?;
+        Ok(())
+    }
+
+    /// Puts these columns first in each table of a database. Notion lists new ones by their names.
+    pub async fn order_columns(
+        &self,
+        data_source_id: &str,
+        columns: &[&String],
+    ) -> Result<(), CoreError> {
+        let (database, source) = self.database_of(data_source_id).await?;
+        let first = columns
+            .iter()
+            .filter_map(|name| source["properties"][name.as_str()]["id"].as_str());
+        let first: Vec<&str> = first.collect();
+        let views = self.get(&format!("views?database_id={database}")).await?;
+        for view in views["results"].as_array().into_iter().flatten() {
+            let path = format!("views/{}", text(view, "/id")?);
+            let view = self.get(&path).await?;
+            if view["type"] != "table" {
+                continue;
+            }
+            let shown = view["configuration"]["properties"].as_array();
+            let shown = shown.cloned().unwrap_or_default();
+            let of = |id: &str| shown.iter().find(|one| one["property_id"] == id).cloned();
+            let ordered = first.iter().map(|id| {
+                of(id).unwrap_or_else(|| json!({ "property_id": id, "visible": true }))
+            });
+            let is_other = |one: &&Value| !first.iter().any(|id| one["property_id"] == *id);
+            // One that is not listed is hidden.
+            let others = shown.iter().filter(is_other).cloned();
+            let properties: Vec<Value> = ordered.chain(others).collect();
+            let configuration = json!({ "type": "table", "properties": properties });
+            self.patch(&path, json!({ "configuration": configuration }))
+                .await?;
+        }
+        Ok(())
     }
 
     pub async fn is_empty(&self, page_id: &str) -> Result<bool, CoreError> {
@@ -281,10 +414,7 @@ impl Api {
             return Ok(false);
         }
         let body = json!({ "properties": properties });
-        self.send(Method::PATCH, &format!("pages/{id}"), |request| {
-            Ok(request.json(&body))
-        })
-        .await?;
+        self.patch(&format!("pages/{id}"), body).await?;
         Ok(true)
     }
 
