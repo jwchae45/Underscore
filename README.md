@@ -17,6 +17,7 @@
 ## Installation
 
 Download the installer for Windows from [Releases](https://github.com/jwchae45/Underscore/releases).
+Windows may warn before it runs. Choose "More info", then "Run anyway".
 
 ## Build from Source
 
