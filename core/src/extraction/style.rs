@@ -26,6 +26,8 @@ enum Names {
     Reversed,
     /// `Lovelace AK, Babbage C, ...`
     Initials,
+    /// `Lovelace,A.K., Babbage,C. and ...`
+    Joined,
 }
 
 /// What stands between the authors and the title.
@@ -71,6 +73,7 @@ pub(super) fn best_of<'a>(entries: impl Iterator<Item = &'a str>) -> (usize, Sty
         Names::Semicolons,
         Names::Reversed,
         Names::Initials,
+        Names::Joined,
     ];
     let styles = before
         .into_iter()
@@ -155,10 +158,11 @@ impl Style {
                     let (year, rest) = leading_year(rest)?;
                     (Some(year), rest)
                 }
-                Before::Quote => (None, rest.starts_with(OPENING_QUOTES).then_some(rest)?),
+                Before::Quote => (None, quoted(rest).map(|_| rest)?),
                 // Only a part of a name was read when an initial or another name goes on.
                 Before::Stop | Before::Colon | Before::Comma => {
                     let goes_on = starts_with_initial(rest)
+                        || rest.starts_with("et al")
                         || JOINTS.iter().any(|joint| rest.starts_with(joint))
                         || leading_year(rest).is_some();
                     (None, (!goes_on).then_some(rest)?)
@@ -248,6 +252,13 @@ impl Names {
                 names
                     .iter()
                     .map(|name| initialled(name))
+                    .collect::<Option<_>>()?
+            }
+            Names::Joined => {
+                let names = parts(list, &[", "]);
+                names
+                    .iter()
+                    .map(|name| reversed(&name.replacen(',', ", ", 1)))
                     .collect::<Option<_>>()?
             }
         };
@@ -359,7 +370,8 @@ fn reversed(name: &str) -> Option<String> {
 
 /// "Lovelace AK" as "AK Lovelace".
 fn initialled(name: &str) -> Option<String> {
-    let (surname, initials) = name.rsplit_once(' ')?;
+    // The stop after "Lovelace A." ends the names.
+    let (surname, initials) = name.trim_end_matches('.').rsplit_once(' ')?;
     let is_initials =
         (1..=3).contains(&initials.len()) && initials.chars().all(|c| c.is_ascii_uppercase());
     let is_name = surname.chars().all(is_name_character) && surname.chars().count() > 1;
@@ -389,13 +401,20 @@ fn lower(c: char) -> char {
 fn without_label(entry: &str) -> &str {
     let label = entry
         .strip_prefix('[')
-        .and_then(|rest| rest.split_once("] "));
+        .and_then(|rest| rest.split_once(']'))
+        .and_then(|(key, rest)| Some((key, rest.trim_start_matches('.').strip_prefix(' ')?)));
+    let in_parentheses = || {
+        let (number, rest) = entry.strip_prefix('(')?.split_once(") ")?;
+        let is_number = !number.is_empty() && number.chars().all(|c| c.is_ascii_digit());
+        is_number.then_some((number, rest))
+    };
     let number = || {
         entry
             .split_once(". ")
             .filter(|(number, _)| !number.is_empty() && number.chars().all(|c| c.is_ascii_digit()))
     };
-    label.or_else(number).map_or(entry, |(_, rest)| rest.trim())
+    let label = label.or_else(in_parentheses).or_else(number);
+    label.map_or(entry, |(_, rest)| rest.trim())
 }
 
 fn year(text: &str) -> Option<i32> {
@@ -470,8 +489,13 @@ fn sentence(text: &str) -> (&str, &str) {
 }
 
 fn quoted(text: &str) -> Option<(&str, &str)> {
-    let text = text.strip_prefix(OPENING_QUOTES)?;
-    let (title, rest) = text.split_once(CLOSING_QUOTES)?;
+    // IEEE sets each quote as two single ones.
+    let (title, rest) = match text.strip_prefix("\u{2018}\u{2018}") {
+        Some(text) => text.split_once("\u{2019}\u{2019}")?,
+        None => text
+            .strip_prefix(OPENING_QUOTES)?
+            .split_once(CLOSING_QUOTES)?,
+    };
     Some((title, rest.trim_start_matches([',', '.', ' '])))
 }
 

@@ -194,7 +194,7 @@ pub struct ExtractionView {
 }
 
 /// Raised when a PDF is read differently, so that what is kept of it is read again.
-const READER: i64 = 14;
+const READER: i64 = 15;
 
 pub struct Extraction<'a> {
     core: &'a Core,
@@ -644,15 +644,26 @@ fn in_order(
     mut all: Vec<CitationLocation>,
     printed: Vec<Mark>,
 ) -> Result<Vec<CitationLocation>, CoreError> {
-    let is_link = |page: i32, bounds: &Bounds| {
-        let boxes = all.iter().flat_map(|citation| &citation.boxes);
-        boxes.filter(|link| link.page == page).any(|link| {
-            link.bounds.contains(bounds.center()) || bounds.contains(link.bounds.center())
+    let is_at = |link: &CitationLocation, mark: &Mark| {
+        link.boxes.iter().any(|link| {
+            link.page == mark.page
+                && mark.boxes.iter().any(|own| {
+                    link.bounds.contains(own.center()) || own.contains(link.bounds.center())
+                })
         })
     };
+    // A link over a whole range leads to one entry of it, which is printed there too.
+    let is_missing = |mark: &Mark| {
+        all.iter().filter(|link| is_at(link, mark)).all(|link| {
+            let mut there = printed.iter().filter(|other| is_at(link, other));
+            link.reference_ordinal != mark.ordinal
+                && there.any(|other| other.ordinal == link.reference_ordinal)
+        })
+    };
+    let missing: Vec<bool> = printed.iter().map(is_missing).collect();
     let mut own = Vec::new();
-    for mark in printed {
-        if !mark.boxes.iter().any(|b| is_link(mark.page, b)) {
+    for (mark, is_missing) in printed.into_iter().zip(missing) {
+        if is_missing {
             own.push(CitationLocation {
                 reference_ordinal: mark.ordinal,
                 page: mark.page,
@@ -712,12 +723,9 @@ fn assemble(
     document: &TextPages<'_>,
     mut structure: Structure,
 ) -> Result<ExtractionOutputs, CoreError> {
-    let mut entries = entries::read(document, &structure)?;
     let lists = list::all(document)?;
-    if entries.is_empty() {
-        (entries, structure.citations) =
-            entries::read_unnamed(document, &lists, &structure.place_links)?;
-    }
+    let entries;
+    (entries, structure.citations) = entries::read(document, &lists, &structure)?;
     let style = style::style_of(entries.iter().map(|entry| entry.mended.as_str()));
     let bibliography: Vec<Reference> = entries
         .iter()

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { Check, CheckCircle2, Copy } from "lucide-react"
+import { Check, CheckCircle2, ChevronDown, Copy } from "lucide-react"
 import { Failure } from "@/components/failure"
 import { Button } from "@/components/ui/button"
 import { IconButton } from "@/components/ui/icon-button"
@@ -54,11 +54,18 @@ export function Connections() {
               </Button>
             </div>
           ))}
-          <div className="space-y-3 px-3 py-2.5">
-            <p className="font-medium">{t("mcp.otherApps")}</p>
-            <Copied label={t("mcp.program")} text={apps.program} />
-            <Copied label={t("mcp.settings")} text={apps.settings} />
-          </div>
+          <details open={apps.found.length === 0} className="group">
+            <summary className="flex min-h-target cursor-pointer list-none items-center gap-3 rounded-md px-3 py-2.5 font-medium outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+              <span className="flex-1">{t("mcp.otherApps")}</span>
+              <span className="flex size-row-target items-center justify-center">
+                <ChevronDown className="size-icon transition-transform group-open:rotate-180" />
+              </span>
+            </summary>
+            <div className="space-y-3 px-3 pb-2.5">
+              <Copied label={t("mcp.program")} text={apps.program} />
+              <Copied label={t("mcp.settings")} text={apps.settings} />
+            </div>
+          </details>
         </div>
       )}
     </>

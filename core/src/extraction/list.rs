@@ -32,6 +32,11 @@ impl List<'_> {
         })
     }
 
+    /// Whether the entries have their numbers printed.
+    pub(super) fn is_labelled(&self) -> bool {
+        self.texts.iter().all(|text| label(text).is_some())
+    }
+
     /// The number and the title of each entry, no title when it is not in the style of the list.
     pub(super) fn titles(&self) -> Vec<(Option<u32>, Option<String>)> {
         let style = style::style_of(self.texts.iter().map(String::as_str));
@@ -54,7 +59,7 @@ struct Row {
 
 fn is_heading(line: &TextLine) -> bool {
     let text = text_of(line);
-    let title = text.trim_start_matches(|c: char| c.is_ascii_digit() || c == '.' || c == ' ');
+    let title = text.trim_start_matches(|c: char| !c.is_alphabetic());
     title
         .chars()
         .all(|c| c.is_alphabetic() || c.is_whitespace())
@@ -97,12 +102,13 @@ fn rows_after(pages: &Body<'_>, heading: At) -> (Vec<Row>, Option<At>) {
     (rows, None)
 }
 
-/// The number an entry starts with, as in "[12] " or "12. ".
+/// The number an entry starts with, as in "[12] ", "(12) " or "12. ".
 pub(super) fn label(text: &str) -> Option<u32> {
     let text = text.trim_start();
-    let (number, _) = match text.strip_prefix('[') {
-        Some(rest) => rest.split_once(']')?,
-        None => text.split_once(". ")?,
+    let (number, _) = match (text.strip_prefix('['), text.strip_prefix('(')) {
+        (Some(rest), _) => rest.split_once(']')?,
+        (_, Some(rest)) => rest.split_once(") ")?,
+        _ => text.split_once(". ")?,
     };
     let is_number = !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit());
     is_number.then(|| number.parse().ok()).flatten()
@@ -182,7 +188,13 @@ fn texts(rows: &[Row], starts: &[usize]) -> Vec<String> {
 
 /// The entries that start at some rows, up to the last one in the style of the list, as the rows
 /// they start at and the row after them. None when most of them are not in one style.
-fn entries_of(rows: &[Row], mut starts: Vec<usize>) -> Option<(Vec<usize>, usize)> {
+fn entries_of(rows: &[Row], starts: Vec<usize>) -> Option<(Vec<usize>, usize)> {
+    let (starts, end, is_in_style) = cut(rows, starts)?;
+    is_in_style.then_some((starts, end))
+}
+
+/// Those entries, and whether most of them are in one style.
+fn cut(rows: &[Row], mut starts: Vec<usize>) -> Option<(Vec<usize>, usize, bool)> {
     let is_labelled = starts
         .first()
         .is_some_and(|i| label(&rows[*i].text).is_some());
@@ -223,7 +235,8 @@ fn entries_of(rows: &[Row], mut starts: Vec<usize>) -> Option<(Vec<usize>, usize
         .iter()
         .filter(|t| reads(t))
         .count();
-    (fitting * 2 > starts.len()).then_some((starts, end))
+    let is_in_style = fitting * 2 > starts.len();
+    Some((starts, end, is_in_style))
 }
 
 /// An entry can go on at the top of a column. It ends before when both parts are entries.
@@ -277,6 +290,32 @@ pub(super) fn all<'d>(document: &TextPages<'d>) -> Result<Vec<List<'d>>, CoreErr
         }
     }
     Ok(found)
+}
+
+/// The list with so many entries that are printed with their numbers from 1 on, from a page on.
+/// It needs no heading and no style.
+pub(super) fn numbered<'d>(
+    document: &TextPages<'d>,
+    page: i32,
+    count: usize,
+) -> Result<Option<List<'d>>, CoreError> {
+    let last = document.page_count();
+    let pages = Rc::new(body_lines(document, page..=last)?);
+    let (mut rows, next) = rows_after(&pages, (page - 1, 0));
+    let Some(first) = rows.iter().position(|row| label(&row.text) == Some(1)) else {
+        return Ok(None);
+    };
+    rows.drain(..first);
+    let own = cut(&rows, labelled(&rows)).filter(|(starts, ..)| starts.len() == count);
+    Ok(own.map(|(starts, end, _)| List {
+        starts: starts.iter().map(|i| rows[*i].at).collect(),
+        end: match rows.get(end) {
+            Some(row) => row.at,
+            None => next.unwrap_or((last + 1, 0)),
+        },
+        texts: texts(&rows[..end], &starts),
+        pages,
+    }))
 }
 
 /// The longest one.

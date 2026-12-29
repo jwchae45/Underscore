@@ -10,15 +10,52 @@ use lopdf::{decode_text_string, Dictionary, Document, LoadOptions, Object, Objec
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
-/// hyperref names the place of every `\bibitem` `cite.<key>`, Springer's typesetting that of every
-/// reference `<file>.indd:CR<number>:<id>`.
+/// Whether a place is an entry of the bibliography, which hyperref names `cite.<key>`.
 pub(crate) fn is_citation(name: &[u8]) -> bool {
-    let mut parts = name.split(|c| *c == b':');
-    let is_from_indesign = parts.next().is_some_and(|file| file.ends_with(b".indd"));
-    let number = parts.next().and_then(|anchor| anchor.strip_prefix(b"CR"));
-    name.starts_with(b"cite.")
-        || is_from_indesign
-            && number.is_some_and(|n| !n.is_empty() && n.iter().all(u8::is_ascii_digit))
+    name.starts_with(b"cite.") || entry_number(name).is_some()
+}
+
+/// Which entry of the bibliography a place is, by the names that the typesetting of the publishers
+/// gives.
+pub(crate) fn entry_number(name: &[u8]) -> Option<usize> {
+    let name = std::str::from_utf8(name).ok()?;
+    // InDesign puts the file before the name and an id after it.
+    let (is_from_indesign, name) = match name.split_once(".indd:") {
+        Some((_, name)) => (true, name.split([':', '-']).next().unwrap_or(name)),
+        None => (false, name),
+    };
+    let kind = name.trim_end_matches(|c: char| c.is_ascii_digit());
+    let digits = &name[kind.len()..];
+    let number = digits.parse().ok()?;
+    match kind {
+        // Springer and eLife.
+        "CR" | "R" if is_from_indesign => Some(number),
+        // Nature, ACS, IEEE, Elsevier and Oxford.
+        "bm_CR" | "mk:ref" | "F.citation." | "bib" | "lb" | "ref" => Some(number),
+        // Elsevier counts these in fives, as `b0005`.
+        "b" => (digits.len() == 4 && number % 5 == 0).then_some(number / 5),
+        // PLOS, where the same with an `L` is the way back into the text.
+        _ if kind.starts_with('R') && kind.ends_with(".ref") => Some(number),
+        // Oxford, where the same with a `b` is the way back.
+        _ if kind.starts_with('l') && kind.ends_with("-B") => Some(number),
+        // Wiley.
+        _ => kind.ends_with("-bib-").then_some(number),
+    }
+}
+
+/// A name that is set in UTF-16, as Nature does, in the bytes that it has elsewhere.
+fn decoded(name: &[u8]) -> Vec<u8> {
+    let Some(units) = name.strip_prefix(&[0xFE, 0xFF]) else {
+        return name.to_vec();
+    };
+    let units = units.chunks_exact(2);
+    let units: Vec<u16> = units.map(|c| u16::from_be_bytes([c[0], c[1]])).collect();
+    String::from_utf16_lossy(&units).into_bytes()
+}
+
+/// Some publishers name an entry twice, `cite.<name>` as hyperref does and `<name>`.
+fn hyperref_twin(name: &[u8]) -> Vec<u8> {
+    [b"cite.", name].concat()
 }
 
 /// hyperref names the place of what LaTeX numbers `<counter>.<number>`.
@@ -217,7 +254,8 @@ impl<'d> Reader<'d> {
         let point = frame.point(x.unwrap_or(frame.left), y.unwrap_or(frame.top));
         Some(Place {
             page,
-            x: x.map(|_| point.x),
+            // Nothing is printed at the very edge of a page, so a place there names no column.
+            x: x.and(Some(point.x)).filter(|x| *x > 0.0),
             y: point.y,
         })
     }
@@ -231,7 +269,7 @@ impl<'d> Reader<'d> {
                 if let (Some(Object::String(name, _)), Some(place)) =
                     (self.resolve(&pair[0]), self.explicit_place(&pair[1]))
                 {
-                    out.insert(name.clone(), place);
+                    out.insert(decoded(name), place);
                 }
             }
         }
@@ -262,6 +300,14 @@ impl<'d> Reader<'d> {
         {
             self.collect_names(tree, 0, &mut out);
         }
+        let twins: Vec<Vec<u8>> = out
+            .keys()
+            .filter(|name| out.contains_key(&hyperref_twin(name)))
+            .cloned()
+            .collect();
+        for name in twins {
+            out.remove(&name);
+        }
         out
     }
 
@@ -278,7 +324,7 @@ impl<'d> Reader<'d> {
 
     fn place_of(&self, target: &'d Object, places: &BTreeMap<Vec<u8>, Place>) -> Option<Place> {
         match target {
-            Object::String(name, _) | Object::Name(name) => places.get(name).copied(),
+            Object::String(name, _) | Object::Name(name) => places.get(&decoded(name)).copied(),
             other => self.explicit_place(other),
         }
     }
@@ -313,18 +359,28 @@ impl<'d> Reader<'d> {
                 let bounds = frame.bounds([rect[0], rect[1], rect[2], rect[3]]);
                 let target = self.target(link);
                 let name = match target {
-                    Some(Object::String(name, _) | Object::Name(name)) => Some(name),
+                    Some(Object::String(name, _) | Object::Name(name)) => {
+                        let name = decoded(name);
+                        let twin = hyperref_twin(&name);
+                        Some(match out.places.contains_key(&twin) {
+                            true => twin,
+                            false => name,
+                        })
+                    }
                     _ => None,
                 };
-                let place = target.and_then(|target| self.place_of(target, &out.places));
-                if let Some(name) = name.filter(|name| is_citation(name)) {
+                let place = match &name {
+                    Some(name) => out.places.get(name).copied(),
+                    None => target.and_then(|target| self.explicit_place(target)),
+                };
+                if let Some(name) = name.as_ref().filter(|name| is_citation(name)) {
                     out.citations.push(CitationLink {
                         target: name.clone(),
                         page: number,
                         bounds,
                     });
                 } else if let Some(place) = place {
-                    match name.and_then(|name| link_kind(name)) {
+                    match name.as_deref().and_then(link_kind) {
                         Some(kind) => out.links.push(DocumentLink {
                             kind,
                             page: number,
