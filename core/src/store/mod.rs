@@ -63,7 +63,7 @@ impl Store {
 }
 
 /// Recorded in `PRAGMA user_version`, which a new file reports as 0.
-const SCHEMA_VERSION: i64 = 24;
+const SCHEMA_VERSION: i64 = 25;
 const SCHEMA: &str = include_str!("schema.sql");
 
 fn options(store_file: &Path) -> SqliteConnectOptions {
@@ -262,6 +262,13 @@ async fn from_22_to_23(tx: &mut Transaction<'_, Sqlite>) -> Result<(), CoreError
     Ok(())
 }
 
+async fn from_24_to_25(tx: &mut Transaction<'_, Sqlite>) -> Result<(), CoreError> {
+    sqlx::query("CREATE TABLE semantic_scholar_lists (paper TEXT PRIMARY KEY, cited TEXT NOT NULL)")
+        .execute(&mut **tx)
+        .await?;
+    Ok(())
+}
+
 async fn from_23_to_24(tx: &mut Transaction<'_, Sqlite>) -> Result<(), CoreError> {
     sqlx::query("ALTER TABLE text_boxes ADD COLUMN is_formula INTEGER NOT NULL DEFAULT 0")
         .execute(&mut **tx)
@@ -358,7 +365,10 @@ async fn apply_schema(pool: &SqlitePool) -> Result<(), CoreError> {
         if found < 23 {
             from_22_to_23(&mut tx).await?;
         }
-        from_23_to_24(&mut tx).await?;
+        if found < 24 {
+            from_23_to_24(&mut tx).await?;
+        }
+        from_24_to_25(&mut tx).await?;
         set_version(&mut tx).await?;
         return Ok(tx.commit().await?);
     }

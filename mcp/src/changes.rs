@@ -761,7 +761,7 @@ impl Server {
     }
 
     #[tool(
-        description = "Delete one highlight, sticky note, text box or capture for good. Only when the user asks for it.",
+        description = "Delete one highlight, sticky note, text box or capture for good.",
         annotations(
             title = "Delete a mark",
             read_only_hint = false,
@@ -895,7 +895,7 @@ impl Server {
     }
 
     #[tool(
-        description = "Delete an entry from the reference list of a paper for good. To only take it out of sight, hide it with change_reference. Only when the user asks for it.",
+        description = "Delete an entry from the reference list of a paper for good. To only take it out of sight, hide it with change_reference.",
         annotations(
             title = "Delete a reference",
             read_only_hint = false,
@@ -991,7 +991,7 @@ impl Server {
     }
 
     #[tool(
-        description = "Delete a project for good, with its tabs, reference lists and captures. The PDFs, the highlights and the notes of its papers stay. Only when the user asks for this project by name.",
+        description = "Delete a project for good, with its tabs, reference lists and captures. The PDFs, the highlights and the notes of its papers stay. The user has to name the project.",
         annotations(
             title = "Delete a project",
             read_only_hint = false,
@@ -1031,7 +1031,7 @@ impl Server {
     }
 
     #[tool(
-        description = "Delete a tag for good. Its projects stay, without it. Only when the user asks for it.",
+        description = "Delete a tag for good. Its projects stay, without it.",
         annotations(
             title = "Delete a tag",
             read_only_hint = false,

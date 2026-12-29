@@ -547,7 +547,7 @@
     "connect": "연결",
     "disconnect": "연결 끊기",
     "connected": "연결됨",
-    "restartClaude": "Claude Desktop을 껐다 켜면 적용됩니다.",
+    "restartApp": "그 앱을 껐다 켜면 적용됩니다.",
     "otherApps": "다른 AI 앱",
     "program": "프로그램 (stdio)",
     "settings": "설정 (JSON)",

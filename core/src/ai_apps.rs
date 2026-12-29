@@ -3,25 +3,86 @@
 use crate::error::{io_at, CoreError};
 use crate::facade::Core;
 use crate::papers::fs::atomic_write;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
+use toml_edit::{value, Array, DocumentMut, Item, Table};
 
 /// What the server is called in the settings of an AI app.
 const NAME: &str = "underscore";
 const SERVERS: &str = "mcpServers";
-const CONFIG: &str = "claude_desktop_config.json";
-/// The settings as they were before this app changed them for the first time.
-const CONFIG_BEFORE: &str = "claude_desktop_config.before-underscore.json";
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+/// Those whose settings are documented, which this app can write itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum ClaudeDesktop {
-    /// It has never run on this machine.
-    Missing,
-    Unconnected,
-    Connected,
+pub enum AiApp {
+    ClaudeDesktop,
+    Codex,
+    Copilot,
+    Cursor,
+    GeminiCli,
+    Windsurf,
+}
+
+impl AiApp {
+    const ALL: [AiApp; 6] = [
+        AiApp::ClaudeDesktop,
+        AiApp::Codex,
+        AiApp::Copilot,
+        AiApp::Cursor,
+        AiApp::GeminiCli,
+        AiApp::Windsurf,
+    ];
+
+    fn name(self) -> &'static str {
+        match self {
+            AiApp::ClaudeDesktop => "Claude Desktop",
+            AiApp::Codex => "Codex",
+            AiApp::Copilot => "GitHub Copilot",
+            AiApp::Cursor => "Cursor",
+            AiApp::GeminiCli => "Gemini CLI",
+            AiApp::Windsurf => "Windsurf",
+        }
+    }
+
+    /// `None` when it has never run on this machine.
+    fn settings_file(self) -> Option<PathBuf> {
+        let at_home = |folder: &str| Some(dirs::home_dir()?.join(folder));
+        let named = |variable: &str| std::env::var_os(variable).map(PathBuf::from);
+        let (folder, file) = match self {
+            AiApp::ClaudeDesktop => (
+                dirs::config_dir().map(|folder| folder.join("Claude")),
+                "claude_desktop_config.json",
+            ),
+            AiApp::Codex => (named("CODEX_HOME").or_else(|| at_home(".codex")), "config.toml"),
+            AiApp::Copilot => (
+                named("COPILOT_HOME").or_else(|| at_home(".copilot")),
+                "mcp-config.json",
+            ),
+            AiApp::Cursor => (at_home(".cursor"), "mcp.json"),
+            AiApp::GeminiCli => (at_home(".gemini"), "settings.json"),
+            AiApp::Windsurf => (at_home(".codeium/windsurf"), "mcp_config.json"),
+        };
+        let folder = folder.filter(|folder| folder.is_dir())?;
+        Some(folder.join(file))
+    }
+
+    fn entry(self, program: &str) -> Value {
+        match self {
+            AiApp::Copilot => {
+                json!({ "type": "stdio", "command": program, "args": [], "tools": ["*"] })
+            }
+            _ => entry(program),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct FoundApp {
+    pub app: AiApp,
+    pub name: &'static str,
+    pub is_connected: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -30,7 +91,8 @@ pub struct AiApps {
     pub program: String,
     /// What most AI apps take in their settings.
     pub settings: String,
-    pub claude_desktop: ClaudeDesktop,
+    /// Those on this machine that can be connected here.
+    pub found: Vec<FoundApp>,
 }
 
 pub struct Connections<'a> {
@@ -47,48 +109,48 @@ impl Connections<'_> {
     /// Fails when the server is not beside the app.
     pub fn state(&self) -> Result<AiApps, CoreError> {
         let program = self.program()?;
-        let claude_desktop = match folder_of_claude() {
-            None => ClaudeDesktop::Missing,
-            Some(folder) => {
-                let settings = read(&folder.join(CONFIG))?;
-                let named = settings.get(SERVERS).and_then(|all| all.get(NAME));
-                let command = named.and_then(|one| one.get("command")?.as_str());
-                match command == Some(program.as_str()) {
-                    true => ClaudeDesktop::Connected,
-                    false => ClaudeDesktop::Unconnected,
-                }
-            }
-        };
+        let found = AiApp::ALL.into_iter().filter_map(|app| {
+            let settings = Settings::read(&app.settings_file()?);
+            let command = settings.ok().and_then(|settings| settings.command());
+            Some(FoundApp {
+                app,
+                name: app.name(),
+                is_connected: command.as_ref() == Some(&program),
+            })
+        });
         let settings = json!({ SERVERS: { NAME: entry(&program) } });
         Ok(AiApps {
+            found: found.collect(),
             settings: serde_json::to_string_pretty(&settings)?,
             program,
-            claude_desktop,
         })
     }
 
-    /// Writes the server into the settings of Claude Desktop, or takes it out. The other settings
-    /// stay, and a copy from before the first change lies beside them. Claude Desktop reads them
-    /// when it starts.
-    pub fn connect_claude_desktop(&self, is_connected: bool) -> Result<(), CoreError> {
+    /// Writes the server into the settings of an AI app, or takes it out. The other settings stay,
+    /// and a copy from before the first change lies beside them. The AI app reads them when it
+    /// starts.
+    pub fn connect(&self, app: AiApp, is_connected: bool) -> Result<(), CoreError> {
         let program = self.program()?;
-        let folder = folder_of_claude()
-            .ok_or_else(|| CoreError::InvalidInput("Claude Desktop is not here".to_owned()))?;
-        let path = folder.join(CONFIG);
-        let before = folder.join(CONFIG_BEFORE);
-        let mut settings = read(&path)?;
+        let path = app
+            .settings_file()
+            .ok_or_else(|| CoreError::InvalidInput(format!("{} is not here", app.name())))?;
+        let mut settings = Settings::read(&path)?;
+        // The file may be a link into a folder where the user keeps all settings.
+        let path = path.canonicalize().unwrap_or(path);
+        let extension = path.extension().unwrap_or_default().to_string_lossy();
+        let before = path.with_extension(format!("before-underscore.{extension}"));
         if path.is_file() && !before.exists() {
             std::fs::copy(&path, &before).map_err(|e| io_at(&before, e))?;
         }
-        let servers = settings
-            .entry(SERVERS)
-            .or_insert_with(|| Value::Object(Map::new()));
-        let servers = servers.as_object_mut().ok_or_else(|| unreadable(&path))?;
-        match is_connected {
-            true => servers.insert(NAME.to_owned(), entry(&program)),
-            false => servers.remove(NAME),
-        };
-        atomic_write(&path, &serde_json::to_vec_pretty(&settings)?)
+        let entry = is_connected.then(|| app.entry(&program));
+        settings.put(entry).ok_or_else(|| unreadable(&path))?;
+        // Keys of the user may stand in it, so it stays as closed to others as it was.
+        let permissions = std::fs::metadata(&path).map(|file| file.permissions());
+        atomic_write(&path, settings.written()?.as_bytes())?;
+        match permissions {
+            Ok(same) => std::fs::set_permissions(&path, same).map_err(|e| io_at(&path, e)),
+            Err(_) => Ok(()),
+        }
     }
 
     fn program(&self) -> Result<String, CoreError> {
@@ -108,24 +170,85 @@ fn entry(program: &str) -> Value {
     json!({ "command": program, "args": [] })
 }
 
-fn folder_of_claude() -> Option<PathBuf> {
-    let folder = dirs::config_dir()?.join("Claude");
-    folder.is_dir().then_some(folder)
-}
-
 fn unreadable(path: &Path) -> CoreError {
     CoreError::InvalidInput(format!("{} cannot be read", path.display()))
 }
 
-/// Empty when there is no such file. Fails instead of losing what cannot be read.
-fn read(path: &Path) -> Result<Map<String, Value>, CoreError> {
-    let bytes = match std::fs::read(path) {
-        Ok(bytes) => bytes,
-        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Map::new()),
-        Err(e) => return Err(io_at(path, e)),
-    };
-    match serde_json::from_slice(&bytes) {
-        Ok(Value::Object(settings)) => Ok(settings),
-        _ => Err(unreadable(path)),
+enum Settings {
+    Json(Map<String, Value>),
+    /// Of Codex.
+    Toml(Box<DocumentMut>),
+}
+
+const TOML_SERVERS: &str = "mcp_servers";
+
+impl Settings {
+    /// Empty when there is no such file. Fails instead of losing what cannot be read.
+    fn read(path: &Path) -> Result<Settings, CoreError> {
+        let text = match std::fs::read_to_string(path) {
+            Ok(text) => text,
+            Err(e) if e.kind() == ErrorKind::NotFound => String::new(),
+            Err(e) => return Err(io_at(path, e)),
+        };
+        if path.extension().is_some_and(|extension| extension == "toml") {
+            let settings = text.parse().map_err(|_| unreadable(path))?;
+            return Ok(Settings::Toml(Box::new(settings)));
+        }
+        if text.trim().is_empty() {
+            return Ok(Settings::Json(Map::new()));
+        }
+        match serde_json::from_str(&text) {
+            Ok(Value::Object(settings)) => Ok(Settings::Json(settings)),
+            _ => Err(unreadable(path)),
+        }
+    }
+
+    /// The program that the AI app starts for this server.
+    fn command(&self) -> Option<String> {
+        let command = match self {
+            Settings::Json(all) => all.get(SERVERS)?.get(NAME)?.get("command")?.as_str(),
+            Settings::Toml(all) => all.get(TOML_SERVERS)?.get(NAME)?.get("command")?.as_str(),
+        };
+        command.map(str::to_owned)
+    }
+
+    /// Takes the server out without an entry. `None` when the place for servers holds something
+    /// else.
+    fn put(&mut self, entry: Option<Value>) -> Option<()> {
+        match self {
+            Settings::Json(all) => {
+                let servers = all.entry(SERVERS).or_insert_with(|| json!({}));
+                let servers = servers.as_object_mut()?;
+                match entry {
+                    Some(entry) => servers.insert(NAME.to_owned(), entry),
+                    None => servers.remove(NAME),
+                };
+            }
+            Settings::Toml(all) => {
+                let mut none = Table::new();
+                none.set_implicit(true);
+                let servers = all.entry(TOML_SERVERS).or_insert(Item::Table(none));
+                let servers = servers.as_table_like_mut()?;
+                match entry {
+                    Some(entry) => {
+                        let mut table = Table::new();
+                        table["command"] = value(entry["command"].as_str()?);
+                        table["args"] = value(Array::new());
+                        servers.insert(NAME, Item::Table(table));
+                    }
+                    None => {
+                        servers.remove(NAME);
+                    }
+                }
+            }
+        }
+        Some(())
+    }
+
+    fn written(&self) -> Result<String, CoreError> {
+        Ok(match self {
+            Settings::Json(all) => serde_json::to_string_pretty(all)?,
+            Settings::Toml(all) => all.to_string(),
+        })
     }
 }

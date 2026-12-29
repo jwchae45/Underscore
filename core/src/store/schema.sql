@@ -246,6 +246,13 @@ CREATE TABLE extractions (
   updated_at TEXT NOT NULL
 );
 
+-- What Semantic Scholar said together with the list of another paper, until the paper is asked for.
+CREATE TABLE semantic_scholar_lists (
+  -- The id Semantic Scholar was asked with.
+  paper TEXT PRIMARY KEY,
+  cited TEXT NOT NULL
+);
+
 CREATE TABLE download_jobs (
   paper_key TEXT PRIMARY KEY,
   status TEXT NOT NULL CHECK (status IN ('done', 'no_oa', 'error')),

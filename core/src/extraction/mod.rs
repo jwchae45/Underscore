@@ -366,6 +366,17 @@ impl Extraction<'_> {
         }))
     }
 
+    /// The papers whose list Semantic Scholar can still help with, or that are not read yet.
+    pub(crate) async fn not_asked_of_semantic_scholar(&self) -> Result<Vec<String>, CoreError> {
+        Ok(sqlx::query_scalar(
+            "SELECT p.paper_key FROM local_papers p LEFT JOIN extractions e USING (paper_key) \
+             WHERE e.paper_key IS NULL OR e.semantic_scholar_asked = 0 AND EXISTS \
+             (SELECT 1 FROM json_each(e.bibliography) WHERE json_extract(value, '$.cited') IS NULL)",
+        )
+        .fetch_all(self.core.library()?.store.pool())
+        .await?)
+    }
+
     pub(crate) async fn write_found(
         &self,
         paper_key: &str,

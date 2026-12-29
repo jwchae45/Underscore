@@ -564,7 +564,7 @@
     "connect": "Connect",
     "disconnect": "Disconnect",
     "connected": "Connected",
-    "restartClaude": "Start Claude Desktop again for it.",
+    "restartApp": "Start that app again for it.",
     "otherApps": "Other AI apps",
     "program": "Program (stdio)",
     "settings": "Settings (JSON)",

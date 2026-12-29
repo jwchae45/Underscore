@@ -5,29 +5,29 @@ import { Failure } from "@/components/failure"
 import { Button } from "@/components/ui/button"
 import { IconButton } from "@/components/ui/icon-button"
 import * as api from "@/lib/api"
-import type { AiApps } from "@/lib/types"
+import type { AiApp, AiApps } from "@/lib/types"
 
 /** How long a copy is acknowledged. */
 const ACKNOWLEDGED_MS = 1500
 
-/** How an AI app comes to the MCP server: by itself for Claude Desktop, and with what is to be copied for the others. */
+/** How an AI app comes to the MCP server: with a button when its settings are known, and with what is to be copied for the others. */
 export function Connections() {
   const { t } = useTranslation()
   const [apps, setApps] = useState<AiApps | null>(null)
-  const [hasChanged, setChanged] = useState(false)
+  const [changed, setChanged] = useState<AiApp[]>([])
   const [isBusy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
 
   const look = useCallback(async () => setApps(await api.aiApps()), [])
   useEffect(() => void look().catch(setError), [look])
 
-  async function connect(isConnected: boolean) {
+  async function connect(app: AiApp, isConnected: boolean) {
     setBusy(true)
     setError(null)
     try {
-      await api.claudeDesktopConnect(isConnected)
+      await api.aiAppConnect(app, isConnected)
       await look()
-      setChanged(true)
+      setChanged((before) => [...before, app])
     } catch (err) {
       setError(err)
     } finally {
@@ -35,26 +35,25 @@ export function Connections() {
     }
   }
 
-  const isConnected = apps?.claude_desktop === "connected"
   return (
     <>
       {error !== null && <Failure error={error} />}
       {apps && (
         <div className="divide-y rounded-md border text-body">
-          {apps.claude_desktop !== "missing" && (
-            <div className="flex items-center gap-3 px-3 py-2.5">
+          {apps.found.map(({ app, name, is_connected: isConnected }) => (
+            <div key={app} className="flex items-center gap-3 px-3 py-2.5">
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-1.5 font-medium">
-                  Claude Desktop
+                  {name}
                   {isConnected && <CheckCircle2 role="img" aria-label={t("mcp.connected")} className="size-icon shrink-0 text-emerald-600 dark:text-emerald-400" />}
                 </span>
-                {hasChanged && <span className="block text-label text-muted-foreground">{t("mcp.restartClaude")}</span>}
+                {changed.includes(app) && <span className="block text-label text-muted-foreground">{t("mcp.restartApp")}</span>}
               </span>
-              <Button variant="outline" size="sm" disabled={isBusy} onClick={() => void connect(!isConnected)}>
+              <Button variant="outline" size="sm" disabled={isBusy} onClick={() => void connect(app, !isConnected)}>
                 {t(isConnected ? "mcp.disconnect" : "mcp.connect")}
               </Button>
             </div>
-          )}
+          ))}
           <div className="space-y-3 px-3 py-2.5">
             <p className="font-medium">{t("mcp.otherApps")}</p>
             <Copied label={t("mcp.program")} text={apps.program} />

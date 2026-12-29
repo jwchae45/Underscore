@@ -476,12 +476,14 @@ export interface McpChoice {
   /** The names of the tools that no AI app may call. */
   denied: string[]
 }
+export type AiApp = "claude_desktop" | "codex" | "copilot" | "cursor" | "gemini_cli" | "windsurf"
 export interface AiApps {
   /** The program of the MCP server, which an AI app starts itself. */
   program: string
   /** What most AI apps take in their settings. */
   settings: string
-  claude_desktop: "missing" | "unconnected" | "connected"
+  /** Those on this machine that can be connected here. */
+  found: { app: AiApp; name: string; is_connected: boolean }[]
 }
 /** A tool that an AI app called. */
 export interface McpCall {

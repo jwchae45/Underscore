@@ -10,8 +10,8 @@ use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
 const BASE_URL: &str = "https://api.semanticscholar.org";
-/// The most one answer carries.
-const MAX_REFERENCES: &str = "1000";
+/// The most papers one request may name.
+const MAX_PAPERS: usize = 500;
 /// A key allows one request a second.
 const RATE_WINDOW: Duration = Duration::from_secs(1);
 const MAX_ATTEMPTS: u32 = 3;
@@ -37,18 +37,12 @@ pub(crate) struct CitedPaper {
 }
 
 #[derive(Deserialize)]
-struct ReferenceList {
+struct CitingPaper {
     /// Null when the publisher keeps the list back.
-    data: Option<Vec<ListedReference>>,
+    references: Option<Vec<ListedPaper>>,
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct ListedReference {
-    cited_paper: ListedPaper,
-}
-
-#[derive(Deserialize)]
+#[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct ListedPaper {
     title: Option<String>,
@@ -56,12 +50,12 @@ struct ListedPaper {
     external_ids: Option<ExternalIds>,
 }
 
-#[derive(Deserialize)]
+#[derive(Serialize, Deserialize)]
 struct ListedAuthor {
     name: Option<String>,
 }
 
-#[derive(Default, Deserialize)]
+#[derive(Default, Serialize, Deserialize)]
 struct ExternalIds {
     #[serde(rename = "DOI")]
     doi: Option<String>,
@@ -70,6 +64,14 @@ struct ExternalIds {
     /// The number Microsoft Academic gave the paper. OpenAlex took these over as Work IDs.
     #[serde(rename = "MAG")]
     mag: Option<String>,
+}
+
+/// What Semantic Scholar knows the paper by.
+fn id_of(paper: &Identifier) -> String {
+    match paper {
+        Identifier::Doi(doi) => format!("DOI:{doi}"),
+        Identifier::ArxivId(id) => format!("ARXIV:{id}"),
+    }
 }
 
 impl From<ListedPaper> for CitedPaper {
@@ -140,37 +142,93 @@ impl Core {
     }
 
     /// What the paper cites, as far as Semantic Scholar knows; empty when it does not know the
-    /// paper.
+    /// paper. The lists of `others` are asked for with it and kept until they are wanted.
     pub(crate) async fn semantic_scholar_references(
         &self,
         key: &Secret<String>,
         paper: &Identifier,
+        others: &[Identifier],
     ) -> Result<Vec<CitedPaper>, CoreError> {
-        let paper = match paper {
-            Identifier::Doi(doi) => format!("DOI:{doi}"),
-            Identifier::ArxivId(id) => format!("ARXIV:{id}"),
-        };
-        let query = [
-            ("fields", "title,authors,externalIds"),
-            ("limit", MAX_REFERENCES),
-        ];
-        let body = self
-            .ask_semantic_scholar(key, &format!("paper/{paper}/references"), &query)
+        let library = self.library()?;
+        let pool = library.store.pool();
+        let own = id_of(paper);
+        let kept: Vec<String> = sqlx::query_scalar("SELECT paper FROM semantic_scholar_lists")
+            .fetch_all(pool)
             .await?;
-        let Some(body) = body else {
-            return Ok(Vec::new());
+        if !kept.contains(&own) {
+            let mut asked = vec![own.clone()];
+            for id in others.iter().map(id_of) {
+                if !asked.contains(&id) && !kept.contains(&id) {
+                    asked.push(id);
+                }
+            }
+            asked.truncate(MAX_PAPERS);
+            let lists = self.ask_for_lists(key, asked).await?;
+            let mut tx = library.store.begin().await?;
+            for (id, list) in lists {
+                sqlx::query("INSERT OR REPLACE INTO semantic_scholar_lists (paper, cited) VALUES (?, ?)")
+                    .bind(id)
+                    .bind(serde_json::to_string(&list)?)
+                    .execute(&mut *tx)
+                    .await?;
+            }
+            tx.commit().await?;
+        }
+        let list: Option<String> =
+            sqlx::query_scalar("SELECT cited FROM semantic_scholar_lists WHERE paper = ?")
+                .bind(&own)
+                .fetch_optional(pool)
+                .await?;
+        let list: Vec<ListedPaper> = match list {
+            Some(list) => serde_json::from_str(&list)?,
+            None => Vec::new(),
         };
-        let list: ReferenceList = serde_json::from_str(&body).map_err(|e| {
-            CoreError::SemanticScholar(format!(
-                "the Semantic Scholar response did not have the expected shape: {e}"
-            ))
-        })?;
-        Ok(list
-            .data
-            .unwrap_or_default()
-            .into_iter()
-            .map(|reference| reference.cited_paper.into())
-            .collect())
+        Ok(list.into_iter().map(CitedPaper::from).collect())
+    }
+
+    pub(crate) async fn forget_semantic_scholar_list(
+        &self,
+        paper: &Identifier,
+    ) -> Result<(), CoreError> {
+        sqlx::query("DELETE FROM semantic_scholar_lists WHERE paper = ?")
+            .bind(id_of(paper))
+            .execute(self.library()?.store.pool())
+            .await?;
+        Ok(())
+    }
+
+    /// The lists of the first of these papers, as many as one answer can carry.
+    async fn ask_for_lists(
+        &self,
+        key: &Secret<String>,
+        mut papers: Vec<String>,
+    ) -> Result<Vec<(String, Vec<ListedPaper>)>, CoreError> {
+        let fields = "references.title,references.authors,references.externalIds";
+        loop {
+            let ids = serde_json::json!({ "ids": papers });
+            let body = self
+                .ask_semantic_scholar(key, "paper/batch", &[("fields", fields)], Some(&ids))
+                .await?;
+            let Some(body) = body else {
+                // How large an answer would be is only known when it is refused, which it also is
+                // when none of the papers is known.
+                if papers.len() == 1 {
+                    return Ok(vec![(papers.remove(0), Vec::new())]);
+                }
+                papers.truncate(papers.len() / 2);
+                tokio::time::sleep(RATE_WINDOW).await;
+                continue;
+            };
+            let answers: Vec<Option<CitingPaper>> = serde_json::from_str(&body).map_err(|e| {
+                CoreError::SemanticScholar(format!(
+                    "the Semantic Scholar response did not have the expected shape: {e}"
+                ))
+            })?;
+            let lists = answers
+                .into_iter()
+                .map(|paper| paper.and_then(|paper| paper.references).unwrap_or_default());
+            return Ok(papers.into_iter().zip(lists).collect());
+        }
     }
 
     /// Fails with `KeyRejected` when Semantic Scholar rejects the key.
@@ -179,17 +237,18 @@ impl Core {
         key: &Secret<String>,
     ) -> Result<(), CoreError> {
         let any_paper = "paper/ARXIV:1706.03762";
-        self.ask_semantic_scholar(key, any_paper, &[("fields", "title")])
+        self.ask_semantic_scholar(key, any_paper, &[("fields", "title")], None)
             .await?;
         Ok(())
     }
 
-    /// `None` when there is no such paper.
+    /// `None` when there is no such paper, or when a request with a body is refused as it is.
     async fn ask_semantic_scholar(
         &self,
         key: &Secret<String>,
         path: &str,
         query: &[(&str, &str)],
+        body: Option<&serde_json::Value>,
     ) -> Result<Option<String>, CoreError> {
         let unreachable = |e: reqwest::Error| {
             CoreError::Network(format!(
@@ -211,8 +270,11 @@ impl Core {
         let mut attempt = 1;
         loop {
             self.count_request_to_semantic_scholar().await?;
-            let response = http
-                .get(url.clone())
+            let request = match body {
+                Some(body) => http.post(url.clone()).json(body),
+                None => http.get(url.clone()),
+            };
+            let response = request
                 .header("x-api-key", key.expose())
                 .send()
                 .await
@@ -225,6 +287,7 @@ impl Core {
             }
             return match status {
                 StatusCode::NOT_FOUND => Ok(None),
+                StatusCode::BAD_REQUEST if body.is_some() => Ok(None),
                 StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => {
                     Err(CoreError::KeyRejected("Semantic Scholar"))
                 }

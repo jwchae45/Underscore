@@ -519,7 +519,29 @@ impl OpenAlex<'_> {
         let Some(key) = self.core.credentials().semantic_scholar_key()? else {
             return Ok(Asked::OpenAlex);
         };
-        let identifier = match own {
+        if let Some(identifier) = self.identifier_of(paper_key, own).await? {
+            let mut others = Vec::new();
+            for other in self.core.extraction().not_asked_of_semantic_scholar().await? {
+                let work = self.cached_work(&other).await?;
+                others.extend(self.identifier_of(&other, work).await?);
+            }
+            let listed = self
+                .core
+                .semantic_scholar_references(&key, &identifier, &others)
+                .await?;
+            resolver::use_semantic_scholar(self, listed, bibliography).await?;
+            self.core.forget_semantic_scholar_list(&identifier).await?;
+        }
+        Ok(Asked::SemanticScholarToo)
+    }
+
+    /// `own` is the paper in OpenAlex.
+    async fn identifier_of(
+        &self,
+        paper_key: &str,
+        own: Option<Work>,
+    ) -> Result<Option<Identifier>, CoreError> {
+        Ok(match own {
             Some(work) => work.identifiers().into_iter().next(),
             None => self
                 .core
@@ -527,15 +549,7 @@ impl OpenAlex<'_> {
                 .get(paper_key)
                 .await?
                 .and_then(|paper| paper.identity.identifier()),
-        };
-        if let Some(identifier) = identifier {
-            let listed = self
-                .core
-                .semantic_scholar_references(&key, &identifier)
-                .await?;
-            resolver::use_semantic_scholar(self, listed, bibliography).await?;
-        }
-        Ok(Asked::SemanticScholarToo)
+        })
     }
 
     /// Every provisional paper is looked up, and promoted when it is found, until OpenAlex can no
