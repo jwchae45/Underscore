@@ -6,6 +6,7 @@ import type { Project } from "@/lib/types"
 import { useAppStore } from "@/stores/app-store"
 import { usePaneStore, useReaderStore } from "@/stores/reader-store"
 import { inOrder, splitWith } from "@/stores/tab-groups"
+import { UpdateButton } from "@/components/update-button"
 import { TabBar } from "./tab-bar"
 
 export function TopBar({ project }: { project: Project }) {
@@ -45,6 +46,7 @@ export function TopBar({ project }: { project: Project }) {
       <IconButton onClick={() => setExportOpen(true)} disabled={!isPaperOpen} label={t("nav.export")}>
         <Download />
       </IconButton>
+      <UpdateButton />
       <IconButton onClick={() => openSettings()} label={t("nav.settings")}>
         <Settings />
       </IconButton>

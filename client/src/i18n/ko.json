@@ -592,5 +592,10 @@
     "enlarge": "다이어그램 확대",
     "zoomIn": "확대",
     "zoomOut": "축소"
+  },
+  "update": {
+    "look": "업데이트 확인",
+    "none": "최신 버전입니다.",
+    "restart": "다시 시작해서 {{version}} 쓰기"
   }
 }

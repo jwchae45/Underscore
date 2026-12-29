@@ -17,6 +17,7 @@
       "../../target/release/underscore-mcp.exe": "underscore-mcp.exe",
       "../../core/native/pdfium/win-x64/bin/pdfium.dll": "pdfium.dll",
       "../../core/native/pdfium/win-x64/LICENSE": "licenses/pdfium/LICENSE",
+      "../../core/native/pdfium/win-x64/licenses/": "licenses/pdfium/parts/",
       "../../core/native/ocr/win-x64/onnxruntime.dll": "onnxruntime.dll",
       "../../core/native/ocr/win-x64/onnxruntime_providers_webgpu.dll": "onnxruntime_providers_webgpu.dll",
       "../../core/native/ocr/win-x64/dxcompiler.dll": "dxcompiler.dll",

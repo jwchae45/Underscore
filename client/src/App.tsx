@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next"
 import { RefreshCw } from "lucide-react"
 import type { Project } from "@/lib/types"
 import { useAppStore } from "@/stores/app-store"
+import { useUpdateStore } from "@/stores/update-store"
 import { BASE_FONT_SIZE_PX, useZoomStore } from "@/stores/zoom-store"
 import { isImeComposing } from "@/lib/keyboard"
 import { loadPrefs } from "@/lib/prefs"
@@ -63,6 +64,9 @@ export default function App() {
     useZoomStore.getState().setLevel(loadPrefs().zoomLevel)
     void boot().finally(() => requestAnimationFrame(() => void loadWorkspace()))
   }, [boot])
+
+  // Without a network nobody has to hear of it.
+  useEffect(() => void useUpdateStore.getState().look(), [])
 
   useEffect(() => {
     applyDocumentZoom(zoomLevel)

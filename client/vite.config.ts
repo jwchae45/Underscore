@@ -13,6 +13,8 @@ export default defineConfig({
   },
   define: { __APP_VERSION__: JSON.stringify(packageJson.version) },
 
+  build: { license: { fileName: "licenses.md" } },
+
   // Vite would clear the errors of Rust from the terminal.
   clearScreen: false,
   server: {

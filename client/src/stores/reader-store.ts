@@ -327,6 +327,22 @@ function createReaderStore(): ReaderStore {
       return get().paper?.paper_key === paper.paper_key ? marks : null
     }
 
+    let finishing: { draft: TextDraft; done: Promise<void> } | null = null
+    async function finish(textDraft: TextDraft, paper_key: string) {
+      const { textBoxes } = get()
+      const { id, ...written } = textDraft
+      const old = textBoxes.find((box) => box.id === id)
+      const isSame = old && old.text === written.text && old.size_pt === written.size_pt && old.color === written.color
+      if (written.text.trim() === "") {
+        if (id) await api.deleteTextBox(id)
+      } else if (id) {
+        if (!isSame) await api.editTextBox(id, { paper_key, ...written })
+      } else await api.createTextBox({ paper_key, ...written })
+      await get().reloadMarks()
+      // Only now, so that the text does not vanish for a moment.
+      set((s) => (s.textDraft === textDraft ? { textDraft: null } : s))
+    }
+
     /** One after the other, because a key that is held asks for the next step before this one is stored. */
     function walk(direction: "back" | "forth"): Promise<void> {
       const walked = lastWalk.then(async () => {
@@ -615,20 +631,15 @@ function createReaderStore(): ReaderStore {
         lastLook = { size_pt: next.size_pt, color: next.color }
         set({ textDraft: next })
       },
-      finishText: async () => {
-        const { textDraft, textBoxes, paper } = get()
-        if (!textDraft || !paper) return
-        const { id, ...written } = textDraft
-        const old = textBoxes.find((box) => box.id === id)
-        const isSame = old && old.text === written.text && old.size_pt === written.size_pt && old.color === written.color
-        if (written.text.trim() === "") {
-          if (id) await api.deleteTextBox(id)
-        } else if (id) {
-          if (!isSame) await api.editTextBox(id, { paper_key: paper.paper_key, ...written })
-        } else await api.createTextBox({ paper_key: paper.paper_key, ...written })
-        await get().reloadMarks()
-        // Only now, so that the text does not vanish for a moment.
-        set((s) => (s.textDraft === textDraft ? { textDraft: null } : s))
+      finishText: () => {
+        const { textDraft, paper } = get()
+        if (!textDraft || !paper) return Promise.resolve()
+        // It is left and finished by a button in the same moment, and a new one would be made twice.
+        if (finishing?.draft !== textDraft) {
+          const done = finish(textDraft, paper.paper_key).finally(() => (finishing = null))
+          finishing = { draft: textDraft, done }
+        }
+        return finishing.done
       },
       storeText: async ({ id, created_at: _, updated_at: __, ...box }) => {
         await api.editTextBox(id, box)
@@ -656,6 +667,18 @@ function createReaderStore(): ReaderStore {
 }
 
 const STORES: Record<Pane, ReaderStore> = { left: createReaderStore(), right: createReaderStore() }
+
+/** Before the app ends by itself: what is typed in either pane, and the places that are read. */
+export async function storeWhatIsWritten() {
+  // Names and memos are stored when their field is left.
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+  for (const store of Object.values(STORES)) {
+    const { finishText, saveNoteDraft, tabId, paper, place } = store.getState()
+    await finishText()
+    await saveNoteDraft()
+    if (tabId && paper) await useAppStore.getState().leaveAt(tabId, place.top)
+  }
+}
 
 void api.onBackgroundRead((read) => {
   for (const store of Object.values(STORES)) void store.getState().showRead(read).catch(() => {})

@@ -5,6 +5,7 @@ import { Failure } from "@/components/failure"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Dropdown } from "@/components/ui/dropdown"
+import { UpdateButton } from "@/components/update-button"
 import { IconButton } from "@/components/ui/icon-button"
 import { personName } from "@/lib/format"
 import { loadPrefs, savePrefs, type ProjectOrder } from "@/lib/prefs"
@@ -167,6 +168,7 @@ export function HomeScreen() {
               </IconButton>
             </div>
           )}
+          <UpdateButton />
           <IconButton label={t("nav.settings")} onClick={() => openSettings()}>
             <Settings />
           </IconButton>

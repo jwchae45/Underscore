@@ -21,6 +21,17 @@ jobs:
           cache-dependency-path: client/package-lock.json
       - run: scripts/fetch-pdfium.sh win-x64 && scripts/fetch-ocr.sh win-x64
         shell: bash
+      - name: Collect the licences of the Rust packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $name = 'cargo-about-0.9.3-x86_64-pc-windows-msvc'
+          gh release download 0.9.3 --repo EmbarkStudios/cargo-about --pattern "$name.tar.gz" --dir $env:RUNNER_TEMP
+          if ((Get-FileHash "$env:RUNNER_TEMP/$name.tar.gz").Hash -ne '9E2942533EF1C592C4A70BDB384CAE1550A3F5FC9AE40379B6662E3D2F16FE02') { throw 'another file than expected' }
+          tar -xzf "$env:RUNNER_TEMP/$name.tar.gz" -C $env:RUNNER_TEMP
+          & "$env:RUNNER_TEMP/$name/cargo-about.exe" generate --workspace --locked --fail `
+            -c .github/licenses/about.toml -o target/rust-licenses.txt .github/licenses/about.hbs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Import the signing certificate
         env:
           CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
@@ -31,8 +42,16 @@ jobs:
           $password = ConvertTo-SecureString $env:PASSWORD -AsPlainText -Force
           $certificate = Import-PfxCertificate -FilePath $pfx -Password $password -CertStoreLocation Cert:\CurrentUser\My
           Export-Certificate -Cert $certificate -FilePath "$env:RUNNER_TEMP/Underscore.cer"
-          @{ bundle = @{ createUpdaterArtifacts = $true; windows = @{ certificateThumbprint = $certificate.Thumbprint; digestAlgorithm = 'sha256' } } } |
-            ConvertTo-Json -Depth 3 | Set-Content "$env:RUNNER_TEMP/signing.json"
+          @{
+            bundle = @{
+              createUpdaterArtifacts = $true
+              windows = @{ certificateThumbprint = $certificate.Thumbprint; digestAlgorithm = 'sha256' }
+              resources = @{
+                '../../target/rust-licenses.txt' = 'licenses/Rust-packages.txt'
+                '../dist/licenses.md' = 'licenses/JavaScript-packages.md'
+              }
+            }
+          } | ConvertTo-Json -Depth 4 | Set-Content "$env:RUNNER_TEMP/signing.json"
       - run: npm ci
         working-directory: client
       - run: npx tauri build --config "$env:RUNNER_TEMP/signing.json"

@@ -606,5 +606,10 @@
     "enlarge": "Enlarge the diagram",
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out"
+  },
+  "update": {
+    "look": "Look for updates",
+    "none": "This is the newest version.",
+    "restart": "Restart to use {{version}}"
   }
 }

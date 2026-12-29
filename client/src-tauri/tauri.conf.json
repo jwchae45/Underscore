@@ -38,6 +38,7 @@
       "../../LICENSE": "licenses/Underscore-LICENSE.txt",
       "../src/components/ui/LICENSE.md": "licenses/shadcn-LICENSE.txt",
       "../../core/assets/fonts/OFL.txt": "licenses/NotoSansKR-OFL.txt",
+      "../src/assets/fonts/KaTeX-OFL.txt": "licenses/KaTeX-fonts-OFL.txt",
       "../src/assets/fonts/pretendard/LICENSE.txt": "licenses/Pretendard-LICENSE.txt",
       "../../core/assets/ocr/letters-LICENSE.txt": "licenses/OCR-letters-LICENSE.txt",
       "../../core/assets/repositories-LICENSE.txt": "licenses/Repositories-LICENSE.txt"
