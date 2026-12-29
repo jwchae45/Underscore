@@ -155,7 +155,7 @@ function Call({ call: { at: id, app, tool, arguments: given, error, milliseconds
           {undo === "done" && <span className="shrink-0 rounded bg-muted px-1.5 text-muted-foreground">{t("mcp.undone")}</span>}
           <span className="shrink-0 truncate text-muted-foreground">{app ?? t("mcp.unknownApp")}</span>
           <span className="w-16 shrink-0 text-right tabular-nums text-muted-foreground">{milliseconds} ms</span>
-          <span className="flex w-row-target shrink-0 justify-center">
+          <span className="flex size-row-target shrink-0 justify-center">
             {undo === "possible" && (
               <IconButton
                 size="row"
