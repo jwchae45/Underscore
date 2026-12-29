@@ -82,7 +82,7 @@ export function ResourcesSection({ draft, edit }: DraftProps) {
         </div>
         {state !== null && state.pages_left > 0 && (
           <p role="status" className="pt-2 text-label tabular-nums text-muted-foreground">
-            {t(statusOf(state), { count: state.pages_left })}
+            {t(statusOf(state), { count: state.pages_left, what: state.kind && t(`resources.kinds.${state.kind}`) })}
           </p>
         )}
       </div>

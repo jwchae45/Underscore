@@ -197,10 +197,16 @@
     "waiting_one": "Goes on when the translation model leaves the memory. {{count}} page left in this paper",
     "waiting_other": "Goes on when the translation model leaves the memory. {{count}} pages left in this paper",
     "onBattery": "Read papers ahead on battery too",
-    "reading_one": "Reading ahead, {{count}} page of this paper left",
-    "reading_other": "Reading ahead, {{count}} pages of this paper left",
+    "reading_one": "{{what}}. {{count}} page of this paper left",
+    "reading_other": "{{what}}. {{count}} pages of this paper left",
     "resting_one": "Goes on when plugged in, {{count}} page of this paper left",
-    "resting_other": "Goes on when plugged in, {{count}} pages of this paper left"
+    "resting_other": "Goes on when plugged in, {{count}} pages of this paper left",
+    "kinds": {
+      "scan": "Reading scanned pages",
+      "places": "Looking for formulas and figures",
+      "meanings": "Preparing the semantic search",
+      "formulas": "Reading formulas as LaTeX"
+    }
   },
   "scans": {
     "meaning": "Semantic search",
