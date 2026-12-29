@@ -167,6 +167,16 @@ impl Translations<'_> {
         .await
     }
 
+    /// The terms of the list and of the user that stand on a page, in the order of its text.
+    pub async fn terms_on(&self, paper_key: &str, page: i32) -> Result<Vec<Term>, CoreError> {
+        let pages = self.core.find().pages(paper_key).await?;
+        let page = usize::try_from(page - 1).ok().and_then(|at| pages.get(at));
+        let lines = page.into_iter().flat_map(|page| page.split('\n'));
+        let lines = lines.map(str::to_owned).collect();
+        let text = self.core.find().running_text(paper_key, lines).await?;
+        Ok(terms_of(&places_in(&text, &self.core.vocabulary().words()?)))
+    }
+
     pub async fn choice(&self) -> Result<TranslationChoice, CoreError> {
         self.core.translation_choice().await
     }

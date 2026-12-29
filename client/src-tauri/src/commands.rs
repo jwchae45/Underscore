@@ -25,7 +25,7 @@ use underscore_core::background::BackgroundState;
 use underscore_core::ai_apps::AiApps;
 use underscore_core::mcp::{McpCall, McpChoice};
 use underscore_core::ocr::{
-    Answers, CorrectedWords, FloatArea, Formula, Gpu, LocalModel, ModelChoice, ModelKind, ModelView, OcrChoice, OcrModel, Offers, PageArea, PageFormulas, Performance, Presence, Purpose, ResourceState, ScannedPage, ServiceKey, Translated, TranslationChoice,
+    Answers, CorrectedWords, FloatArea, Formula, Gpu, LocalModel, ModelChoice, ModelKind, ModelView, OcrChoice, OcrModel, Offers, PageArea, PageFormulas, Performance, Presence, Purpose, ResourceState, ScannedPage, ServiceKey, Term, Translated, TranslationChoice,
 };
 use underscore_core::openalex::model::WorkSummary;
 use underscore_core::openalex::{OpenAlexBudget, OpenAlexStatus, PromotionOutcome, WorkQuery, WorkSearch};
@@ -613,6 +613,11 @@ pub async fn mcp_calls(state: State<'_, AppState>, before: Option<String>, most:
 }
 
 #[tauri::command(rename_all = "snake_case")]
+pub async fn mcp_undo(state: State<'_, AppState>, at: String) -> Cmd<()> {
+    Ok(state.core.undo_mcp_call(&at).await?)
+}
+
+#[tauri::command(rename_all = "snake_case")]
 pub async fn mcp_clear(state: State<'_, AppState>) -> Cmd<()> {
     Ok(state.core.mcp().clear()?)
 }
@@ -651,6 +656,11 @@ pub async fn translation_end(state: State<'_, AppState>) -> Cmd<()> {
 #[tauri::command(rename_all = "snake_case")]
 pub fn translation_stop(state: State<'_, AppState>) {
     state.core.translations().stop();
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn page_terms(state: State<'_, AppState>, paper_key: String, page: i32) -> Cmd<Vec<Term>> {
+    Ok(state.core.translations().terms_on(&paper_key, page).await?)
 }
 
 #[tauri::command]
@@ -1519,6 +1529,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         ai_apps,
         claude_desktop_connect,
         mcp_calls,
+        mcp_undo,
         mcp_clear,
         model_offers,
         model_chosen,
@@ -1540,6 +1551,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         set_service_key,
         clear_service_key,
         vocabulary,
+        page_terms,
         vocabulary_listed,
         vocabulary_put,
         vocabulary_remove,

@@ -13,9 +13,11 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react"
+import { GlossaryPanel } from "@/components/glossary/glossary-panel"
 import { McpPanel } from "@/components/mcp/mcp-panel"
 import { Button } from "@/components/ui/button"
 import * as api from "@/lib/api"
+import { TermsIcon } from "@/lib/icons"
 import { isImeComposing, isTextInput } from "@/lib/keyboard"
 import { loadAndApplyTheme } from "@/lib/theme"
 import { cn } from "@/lib/utils"
@@ -44,6 +46,7 @@ const SECTIONS: { id: SettingsSection; icon: LucideIcon; isEager?: true }[] = [
   { id: "storage", icon: HardDrive },
   { id: "sources", icon: GraduationCap },
   { id: "translation", icon: Languages, isEager: true },
+  { id: "glossary", icon: TermsIcon },
   { id: "models", icon: Cpu, isEager: true },
   { id: "mcp", icon: Plug, isEager: true },
   { id: "developer", icon: Wrench },
@@ -99,6 +102,8 @@ export function SettingsView({ section }: { section: SettingsSection }) {
         return <SourcesSection {...draftProps} />
       case "translation":
         return <TranslationSection />
+      case "glossary":
+        return <GlossaryPanel />
       case "models":
         return <ModelsSection {...draftProps} />
       case "mcp":

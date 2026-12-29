@@ -282,6 +282,11 @@ impl Core {
             .unwrap_or_else(|p| p.into_inner()) = location;
     }
 
+    /// The folder of the library that is open.
+    pub fn papers_dir(&self) -> Result<PathBuf, CoreError> {
+        Ok(self.library()?.layout.papers_dir().to_owned())
+    }
+
     pub(crate) fn library(&self) -> Result<Arc<Library>, CoreError> {
         self.inner
             .library

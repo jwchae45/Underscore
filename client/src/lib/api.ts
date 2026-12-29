@@ -157,6 +157,8 @@ export const mcpChoice = () => call<T.McpChoice>("mcp_choice")
 export const mcpChoose = (choice: T.McpChoice) => call<void>("mcp_choose", { choice })
 /** The newest first, only those before a time when one is given. */
 export const mcpCalls = (before: string | null, most: number) => call<T.McpCall[]>("mcp_calls", { before, most })
+/** Takes back what the call of that time did, and nothing after it. */
+export const mcpUndo = (at: string) => call<void>("mcp_undo", { at })
 export const mcpClear = () => call<void>("mcp_clear")
 /** The models of a repository on Hugging Face, named as `owner/name` or by the address of its page. */
 export const modelOffers = (repository: string) => call<T.ModelOffers>("model_offers", { repository })
@@ -184,6 +186,8 @@ export const serviceKeyStatus = (key: T.ServiceKey) => call<T.KeyStatus>("servic
 export const setServiceKey = (key: T.ServiceKey, value: string) => call<void>("set_service_key", { key, value })
 export const clearServiceKey = (key: T.ServiceKey) => call<void>("clear_service_key", { key })
 
+/** The terms that stand on a page, in the order of its text. */
+export const pageTerms = (paperKey: string, page: number) => call<T.Term[]>("page_terms", { paper_key: paperKey, page })
 /** The terms that come with the app. */
 export const vocabularyListed = () => call<T.Word[]>("vocabulary_listed")
 export const vocabulary = () => call<T.Vocabulary>("vocabulary")

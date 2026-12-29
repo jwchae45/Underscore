@@ -491,6 +491,7 @@ export interface McpCall {
   arguments: Record<string, unknown>
   error: string | null
   milliseconds: number
+  undo: "impossible" | "possible" | "done"
 }
 export type ModelPurpose = "meanings" | "translation"
 
@@ -527,6 +528,8 @@ export interface TranslationChoice {
   /** The address of a server of the user, up to `/chat/completions`. */
   endpoint: string
 }
+/** `at` is which word of the text it begins at. */
+export interface Term { at: number; word: Word }
 export interface Word {
   english: string
   /** `english (sound)` for a term that stays English in a translation. */

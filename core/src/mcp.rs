@@ -3,6 +3,7 @@
 use crate::error::{io_at, CoreError};
 use crate::facade::Core;
 use crate::papers::fs::atomic_write;
+use crate::undo::RowChange;
 use crate::util::now;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -21,6 +22,8 @@ const DENIED_AT_FIRST: [&str; 4] = [
 ];
 const CHOICE_FILE: &str = "mcp.json";
 const LOG_DIR: &str = "mcp-log";
+/// Beside the days of the log.
+const UNDONE_FILE: &str = "undone.json";
 
 /// It is not kept in the library, which another machine may use too.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -60,6 +63,36 @@ pub struct McpCall {
     pub arguments: Value,
     pub error: Option<String>,
     pub milliseconds: u64,
+    /// What it did to the library. Left out of what [`Mcp::calls`] gives, which only says whether
+    /// it can be undone.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub changes: Vec<RowChange>,
+    /// The papers folder that it changed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub library: Option<PathBuf>,
+    #[serde(default)]
+    pub undo: Undo,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Undo {
+    /// It changed nothing that can be brought back.
+    #[default]
+    Impossible,
+    Possible,
+    Done,
+}
+
+/// A call whose changes the user has taken back.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Undone {
+    /// Of the call, which it is known by.
+    pub at: String,
+    pub app: Option<String>,
+    pub tool: String,
+    /// The AI app has been told.
+    is_told: bool,
 }
 
 pub struct Mcp {
@@ -70,6 +103,30 @@ pub struct Mcp {
 impl Core {
     pub fn mcp(&self) -> Mcp {
         Mcp::new(&self.config().app_config_dir)
+    }
+
+    /// Takes back what one call did, and nothing that came after it. Fails with `ChangedSince` when
+    /// that was changed again, and with `InvalidInput` when the call is not in the log any more, was
+    /// undone already or changed another library.
+    pub async fn undo_mcp_call(&self, at: &str) -> Result<(), CoreError> {
+        let mcp = self.mcp();
+        let call = mcp.call(at)?.filter(|call| !call.changes.is_empty());
+        let here = self.papers_dir()?;
+        let call = call
+            .filter(|call| call.library.as_ref() == Some(&here))
+            .ok_or_else(|| CoreError::InvalidInput("this call cannot be undone".to_owned()))?;
+        let mut undone = mcp.undone()?;
+        if undone.iter().any(|one| one.at == at) {
+            return Err(CoreError::InvalidInput("it is undone already".to_owned()));
+        }
+        self.take_back(&call.changes).await?;
+        undone.push(Undone {
+            at: call.at,
+            app: call.app,
+            tool: call.tool,
+            is_told: false,
+        });
+        mcp.write_undone(&undone)
     }
 }
 
@@ -96,27 +153,14 @@ impl Mcp {
         self.forget(choice.log_days)
     }
 
-    pub fn keep(
-        &self,
-        app: Option<String>,
-        tool: String,
-        arguments: Value,
-        error: Option<String>,
-        took: std::time::Duration,
-    ) -> Result<(), CoreError> {
+    /// `at` is set here.
+    pub fn keep(&self, call: McpCall) -> Result<(), CoreError> {
         let days = self.choice()?.log_days;
         self.forget(days)?;
         if days == 0 {
             return Ok(());
         }
-        let mut line = serde_json::to_vec(&McpCall {
-            at: now(),
-            app,
-            tool,
-            arguments,
-            error,
-            milliseconds: took.as_millis() as u64,
-        })?;
+        let mut line = serde_json::to_vec(&McpCall { at: now(), ..call })?;
         line.push(b'\n');
         std::fs::create_dir_all(&self.log_dir).map_err(|e| io_at(&self.log_dir, e))?;
         let path = self.file_of(today());
@@ -146,7 +190,60 @@ impl Mcp {
             }
         }
         calls.truncate(most);
+        let undone = self.undone()?;
+        for call in &mut calls {
+            let is_undone = undone.iter().any(|one| one.at == call.at);
+            call.undo = match (std::mem::take(&mut call.changes).is_empty(), is_undone) {
+                (true, _) => Undo::Impossible,
+                (_, true) => Undo::Done,
+                _ => Undo::Possible,
+            };
+        }
         Ok(calls)
+    }
+
+    fn call(&self, at: &str) -> Result<Option<McpCall>, CoreError> {
+        let Some(day) = at.get(..10).and_then(day_of) else {
+            return Ok(None);
+        };
+        let path = self.file_of(day);
+        let text = match std::fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(io_at(&path, e)),
+        };
+        let kept = text.lines().map(serde_json::from_str::<McpCall>);
+        Ok(kept.flatten().find(|call| call.at == at))
+    }
+
+    fn undone(&self) -> Result<Vec<Undone>, CoreError> {
+        let path = self.log_dir.join(UNDONE_FILE);
+        match std::fs::read(&path) {
+            Ok(bytes) => Ok(serde_json::from_slice(&bytes)?),
+            Err(e) if e.kind() == ErrorKind::NotFound => Ok(Vec::new()),
+            Err(e) => Err(io_at(&path, e)),
+        }
+    }
+
+    fn write_undone(&self, undone: &[Undone]) -> Result<(), CoreError> {
+        let path = self.log_dir.join(UNDONE_FILE);
+        atomic_write(&path, &serde_json::to_vec_pretty(undone)?)
+    }
+
+    /// The calls of an AI app that the user has taken back since it was told last.
+    pub fn news_for(&self, app: Option<&str>) -> Result<Vec<Undone>, CoreError> {
+        let mut undone = self.undone()?;
+        let mut news = Vec::new();
+        for one in &mut undone {
+            if !one.is_told && one.app.as_deref() == app {
+                one.is_told = true;
+                news.push(one.clone());
+            }
+        }
+        if !news.is_empty() {
+            self.write_undone(&undone)?;
+        }
+        Ok(news)
     }
 
     pub fn clear(&self) -> Result<(), CoreError> {
@@ -165,8 +262,7 @@ impl Mcp {
         };
         let day = |file: std::fs::DirEntry| {
             let name = file.file_name().into_string().ok()?;
-            let day = name.strip_suffix(".jsonl")?;
-            Date::parse(day, format_description!("[year]-[month]-[day]")).ok()
+            day_of(name.strip_suffix(".jsonl")?)
         };
         Ok(files.flatten().filter_map(day).collect())
     }
@@ -182,8 +278,23 @@ impl Mcp {
                 _ => {}
             }
         }
-        Ok(())
+        let mut undone = self.undone()?;
+        let all = undone.len();
+        undone.retain(|one| {
+            one.at
+                .get(..10)
+                .and_then(day_of)
+                .is_some_and(|day| day >= first)
+        });
+        match undone.len() < all {
+            true => self.write_undone(&undone),
+            false => Ok(()),
+        }
     }
+}
+
+fn day_of(day: &str) -> Option<Date> {
+    Date::parse(day, format_description!("[year]-[month]-[day]")).ok()
 }
 
 fn today() -> Date {

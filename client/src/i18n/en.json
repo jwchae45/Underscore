@@ -44,7 +44,8 @@
     "duplicate_tag": "There is a tag with this name already.",
     "unsupported_page": "Not exported: marks cannot be put in the exact place on page {{page}} of this PDF.",
     "missing_letter": "Not exported: the font {{font}} does not have the letter {{letter}} ({{code}}) of the note \"{{note}}\".",
-    "export_destination_is_source": "The paper itself cannot be overwritten. Choose another name or place."
+    "export_destination_is_source": "The paper itself cannot be overwritten. Choose another name or place.",
+    "changed_since": "This was changed again since, so it cannot be undone on its own."
   },
   "keys": {
     "label": "API key",
@@ -417,6 +418,7 @@
       "storage": "Storage",
       "sources": "Paper data",
       "translation": "Translation",
+      "glossary": "Glossary",
       "models": "Local models",
       "mcp": "MCP",
       "developer": "Developer tools"
@@ -598,7 +600,9 @@
       "delete_project": "Delete a project",
       "fetch_paper": "Download a PDF",
       "export_pdf": "Export a PDF"
-    }
+    },
+    "undo": "Undo this change",
+    "undone": "Undone"
   },
   "notion": {
     "onlyInOther": "Some papers are only in the database in use now. Open them first to have them on this computer.",
@@ -629,44 +633,7 @@
   "translation": {
     "toggle": "Drag to translate",
     "title": "Translation",
-    "copy": "Copy the translation",
-    "loading": "Loading the translation model.",
-    "select": "Select text in the paper to translate it.",
-    "off": "The translation is off.",
-    "noTerms": "The text has none of the listed terms."
-  },
-  "vocabulary": {
-    "view": "Terms to show",
-    "here": "This text",
-    "own": "My vocabulary",
-    "none": "The vocabulary is empty. Add a term or star one.",
-    "add": "Add a term",
-    "edit": "Edit the term",
-    "star": "Star",
-    "unstar": "Remove the star",
-    "english": "English",
-    "korean": "Korean",
-    "sound": "Korean pronunciation (optional)",
-    "stays": "Keep the English in translations",
-    "more": "File of the vocabulary",
-    "export": "Export and keep in sync…",
-    "take": "Add another vocabulary…",
-    "unlink": "Stop the sync",
-    "linked": "In sync: {{name}}",
-    "differs": "The synced file {{name}} differs from the vocabulary.",
-    "missing": "The synced file {{name}} is missing.",
-    "takeLinked": "Add the terms of the file",
-    "writeLinked": "Overwrite the file",
-    "writeAgain": "Export again",
-    "conflicts": "Terms that differ",
-    "conflictsHint": "The two vocabularies have different Korean. Choose for each term what to keep.",
-    "mine": "My vocabulary",
-    "theirs": "The other one",
-    "both": "Both",
-    "write": "Write my own",
-    "apply": "Add",
-    "listed": "Built-in",
-    "seek": "Search the built-in terms"
+    "copy": "Copy the translation"
   },
   "translator": {
     "who": "Who translates",
@@ -778,5 +745,41 @@
     "look": "Look for updates",
     "none": "This is the newest version.",
     "restart": "Restart to use {{version}} (about 30 s)"
+  },
+  "glossary": {
+    "view": "Terms to show",
+    "none": "No term is found.",
+    "add": "Add a term",
+    "edit": "Edit the term",
+    "star": "Star",
+    "unstar": "Remove the star",
+    "english": "English",
+    "korean": "Korean",
+    "sound": "Korean pronunciation (optional)",
+    "stays": "Keep the English in translations",
+    "export": "Export and keep in sync…",
+    "take": "Add another glossary…",
+    "unlink": "Stop the sync",
+    "linked": "In sync: {{name}}",
+    "differs": "The synced file {{name}} differs from the glossary.",
+    "missing": "The synced file {{name}} is missing.",
+    "takeLinked": "Add the terms of the file",
+    "writeLinked": "Overwrite the file",
+    "writeAgain": "Export again",
+    "conflicts": "Terms that differ",
+    "conflictsHint": "The two glossaries have different Korean. Choose for each term what to keep.",
+    "mine": "My glossary",
+    "theirs": "The other one",
+    "both": "Both",
+    "write": "Write my own",
+    "apply": "Add",
+    "seek": "Search terms",
+    "title": "Glossary",
+    "open": "Glossary",
+    "page": "This page",
+    "all": "All",
+    "starredFirst": "Starred first",
+    "noneOnPage": "No known term is on this page.",
+    "file": "File of the glossary"
   }
 }

@@ -15,6 +15,7 @@ export type SettingsSection =
   | "storage"
   | "sources"
   | "translation"
+  | "glossary"
   | "models"
   | "mcp"
   | "developer"

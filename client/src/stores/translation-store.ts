@@ -1,12 +1,7 @@
 import { create } from "zustand"
 import * as api from "@/lib/api"
-import type { PageArea, Word } from "@/lib/types"
+import type { PageArea } from "@/lib/types"
 import { useAppStore } from "./app-store"
-
-export interface Term {
-  at: number
-  word: Word
-}
 
 interface TranslationStore {
   /** Text is translated as soon as it is selected. */
@@ -16,17 +11,15 @@ interface TranslationStore {
   paperKey: string | null
   place: PageArea | null
   korean: string
-  /** In the order of the text. */
-  terms: Term[]
   isWriting: boolean
   error: unknown
   toggle: () => Promise<void>
   translate: (paperKey: string, lines: string[], place: PageArea) => Promise<void>
-  /** Closes the text. The terms stay beside the paper. */
+  /** Closes the text. */
   close: () => void
 }
 
-const NOTHING = { paperKey: null, place: null, korean: "", terms: [], isWriting: false, error: null }
+const NOTHING = { paperKey: null, place: null, korean: "", isWriting: false, error: null }
 let latest = 0
 
 export const useTranslationStore = create<TranslationStore>((set, get) => ({
@@ -56,15 +49,12 @@ export const useTranslationStore = create<TranslationStore>((set, get) => ({
   translate: async (paperKey, lines, place) => {
     const run = ++latest
     const isCurrent = () => run === latest
-    set({ paperKey, place, korean: "", terms: [], isWriting: true, error: null })
+    set({ paperKey, place, korean: "", isWriting: true, error: null })
     try {
       const text = await api.runningText(paperKey, lines)
       if (!isCurrent()) return
       await api.translate(text, (known) => {
-        if (!isCurrent()) return
-        if (known.kind === "text") return set({ korean: known.text })
-        const { at, word } = known
-        set((s) => ({ terms: [...s.terms, { at, word }].sort((a, b) => a.at - b.at) }))
+        if (isCurrent() && known.kind === "text") set({ korean: known.text })
       })
     } catch (error) {
       if (isCurrent()) set({ error })

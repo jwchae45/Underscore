@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { CircleAlert } from "lucide-react"
+import { CircleAlert, Undo2 } from "lucide-react"
 import { Failure } from "@/components/failure"
 import { Part } from "@/components/settings/sections/part"
 import { Button } from "@/components/ui/button"
+import { IconButton } from "@/components/ui/icon-button"
 import { Label } from "@/components/ui/label"
 import { NumberField } from "@/components/ui/number-field"
 import { Switch } from "@/components/ui/switch"
@@ -102,7 +103,7 @@ export function McpPanel() {
           <ul className="divide-y rounded-md border">
             {calls.map((call) => (
               <li key={`${call.at} ${call.tool}`}>
-                <Call call={call} at={time.format(new Date(call.at))} />
+                <Call call={call} at={time.format(new Date(call.at))} onUndone={(at) => setCalls((shown) => shown.map((one) => (one.at === at ? { ...one, undo: "done" } : one)))} />
               </li>
             ))}
           </ul>
@@ -117,23 +118,68 @@ export function McpPanel() {
   )
 }
 
-function Call({ call: { app, tool, arguments: given, error, milliseconds }, at }: { call: McpCall; at: string }) {
+interface CallProps {
+  call: McpCall
+  /** When it was, for people. */
+  at: string
+  onUndone: (at: string) => void
+}
+
+function Call({ call: { at: id, app, tool, arguments: given, error, milliseconds, undo }, at, onUndone }: CallProps) {
   const { t } = useTranslation()
+  const [failure, setFailure] = useState<unknown>(null)
+  const [isBusy, setBusy] = useState(false)
+
+  async function takeBack() {
+    setBusy(true)
+    setFailure(null)
+    try {
+      await api.mcpUndo(id)
+      onUndone(id)
+      // The library changed as if by another program, which the app looks for when its window is used again.
+      window.dispatchEvent(new Event("focus"))
+    } catch (err) {
+      setFailure(err)
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
-    <details className="text-label">
-      <summary className="flex min-h-row-target cursor-pointer items-center gap-3 px-3 py-2 hover:bg-accent">
-        <span className="shrink-0 tabular-nums text-muted-foreground">{at}</span>
-        <span className={cn("min-w-0 flex-1 truncate font-code", error && "text-destructive")}>{tool}</span>
-        {error && <CircleAlert className="size-icon shrink-0 text-destructive" />}
-        <span className="shrink-0 truncate text-muted-foreground">{app ?? t("mcp.unknownApp")}</span>
-        <span className="w-16 shrink-0 text-right tabular-nums text-muted-foreground">{milliseconds} ms</span>
-      </summary>
-      <div className="space-y-2 px-3 pb-3">
-        {error && <p className="break-words text-destructive">{error}</p>}
-        <pre className="thin-scroll max-h-60 select-text overflow-auto whitespace-pre-wrap break-words rounded-md bg-muted px-3 py-2 font-code">
-          {JSON.stringify(given, null, 2)}
-        </pre>
-      </div>
-    </details>
+    <>
+      <details className="text-label">
+        <summary className="flex min-h-row-target cursor-pointer items-center gap-3 px-3 py-2 hover:bg-accent">
+          <span className="shrink-0 tabular-nums text-muted-foreground">{at}</span>
+          <span className={cn("min-w-0 flex-1 truncate font-code", error && "text-destructive")}>{tool}</span>
+          {error && <CircleAlert className="size-icon shrink-0 text-destructive" />}
+          {undo === "done" && <span className="shrink-0 rounded bg-muted px-1.5 text-muted-foreground">{t("mcp.undone")}</span>}
+          <span className="shrink-0 truncate text-muted-foreground">{app ?? t("mcp.unknownApp")}</span>
+          <span className="w-16 shrink-0 text-right tabular-nums text-muted-foreground">{milliseconds} ms</span>
+          <span className="flex w-row-target shrink-0 justify-center">
+            {undo === "possible" && (
+              <IconButton
+                size="row"
+                label={t("mcp.undo")}
+                disabled={isBusy}
+                onClick={(e) => {
+                  // The line itself opens at a click.
+                  e.preventDefault()
+                  void takeBack()
+                }}
+              >
+                <Undo2 />
+              </IconButton>
+            )}
+          </span>
+        </summary>
+        <div className="space-y-2 px-3 pb-3">
+          {error && <p className="break-words text-destructive">{error}</p>}
+          <pre className="thin-scroll max-h-60 select-text overflow-auto whitespace-pre-wrap break-words rounded-md bg-muted px-3 py-2 font-code">
+            {JSON.stringify(given, null, 2)}
+          </pre>
+        </div>
+      </details>
+      {failure !== null && <Failure error={failure} className="px-3 pb-2 text-label" />}
+    </>
   )
 }

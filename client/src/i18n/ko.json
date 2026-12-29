@@ -44,7 +44,8 @@
     "duplicate_tag": "이미 있는 태그 이름입니다.",
     "unsupported_page": "내보내지 못했습니다. 이 PDF의 {{page}}쪽에는 표시를 정확한 자리에 넣을 수 없습니다.",
     "missing_letter": "내보내지 못했습니다. 노트 \"{{note}}\"의 글자 {{letter}}({{code}})가 글꼴 {{font}}에 없습니다.",
-    "export_destination_is_source": "논문의 원본 파일에는 저장할 수 없습니다. 다른 이름이나 위치를 골라 주세요."
+    "export_destination_is_source": "논문의 원본 파일에는 저장할 수 없습니다. 다른 이름이나 위치를 골라 주세요.",
+    "changed_since": "그 뒤에 다시 바뀌어서 이것만 되돌릴 수 없습니다."
   },
   "keys": {
     "label": "API 키",
@@ -405,6 +406,7 @@
       "storage": "저장 위치",
       "sources": "논문 정보",
       "translation": "번역",
+      "glossary": "용어집",
       "models": "AI 모델",
       "mcp": "MCP",
       "developer": "개발자 도구"
@@ -581,7 +583,9 @@
       "delete_project": "프로젝트 삭제",
       "fetch_paper": "PDF 내려받기",
       "export_pdf": "PDF 내보내기"
-    }
+    },
+    "undo": "이 변경 되돌리기",
+    "undone": "되돌림"
   },
   "notion": {
     "onlyInOther": "지금 쓰는 데이터베이스에만 있는 논문이 있습니다. 먼저 그 논문들을 열어 이 컴퓨터로 받아 주세요.",
@@ -612,44 +616,7 @@
   "translation": {
     "toggle": "드래그해서 번역",
     "title": "번역",
-    "copy": "번역 복사",
-    "loading": "번역 모델을 불러오는 중입니다.",
-    "select": "논문에서 글을 선택하면 번역합니다.",
-    "off": "번역이 꺼져 있습니다.",
-    "noTerms": "용어표에 있는 용어가 없습니다."
-  },
-  "vocabulary": {
-    "view": "볼 용어",
-    "here": "이 글",
-    "own": "내 단어장",
-    "none": "단어장이 비어 있습니다. 용어를 추가하거나 별표하세요.",
-    "add": "용어 추가",
-    "edit": "용어 편집",
-    "star": "별표",
-    "unstar": "별표 지우기",
-    "english": "영어",
-    "korean": "한국어",
-    "sound": "한국어 발음 (선택)",
-    "stays": "번역문에 영어 그대로 두기",
-    "more": "단어장 파일",
-    "export": "내보내고 연동…",
-    "take": "다른 단어장 더하기…",
-    "unlink": "연동 끊기",
-    "linked": "연동 중: {{name}}",
-    "differs": "연동한 파일 {{name}}의 내용이 단어장과 다릅니다.",
-    "missing": "연동한 파일 {{name}}이(가) 없습니다.",
-    "takeLinked": "파일의 용어 더하기",
-    "writeLinked": "단어장으로 덮어쓰기",
-    "writeAgain": "다시 내보내기",
-    "conflicts": "뜻이 다른 용어",
-    "conflictsHint": "두 단어장의 한국어가 다릅니다. 용어마다 무엇을 남길지 고르세요.",
-    "mine": "내 단어장",
-    "theirs": "다른 단어장",
-    "both": "둘 다",
-    "write": "직접 작성",
-    "apply": "더하기",
-    "listed": "기본 용어",
-    "seek": "기본 용어 찾기"
+    "copy": "번역 복사"
   },
   "translator": {
     "who": "번역할 곳",
@@ -761,5 +728,41 @@
     "look": "업데이트 확인",
     "none": "최신 버전입니다.",
     "restart": "다시 시작해서 {{version}} 쓰기 (약 30초)"
+  },
+  "glossary": {
+    "view": "볼 용어",
+    "none": "찾은 용어가 없습니다.",
+    "add": "용어 추가",
+    "edit": "용어 편집",
+    "star": "별표",
+    "unstar": "별표 지우기",
+    "english": "영어",
+    "korean": "한국어",
+    "sound": "한국어 발음 (선택)",
+    "stays": "번역문에 영어 그대로 두기",
+    "export": "내보내고 연동…",
+    "take": "다른 용어집 더하기…",
+    "unlink": "연동 끊기",
+    "linked": "연동 중: {{name}}",
+    "differs": "연동한 파일 {{name}}의 내용이 용어집과 다릅니다.",
+    "missing": "연동한 파일 {{name}}이(가) 없습니다.",
+    "takeLinked": "파일의 용어 더하기",
+    "writeLinked": "용어집으로 덮어쓰기",
+    "writeAgain": "다시 내보내기",
+    "conflicts": "뜻이 다른 용어",
+    "conflictsHint": "두 용어집의 한국어가 다릅니다. 용어마다 무엇을 남길지 고르세요.",
+    "mine": "내 용어집",
+    "theirs": "다른 용어집",
+    "both": "둘 다",
+    "write": "직접 작성",
+    "apply": "더하기",
+    "seek": "용어 찾기",
+    "title": "용어집",
+    "open": "용어집",
+    "page": "이 페이지",
+    "all": "전체",
+    "starredFirst": "별표한 용어 먼저",
+    "noneOnPage": "이 페이지에 아는 용어가 없습니다.",
+    "file": "용어집 파일"
   }
 }

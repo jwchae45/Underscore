@@ -19,6 +19,8 @@ export interface Prefs {
   projectOrder: ProjectOrder
   /** Whether the main paper of a project stays on the left of two. */
   mainOnLeft: boolean
+  /** Starred terms stand before the others. */
+  starredFirst: boolean
 }
 
 export const DEFAULT_ZOOM_LEVEL = 1
@@ -34,6 +36,7 @@ const DEFAULTS: Prefs = {
   tagIds: [],
   projectOrder: "opened",
   mainOnLeft: true,
+  starredFirst: false,
 }
 
 export function loadPrefs(): Prefs {

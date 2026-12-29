@@ -86,6 +86,8 @@ pub enum CoreError {
     BudgetExhausted,
     #[error("{0}")]
     Unsupported(String),
+    #[error("something of it was changed again since, so it cannot be undone")]
+    ChangedSince,
 }
 
 impl CoreError {
@@ -128,6 +130,7 @@ impl CoreError {
             CoreError::Notion(_) => "notion",
             CoreError::BudgetExhausted => "budget_exhausted",
             CoreError::Unsupported(_) => "unsupported",
+            CoreError::ChangedSince => "changed_since",
         }
     }
 

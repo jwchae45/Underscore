@@ -30,6 +30,7 @@ pub mod settings;
 pub mod store;
 pub mod tags;
 pub(crate) mod turn;
+pub mod undo;
 pub(crate) mod util;
 pub(crate) mod venues;
 pub mod vocabulary;
