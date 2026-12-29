@@ -109,8 +109,11 @@ impl Service {
             // Google answers so with the status of a bad request.
             || body.contains("API_KEY_INVALID");
         match said(&answer) {
-            // A key that is right may lack a permission, and only the message tells.
-            Some(reason) if status == StatusCode::FORBIDDEN => self.failed(reason),
+            // A key that is right may lack a permission, and only the message tells. DeepL has no
+            // permissions and answers so to a wrong key.
+            Some(reason) if status == StatusCode::FORBIDDEN && self != Service::Deepl => {
+                self.failed(reason)
+            }
             _ if is_about_key => CoreError::KeyRejected(self.name()),
             Some(reason) => self.failed(reason),
             None => self.failed(format!("HTTP {}", status.as_u16())),

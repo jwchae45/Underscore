@@ -181,15 +181,7 @@ impl Formulas<'_> {
         if let Some(kept) = self.kept(&file, page).await? {
             return Ok(kept);
         }
-        let (formulas, regions) = self
-            .with_page(
-                paper_key,
-                &file,
-                page,
-                asked,
-                |reader, picture, scale, run| reader.find(picture, scale, run),
-            )
-            .await?;
+        let (formulas, regions) = self.look(paper_key, &file, page, asked).await?;
         sqlx::query(
             "INSERT OR IGNORE INTO formulas (file, page, found, regions) VALUES (?, ?, ?, ?)",
         )
@@ -202,9 +194,44 @@ impl Formulas<'_> {
         Ok(self.kept(&file, page).await?.unwrap_or(formulas))
     }
 
-    /// Where the figures and tables of a page of a held paper are. A page that was not searched
-    /// yet is searched when the models are on this machine. Without them it has none, and also
-    /// when the captions do not tell what belongs to which.
+    async fn look(
+        &self,
+        paper_key: &str,
+        file: &str,
+        page: i32,
+        asked: Asked,
+    ) -> Result<(Vec<Formula>, Vec<Region>), CoreError> {
+        let find = |reader: &mut Reader, picture: &GrayImage, scale, run: &RunOptions| {
+            reader.find(picture, scale, run)
+        };
+        self.with_page(paper_key, file, page, asked, find).await
+    }
+
+    /// Like [`Self::floats`], and searches a page again that was searched before. Its formulas stay,
+    /// since reading them takes far longer. Fails with `InvalidInput` when the models are not on
+    /// this machine.
+    pub async fn floats_again(
+        &self,
+        paper_key: &str,
+        page: i32,
+    ) -> Result<Vec<FloatArea>, CoreError> {
+        let file = self.core.find().file_of(paper_key).await?;
+        if self.kept(&file, page).await?.is_some() {
+            let (_, regions) = self.look(paper_key, &file, page, Asked::ByUser).await?;
+            sqlx::query("UPDATE formulas SET regions = ? WHERE file = ? AND page = ?")
+                .bind(serde_json::to_string(&regions)?)
+                .bind(&file)
+                .bind(page)
+                .execute(self.core.library()?.store.pool())
+                .await?;
+        } else {
+            self.on_page(paper_key, page).await?;
+        }
+        self.floats(paper_key, page).await
+    }
+
+    /// The figures and tables of a page of a held paper. A page that was not searched yet is
+    /// searched when the models are on this machine. Without them it has none.
     pub async fn floats(&self, paper_key: &str, page: i32) -> Result<Vec<FloatArea>, CoreError> {
         if self.presence().state == ModelState::Ready {
             self.on_page(paper_key, page).await?;

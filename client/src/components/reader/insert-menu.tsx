@@ -2,10 +2,9 @@ import { useEffect, useMemo, useRef, type RefObject } from "react"
 import { createPortal } from "react-dom"
 import { useTranslation } from "react-i18next"
 import { Formula } from "@/components/formula"
-import { outputsOf } from "@/lib/extraction"
 import { inMarkdown } from "@/lib/formulas"
 import { regionAddress } from "@/lib/note-regions"
-import { areaAt, useFloatAreas } from "@/lib/use-float-areas"
+import { areaAt, useFloatAreas, useFloats } from "@/lib/use-float-areas"
 import { cn } from "@/lib/utils"
 import { useReaderStore } from "@/stores/reader-store"
 import { shownFrom } from "./link-preview"
@@ -33,7 +32,7 @@ export function useInsertions(query: string | null): Insertion[] {
   const captures = useReaderStore((s) => s.captures)
   const formulas = useReaderStore((s) => s.formulas)
   const currentPage = useReaderStore((s) => s.currentPage)
-  const { floats } = outputsOf(paper)
+  const floats = useFloats()
   const areas = useFloatAreas(paper?.paper_key, query === null ? [] : floats.map(({ target }) => target.page))
   const all = useMemo(() => {
     if (!paper) return []

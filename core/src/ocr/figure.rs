@@ -20,13 +20,18 @@ pub(super) struct Region {
     pub bounds: Bounds,
 }
 
-/// Where a figure or a table is on its page, with its caption.
+/// A figure or a table on its page.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct FloatArea {
     pub kind: FloatKind,
     /// As it is printed, such as `Figure 3`.
     pub label: String,
-    pub bounds: Bounds,
+    /// The rest of the first line of the caption.
+    pub start: String,
+    /// Where it starts, or its caption when `bounds` is not known.
+    pub y: f64,
+    /// With its caption. `None` when the captions of the page do not tell what belongs to which.
+    pub bounds: Option<Bounds>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -38,12 +43,13 @@ enum Side {
 struct Caption {
     kind: FloatKind,
     label: String,
+    start: String,
     bounds: Bounds,
 }
 
 /// The captions of one kind stand on the same side of what they name on the whole page. Of the
 /// ways to place them, the one counts that gives something to each caption and leaves the least
-/// over. Empty when two ways are as good, or none gives each caption something.
+/// over. No caption has an area when two ways are as good, or none gives each caption something.
 pub(super) fn areas(regions: &[Region], lines: &[TextLine]) -> Vec<FloatArea> {
     let (captions, bodies): (Vec<&Region>, Vec<&Region>) = regions
         .iter()
@@ -80,17 +86,27 @@ pub(super) fn areas(regions: &[Region], lines: &[TextLine]) -> Vec<FloatArea> {
         }
     }
     let Some((_, owned)) = best.filter(|_| is_only) else {
-        return Vec::new();
+        let without_area = |caption: Caption| FloatArea {
+            kind: caption.kind,
+            label: caption.label,
+            start: caption.start,
+            y: caption.bounds.y,
+            bounds: None,
+        };
+        return named.into_iter().map(without_area).collect();
     };
     let area = |(caption, bodies): (Caption, Vec<Bounds>)| {
         let whole = bodies.iter().fold(caption.bounds, |a, b| a.union(b));
         // The names of the parts of a figure, such as "(a) Loss", are captions too.
         let parts = captions.iter().map(|part| part.bounds);
         let parts = parts.filter(|part| whole.contains(part.center()));
+        let bounds = parts.fold(whole, |a, b| a.union(&b));
         FloatArea {
             kind: caption.kind,
             label: caption.label,
-            bounds: parts.fold(whole, |a, b| a.union(&b)),
+            start: caption.start,
+            y: bounds.y,
+            bounds: Some(bounds),
         }
     };
     named.into_iter().zip(owned).map(area).collect()
@@ -101,10 +117,11 @@ fn named(region: &Region, lines: &[TextLine]) -> Option<Caption> {
         .iter()
         .filter(|line| region.bounds.contains(line.bounds.center()));
     let first = inside.min_by(|a, b| a.bounds.y.total_cmp(&b.bounds.y))?;
-    let (kind, label) = caption_on(first)?;
+    let (kind, label, start) = caption_on(first)?;
     Some(Caption {
         kind,
         label,
+        start,
         bounds: region.bounds,
     })
 }

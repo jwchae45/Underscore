@@ -300,7 +300,8 @@
     "highlights": "하이라이트",
     "notes": "노트",
     "captures": "캡처",
-    "floats": "그림과 표"
+    "floats": "그림과 표",
+    "formulas": "수식"
   },
   "contents": {
     "none": "이 PDF에는 책갈피가 없습니다."
@@ -346,7 +347,14 @@
     "keys": "Ctrl+화살표로 크기 조절"
   },
   "floats": {
-    "none": "그림과 표를 찾지 못했습니다."
+    "none": "그림과 표를 찾지 못했습니다.",
+    "again": "다시 찾기",
+    "getModel": "그림에서 찾으려면 모델이 필요합니다"
+  },
+  "formulas": {
+    "none": "따로 한 줄인 수식을 찾지 못했습니다.",
+    "page": "{{page}}쪽",
+    "searched": "{{all}}쪽 중 {{done}}쪽을 읽었습니다."
   },
   "references": {
     "thisPage": "이 페이지 ({{count}})",
@@ -581,7 +589,7 @@
     },
     "noModel": "모델을 아직 받지 않았습니다.",
     "getModel": "모델 받기",
-    "sent": "번역할 때마다 선택한 글이 {{name}}(으)로 전송됩니다. 요금은 키의 계정에 청구됩니다.",
+    "sent": "번역할 때마다 선택한 글을 {{name}}에 보냅니다. 요금은 키의 계정에 청구됩니다.",
     "keys": {
       "papago_id": "Client ID",
       "papago_secret": "Client Secret"
@@ -653,6 +661,6 @@
   "update": {
     "look": "업데이트 확인",
     "none": "최신 버전입니다.",
-    "restart": "다시 시작해서 {{version}} 쓰기"
+    "restart": "다시 시작해서 {{version}} 쓰기 (약 30초)"
   }
 }

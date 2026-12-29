@@ -6,12 +6,11 @@ import {
   Maximize,
   PenLine,
   Redo2,
-  Sigma,
   SpellCheck,
   Square,
   Undo2,
 } from "lucide-react"
-import { CaptureIcon, ContentsIcon, CropIcon, HighlightIcon, NoteIcon, TextBoxIcon, ZoomInIcon, ZoomOutIcon } from "@/lib/icons"
+import { CaptureIcon, ContentsIcon, CropIcon, FormulasIcon, HighlightIcon, NoteIcon, TextBoxIcon, ZoomInIcon, ZoomOutIcon } from "@/lib/icons"
 import { IconButton } from "@/components/ui/icon-button"
 import { Swatch } from "@/components/ui/swatch"
 import { sidebarTools, type WidgetId } from "@/lib/sidebar"
@@ -44,6 +43,7 @@ const TOOLS: Record<WidgetId, ToolChoice[]> = {
   notes: [{ tool: "note", icon: NoteIcon, labelKey: "tools.note" }],
   textboxes: [{ tool: "textbox", icon: TextBoxIcon, labelKey: "tools.textbox" }],
   floats: [],
+  formulas: [],
   translation: [],
 }
 
@@ -266,12 +266,12 @@ export function QuickToolbar({ palette }: { palette: Palette }) {
           )}
           {canReadFormulas && (
             <IconButton aria-pressed={tool === "formula"} onClick={() => setTool("formula")} label={t("tools.formula")}>
-              <Sigma />
+              <FormulasIcon />
             </IconButton>
           )}
           {isModelStale && (
             <IconButton onClick={() => openSettings("scans")} label={t("scans.fetchAgain")}>
-              <Sigma className="text-destructive" />
+              <FormulasIcon className="text-destructive" />
             </IconButton>
           )}
           {isScan && (

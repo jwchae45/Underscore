@@ -206,6 +206,8 @@ export const formulaPages = (paper_key: string) => call<T.PageFormulas[]>("formu
 export const formulaFind = (paper_key: string, page: number) => call<T.Formula[]>("formula_find", { paper_key, page })
 /** Where the figures and tables of a page are, as far as the models are on this computer and the captions tell. */
 export const floatAreas = (paper_key: string, page: number) => call<T.FloatArea[]>("float_areas", { paper_key, page })
+/** Searches the page also when it was searched before. */
+export const floatAreasAgain = (paper_key: string, page: number) => call<T.FloatArea[]>("float_areas_again", { paper_key, page })
 /** The LaTeX of an area. It is kept when the area is the `bounds` of a formula. */
 export const formulaRead = (paper_key: string, page: number, area: T.Bounds) =>
   call<string>("formula_read", { paper_key, page, area })

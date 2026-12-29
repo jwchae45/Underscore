@@ -1,11 +1,14 @@
 import { memo, useRef, useState, type PointerEvent, type RefObject } from "react"
 import { useTranslation } from "react-i18next"
+import { Loader2, ScanSearch } from "lucide-react"
+import { Failure } from "@/components/failure"
 import { LinkPreview } from "@/components/reader/link-preview"
-import { outputsOf } from "@/lib/extraction"
 import { isPaperInverted } from "@/lib/paper-rendering"
 import type { Float } from "@/lib/types"
-import { useSettings } from "@/stores/app-store"
+import { findFloatsAgain, useFloats, useFloatSearch } from "@/lib/use-float-areas"
+import { useAppStore, useSettings } from "@/stores/app-store"
 import { useReaderStore } from "@/stores/reader-store"
+import { IconButton } from "@/components/ui/icon-button"
 import { ExtractionNotice } from "./extraction-notice"
 import { rowUnder } from "./row-under"
 import { EmptyWidget, ROW, WidgetFrame } from "./widget-frame"
@@ -50,11 +53,38 @@ const FloatRow = memo(function FloatRow({ float, isPointed }: { float: Float; is
   )
 })
 
+/** Looks at the pictures of all pages, which the model does that also finds the formulas. */
+function SearchAgain() {
+  const { t } = useTranslation()
+  const paper = useReaderStore((s) => s.paper)
+  const canSearch = useAppStore((s) => s.formulaModel?.state === "ready")
+  const openSettings = useAppStore((s) => s.openSettings)
+  const search = useFloatSearch()
+  if (!paper) return null
+  if (search?.page != null) {
+    return (
+      <span role="status" className="flex items-center gap-2 text-label tabular-nums text-muted-foreground">
+        <Loader2 className="size-icon animate-spin" />
+        {search.page} / {paper.pages.length}
+      </span>
+    )
+  }
+  return (
+    <IconButton
+      label={t(canSearch ? "floats.again" : "floats.getModel")}
+      onClick={() => (canSearch ? void findFloatsAgain(paper) : openSettings("scans"))}
+    >
+      <ScanSearch />
+    </IconButton>
+  )
+}
+
 /** The figures and tables of the paper, in its order. */
 export function FloatsWidget() {
   const { t } = useTranslation()
   const paper = useReaderStore((s) => s.paper)
-  const { floats } = outputsOf(paper)
+  const floats = useFloats()
+  const error = useFloatSearch()?.error ?? null
   const [pointed, setPointed] = useState<number | null>(null)
 
   /** Beyond the last row the preview of that one stays. */
@@ -64,7 +94,8 @@ export function FloatsWidget() {
   }
 
   return (
-    <WidgetFrame widget="floats">
+    <WidgetFrame widget="floats" actions={<SearchAgain />}>
+      {error !== null && <Failure error={error} className="px-4 py-2" />}
       <ExtractionNotice />
       {paper?.extraction?.error === null && floats.length === 0 && <EmptyWidget>{t("floats.none")}</EmptyWidget>}
       {floats.length > 0 && (

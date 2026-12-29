@@ -566,7 +566,15 @@ export interface OcrModelView extends Presence { model: OcrModel }
 /** A formula in the picture of a page. Its LaTeX is null until it is read. */
 export interface Formula { bounds: Bounds; is_display: boolean; latex: string | null }
 /** A figure or table with its caption. `label` is that of its `Float`. */
-export interface FloatArea { kind: Float["kind"]; label: string; bounds: Bounds }
+export interface FloatArea {
+  kind: Float["kind"]
+  label: string
+  /** The rest of the first line of the caption. */
+  start: string
+  y: number
+  /** With its caption. Null when the captions of the page do not tell what belongs to which. */
+  bounds: Bounds | null
+}
 export interface PageFormulas { page: number; formulas: Formula[] }
 export interface Gpu { name: string; index: number | null }
 /** Of this machine, not of the library. Without a GPU the processor reads. */

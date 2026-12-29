@@ -15,6 +15,7 @@ export {
   MessageSquareText as MemoIcon,
   Quote as ReferencesIcon,
   RotateCw as UpdateIcon,
+  Sigma as FormulasIcon,
   StickyNote as NoteIcon,
   ZoomIn as ZoomInIcon,
   ZoomOut as ZoomOutIcon,

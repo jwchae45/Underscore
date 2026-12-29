@@ -6,6 +6,7 @@ import { Reader } from "@/components/reader/reader"
 import { CapturesWidget } from "@/components/sidebar/captures-widget"
 import { ContentsWidget } from "@/components/sidebar/contents-widget"
 import { FloatsWidget } from "@/components/sidebar/floats-widget"
+import { FormulasWidget } from "@/components/sidebar/formulas-widget"
 import { HighlightsWidget } from "@/components/sidebar/highlights-widget"
 import { NotesWidget } from "@/components/sidebar/notes-widget"
 import { ReferencesWidget } from "@/components/sidebar/references-widget"
@@ -29,6 +30,7 @@ const WIDGETS: Record<WidgetId, () => ReactNode> = {
   notes: NotesWidget,
   textboxes: TextBoxesWidget,
   floats: FloatsWidget,
+  formulas: FormulasWidget,
   translation: TranslationWidget,
 }
 

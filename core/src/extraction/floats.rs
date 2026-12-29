@@ -51,11 +51,12 @@ fn caption(line: &str) -> Option<Caption> {
     })
 }
 
-/// The figure or table that the first line of a caption names, and its name as it is printed.
-pub(crate) fn caption_on(line: &TextLine) -> Option<(FloatKind, String)> {
+/// The figure or table that the first line of a caption names, its name as it is printed, and the
+/// rest of the line.
+pub(crate) fn caption_on(line: &TextLine) -> Option<(FloatKind, String, String)> {
     let text = printed_lines(std::slice::from_ref(line));
     let caption = caption(text.first()?)?;
-    Some((caption.kind, caption.label))
+    Some((caption.kind, caption.label, caption.start))
 }
 
 /// The figures and tables whose place the document stores, in its order. A sentence can begin a

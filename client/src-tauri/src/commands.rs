@@ -789,6 +789,15 @@ pub async fn float_areas(
 }
 
 #[tauri::command(rename_all = "snake_case")]
+pub async fn float_areas_again(
+    state: State<'_, AppState>,
+    paper_key: String,
+    page: i32,
+) -> Cmd<Vec<FloatArea>> {
+    Ok(state.core.formulas().floats_again(&paper_key, page).await?)
+}
+
+#[tauri::command(rename_all = "snake_case")]
 pub async fn formula_read(
     state: State<'_, AppState>,
     paper_key: String,
@@ -1491,6 +1500,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         formula_pages,
         formula_find,
         float_areas,
+        float_areas_again,
         formula_read,
         highlights,
         create_highlight,

@@ -308,7 +308,8 @@
     "highlights": "Highlights",
     "notes": "Notes",
     "captures": "Captures",
-    "floats": "Figures and tables"
+    "floats": "Figures and tables",
+    "formulas": "Formulas"
   },
   "contents": {
     "none": "This PDF has no bookmarks."
@@ -355,7 +356,14 @@
     "keys": "Ctrl+arrows to resize"
   },
   "floats": {
-    "none": "No figures or tables found."
+    "none": "No figures or tables found.",
+    "again": "Find again",
+    "getModel": "Finding them in the pages needs a model"
+  },
+  "formulas": {
+    "none": "No formulas on lines of their own found.",
+    "page": "Page {{page}}",
+    "searched": "Read {{done}} of {{all}} pages."
   },
   "references": {
     "thisPage": "This page ({{count}})",
@@ -667,6 +675,6 @@
   "update": {
     "look": "Look for updates",
     "none": "This is the newest version.",
-    "restart": "Restart to use {{version}}"
+    "restart": "Restart to use {{version}} (about 30 s)"
   }
 }

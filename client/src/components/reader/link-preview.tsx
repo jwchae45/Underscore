@@ -1,11 +1,9 @@
 import type { RefObject } from "react"
 import { Tooltip } from "@base-ui/react/tooltip"
 import { usePixelRatio } from "@/lib/device-pixels"
-import { outputsOf } from "@/lib/extraction"
 import type { Bounds, PageSize, DocumentLink } from "@/lib/types"
-import { areaAt, useFloatAreas } from "@/lib/use-float-areas"
+import { areaAt, useFloatAreas, useFloats } from "@/lib/use-float-areas"
 import { cn } from "@/lib/utils"
-import { useReaderStore } from "@/stores/reader-store"
 import { PaperInversion } from "./paper-inversion"
 import { useRegionPicture } from "./region-picture"
 import { GUTTER } from "./viewer-geometry"
@@ -38,7 +36,7 @@ interface Props {
 /** The figure, table or equation that a link or a row of a list leads to, next to it. */
 export function LinkPreview(props: Props) {
   const { paperKey, link, page } = props
-  const floats = useReaderStore((s) => outputsOf(s.paper).floats)
+  const floats = useFloats()
   const areas = useFloatAreas(paperKey, [link.target.page])
   return areas && <RegionPreview {...props} region={areaAt(link, floats, areas, page) ?? shownFrom(link, page)} />
 }
