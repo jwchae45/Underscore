@@ -6,7 +6,7 @@ import i18n from "@/i18n"
 import { fetchPdf, pickPdf } from "@/lib/pdf-files"
 import { loadPrefs, savePrefs } from "@/lib/prefs"
 import { isToolHidden, type WidgetId } from "@/lib/sidebar"
-import type { AppInfo, Location, OcrModelView, Passage, Presence, Project, ProjectTab, PromotionOutcome, Settings, Tag } from "@/lib/types"
+import type { AppInfo, Location, OcrModelView, Passage, Presence, Project, ProjectTab, PromotionOutcome, Settings, Tag, TranslationChoice } from "@/lib/types"
 
 export type SettingsSection =
   | "general"
@@ -16,6 +16,7 @@ export type SettingsSection =
   | "sidebar"
   | "storage"
   | "scans"
+  | "translation"
   | "energy"
   | "interface"
   | "mcp"
@@ -92,6 +93,7 @@ interface AppState {
   refreshMeaningModel: () => Promise<void>
   /** What translates English into Korean. */
   translationModel: Presence | null
+  translationChoice: TranslationChoice | null
   refreshTranslationModel: () => Promise<void>
   setSettings: (settings: Settings) => void
   /** What the find bar of the paper that opens next starts with. */
@@ -159,6 +161,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   formulaModel: null,
   meaningModel: null,
   translationModel: null,
+  translationChoice: null,
   keysStored: 0,
   contentsOpen: prefs.contentsOpen,
   rightPanel: prefs.rightPanel,
@@ -247,7 +250,10 @@ export const useAppStore = create<AppState>((set, get) => ({
   refreshOcrModels: async () => set({ ocrModels: await api.ocrModels() }),
   refreshFormulaModel: async () => set({ formulaModel: await api.formulaModel() }),
   refreshMeaningModel: async () => set({ meaningModel: await api.meaningModel() }),
-  refreshTranslationModel: async () => set({ translationModel: await api.translationModel() }),
+  refreshTranslationModel: async () => {
+    const [translationModel, translationChoice] = await Promise.all([api.translationModel(), api.translationChoice()])
+    set({ translationModel, translationChoice })
+  },
 
   openFound: async (paperKey, toFind) => {
     const { projects, openProject } = get()
@@ -379,3 +385,6 @@ export function useSettings(): Settings {
   if (!settings) throw new Error("no papers folder is open")
   return settings
 }
+
+/** Whether there is anything that translates: the model on this computer or a service. */
+export const useCanTranslate = () => useAppStore((s) => Boolean(s.translationChoice?.service) || s.translationModel?.state === "ready")

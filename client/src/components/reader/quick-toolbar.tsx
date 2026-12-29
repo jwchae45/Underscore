@@ -17,7 +17,7 @@ import { Swatch } from "@/components/ui/swatch"
 import { sidebarTools, type WidgetId } from "@/lib/sidebar"
 import { useReaderStore, type Tool, MAX_SCALE, MIN_SCALE, PEN_WEIGHTS, ZOOM_STEP } from "@/stores/reader-store"
 import { useTranslationStore } from "@/stores/translation-store"
-import { isFormulaModelStale, useAppStore, useSettings } from "@/stores/app-store"
+import { isFormulaModelStale, useAppStore, useCanTranslate, useSettings } from "@/stores/app-store"
 import { isImeComposing } from "@/lib/keyboard"
 import { isPaperInverted } from "@/lib/paper-rendering"
 import { COLOR_IDS, type Palette, type PageSize } from "@/lib/types"
@@ -154,7 +154,7 @@ export function QuickToolbar({ palette }: { palette: Palette }) {
   const hasPaper = useReaderStore((s) => s.paper !== null)
   const isScan = useReaderStore((s) => s.scanned.length > 0)
   const canReadFormulas = useAppStore((s) => s.formulaModel?.state === "ready")
-  const canTranslate = useAppStore((s) => s.translationModel?.state === "ready")
+  const canTranslate = useCanTranslate()
   const isTranslating = useTranslationStore((s) => s.isOn)
   const toggleTranslation = useTranslationStore((s) => s.toggle)
   const isModelStale = useAppStore(isFormulaModelStale)

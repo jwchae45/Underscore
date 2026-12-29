@@ -10,6 +10,7 @@ mod gpu;
 mod meaning;
 mod model;
 mod order;
+mod service;
 mod translation;
 
 use crate::error::{io_at, CoreError};
@@ -35,6 +36,7 @@ pub use formula::{Formula, Formulas, PageFormulas};
 pub use gpu::Gpu;
 pub use meaning::{Answers, Meanings, Passage};
 pub use model::OcrModel;
+pub use service::{Service, ServiceKey, TranslationChoice};
 pub use translation::{Term, Translated, Translations};
 
 /// A printed line as it was read, in points from the top left of its page.

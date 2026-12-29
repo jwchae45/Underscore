@@ -502,6 +502,15 @@ export type Translated =
       /** As it is written in the vocabulary of the user or in the list. */
       word: Word
     }
+export type TranslationService = "deepl" | "google" | "papago" | "claude" | "openai" | "gemini"
+export type ServiceKey = Exclude<TranslationService, "papago"> | "papago_id" | "papago_secret"
+export interface TranslationChoice {
+  /** Null for the model on this computer. */
+  service: TranslationService | null
+  /** The language model of a service that has several. */
+  models: Partial<Record<TranslationService, string>>
+  instruction: string
+}
 export interface Word {
   english: string
   /** `english (sound)` for a term that stays English in a translation. */

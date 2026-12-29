@@ -10,7 +10,7 @@ interface Props {
   className?: string
 }
 
-const ABOUT_A_KEY = ["credential", "no_key", "key_rejected"]
+const ABOUT_A_KEY = ["credential", "no_key", "no_service_key", "key_rejected"]
 
 export function Failure({ error, keySection = "openalex", className }: Props) {
   const { t } = useTranslation()

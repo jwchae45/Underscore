@@ -167,6 +167,13 @@ export const translationStart = () => call<void>("translation_start")
 export const translationEnd = () => call<void>("translation_end")
 export const translationStop = () => call<void>("translation_stop")
 
+export const translationChoice = () => call<T.TranslationChoice>("translation_choice")
+/** An empty model or instruction is that of the app again. */
+export const translationChoose = (choice: T.TranslationChoice) => call<T.TranslationChoice>("translation_choose", { choice })
+export const serviceKeyStatus = (key: T.ServiceKey) => call<T.KeyStatus>("service_key_status", { key })
+export const setServiceKey = (key: T.ServiceKey, value: string) => call<void>("set_service_key", { key, value })
+export const clearServiceKey = (key: T.ServiceKey) => call<void>("clear_service_key", { key })
+
 export const vocabulary = () => call<T.Vocabulary>("vocabulary")
 /** Writes a word, in the place of `old` when there is one. */
 export const vocabularyPut = (word: T.Word, old: T.Word | null) => call<T.Vocabulary>("vocabulary_put", { word, old })

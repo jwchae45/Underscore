@@ -33,6 +33,8 @@
     "network": "Could not connect. Check the internet connection.",
     "no_key": "An OpenAlex key is needed.",
     "key_rejected": "The key was not accepted.",
+    "no_service_key": "A key for {{service}} is needed.",
+    "translation": "{{service}} did not translate: {{reason}}",
     "blank_title": "The title is blank.",
     "invalid_year": "This is not a valid year.",
     "invalid_doi": "This is not a DOI.",
@@ -392,6 +394,7 @@
       "palette": "Highlight colors",
       "sidebar": "Sidebar",
       "scans": "Reading and search",
+      "translation": "Translation",
       "energy": "Energy saving",
       "interface": "Interface",
       "mcp": "MCP",
@@ -577,6 +580,29 @@
     "both": "Both",
     "write": "Write my own",
     "apply": "Add"
+  },
+  "translator": {
+    "who": "Who translates",
+    "here": "The model on this computer",
+    "about": {
+      "here": "The text does not leave the computer. Takes about 1.9 GB of memory.",
+      "deepl": "Translation service. DeepL may keep text sent with a free key and train on it.",
+      "google": "Translation service.",
+      "papago": "Translation service. Takes the keys of Naver Cloud Platform.",
+      "claude": "Language model. Follows the terms and the instruction.",
+      "openai": "Language model. Follows the terms and the instruction.",
+      "gemini": "Language model. Google may use text sent with a free key to improve its products, and people may read it."
+    },
+    "noModel": "The model is not on this computer yet.",
+    "getModel": "Get the model",
+    "sent": "Each translation sends the selected text to {{name}}. The account of the key is charged.",
+    "keys": {
+      "papago_id": "Client ID",
+      "papago_secret": "Client Secret"
+    },
+    "model": "Model",
+    "instruction": "Instruction",
+    "reset": "Use the default"
   },
   "textboxes": {
     "add": "Add a text box",

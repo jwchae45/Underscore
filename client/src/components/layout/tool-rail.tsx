@@ -8,7 +8,7 @@ import * as api from "@/lib/api"
 import { isPaperInverted, paperRenderingSetting } from "@/lib/paper-rendering"
 import { sidebarTools, type WidgetId } from "@/lib/sidebar"
 import type { PaperLinks } from "@/lib/types"
-import { useAppStore, useSettings } from "@/stores/app-store"
+import { useAppStore, useCanTranslate, useSettings } from "@/stores/app-store"
 import { useReaderStore } from "@/stores/reader-store"
 
 const ICONS: Record<WidgetId, ComponentType> = {
@@ -68,7 +68,7 @@ function InvertButton() {
 /** What the right side can show. It stays while nothing is shown. */
 export function ToolRail() {
   const { t } = useTranslation()
-  const canTranslate = useAppStore((s) => s.translationModel?.state === "ready")
+  const canTranslate = useCanTranslate()
   const tools = sidebarTools(useSettings()).filter(({ id, isHidden }) => !isHidden && (id !== "translation" || canTranslate))
   const shown = useAppStore((s) => s.rightPanel)
   const show = useAppStore((s) => s.setRightPanel)

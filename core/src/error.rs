@@ -57,6 +57,13 @@ pub enum CoreError {
     NoKey,
     #[error("{0} rejected the API key; check it in Settings")]
     KeyRejected(&'static str),
+    #[error("no key for {0} is stored; add it in Settings")]
+    NoServiceKey(&'static str),
+    #[error("{service} did not translate: {reason}")]
+    Translation {
+        service: &'static str,
+        reason: String,
+    },
     #[error("{0}")]
     ExportDestinationIsSource(String),
     #[error("page {page} {reason}; the export was refused rather than placing marks it cannot vouch for")]
@@ -110,6 +117,8 @@ impl CoreError {
             CoreError::Credential(_) => "credential",
             CoreError::NoKey => "no_key",
             CoreError::KeyRejected(_) => "key_rejected",
+            CoreError::NoServiceKey(_) => "no_service_key",
+            CoreError::Translation { .. } => "translation",
             CoreError::ExportDestinationIsSource(_) => "export_destination_is_source",
             CoreError::UnsupportedPage { .. } => "unsupported_page",
             CoreError::MissingLetter { .. } => "missing_letter",
@@ -128,6 +137,12 @@ impl CoreError {
             CoreError::UnknownRepository(name) | CoreError::NoOnnxModel(name) => {
                 [("repository", name.clone())].into()
             }
+            CoreError::NoServiceKey(service) => [("service", (*service).to_owned())].into(),
+            CoreError::Translation { service, reason } => [
+                ("service", (*service).to_owned()),
+                ("reason", reason.clone()),
+            ]
+            .into(),
             CoreError::UnsupportedPage { page, .. } => [("page", page.to_string())].into(),
             CoreError::MissingLetter { note, letter, font } => [
                 ("note", note.clone()),

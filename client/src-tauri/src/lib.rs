@@ -26,6 +26,35 @@ fn pass_pinch_to_page(webview: &tauri::webview::PlatformWebview) -> windows_core
     }
 }
 
+/// Tauri gives the window the small icon only, and Windows would draw the task bar with it, enlarged.
+#[cfg(windows)]
+fn set_icons(window: &tauri::WebviewWindow) -> tauri::Result<()> {
+    use windows::core::PCWSTR;
+    use windows::Win32::Foundation::{LPARAM, WPARAM};
+    use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+    use windows::Win32::UI::HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        LoadImageW, SendMessageW, ICON_BIG, ICON_SMALL, IMAGE_ICON, LR_DEFAULTCOLOR, SM_CXICON,
+        SM_CXSMICON, WM_SETICON,
+    };
+    /// The number that `tauri-build` gives the icon in the program.
+    const ICON: PCWSTR = PCWSTR(32512 as _);
+
+    let hwnd = window.hwnd()?;
+    for (kind, metric) in [(ICON_BIG, SM_CXICON), (ICON_SMALL, SM_CXSMICON)] {
+        unsafe {
+            let size = GetSystemMetricsForDpi(metric, GetDpiForWindow(hwnd));
+            let program = GetModuleHandleW(None).ok().map(Into::into);
+            let icon = LoadImageW(program, ICON, IMAGE_ICON, size, size, LR_DEFAULTCOLOR);
+            if let Ok(icon) = icon {
+                let (kind, icon) = (WPARAM(kind as usize), LPARAM(icon.0 as isize));
+                SendMessageW(hwnd, WM_SETICON, Some(kind), Some(icon));
+            }
+        }
+    }
+    Ok(())
+}
+
 pub fn run() {
     tauri::Builder::default()
         // First, so that a second start ends before the other plugins and the core run.
@@ -81,6 +110,7 @@ pub fn run() {
                 window.with_webview(|webview| {
                     let _ = pass_pinch_to_page(&webview);
                 })?;
+                set_icons(window)?;
             }
             Ok(())
         })

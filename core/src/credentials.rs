@@ -1,4 +1,4 @@
-//! The user's own OpenAlex and Semantic Scholar keys, in the OS keychain by default.
+//! The user's own keys, in the OS keychain by default.
 
 use crate::error::CoreError;
 use crate::secret::Secret;
@@ -177,7 +177,7 @@ pub struct KeyStatus {
 }
 
 pub struct Credentials<'a> {
-    core: &'a crate::facade::Core,
+    pub(crate) core: &'a crate::facade::Core,
 }
 
 impl crate::facade::Core {
@@ -187,7 +187,7 @@ impl crate::facade::Core {
 }
 
 impl Credentials<'_> {
-    fn status_of(&self, account: &str) -> KeyStatus {
+    pub(crate) fn status_of(&self, account: &str) -> KeyStatus {
         match self.core.credential_store().get(account) {
             Ok(key) => KeyStatus {
                 configured: key.is_some(),

@@ -24,7 +24,7 @@ use underscore_core::oa::{FetchOutcome, FetchPlan};
 use underscore_core::background::BackgroundState;
 use underscore_core::mcp::{McpCall, McpChoice};
 use underscore_core::ocr::{
-    Answers, CorrectedWords, FloatArea, Formula, Gpu, ModelChoice, ModelView, OcrChoice, OcrModel, Offers, PageArea, PageFormulas, Presence, Purpose, ScannedPage, Translated,
+    Answers, CorrectedWords, FloatArea, Formula, Gpu, ModelChoice, ModelView, OcrChoice, OcrModel, Offers, PageArea, PageFormulas, Presence, Purpose, ScannedPage, ServiceKey, Translated, TranslationChoice,
 };
 use underscore_core::openalex::model::WorkSummary;
 use underscore_core::openalex::{OpenAlexBudget, OpenAlexStatus, PromotionOutcome, WorkQuery, WorkSearch};
@@ -1216,6 +1216,34 @@ pub fn set_semantic_scholar_key(state: State<'_, AppState>, key: String) -> Cmd<
 }
 
 #[tauri::command(rename_all = "snake_case")]
+pub async fn translation_choice(state: State<'_, AppState>) -> Cmd<TranslationChoice> {
+    Ok(state.core.translations().choice().await?)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn translation_choose(
+    state: State<'_, AppState>,
+    choice: TranslationChoice,
+) -> Cmd<TranslationChoice> {
+    Ok(state.core.translations().choose(choice).await?)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn service_key_status(state: State<'_, AppState>, key: ServiceKey) -> KeyStatus {
+    state.core.credentials().service_key_status(key)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn set_service_key(state: State<'_, AppState>, key: ServiceKey, value: String) -> Cmd<()> {
+    Ok(state.core.credentials().set_service_key(key, &value)?)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn clear_service_key(state: State<'_, AppState>, key: ServiceKey) -> Cmd<()> {
+    Ok(state.core.credentials().clear_service_key(key)?)
+}
+
+#[tauri::command(rename_all = "snake_case")]
 pub fn clear_semantic_scholar_key(state: State<'_, AppState>) -> Cmd<()> {
     Ok(state.core.credentials().clear_semantic_scholar_key()?)
 }
@@ -1437,6 +1465,11 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         translation_start,
         translation_end,
         translation_stop,
+        translation_choice,
+        translation_choose,
+        service_key_status,
+        set_service_key,
+        clear_service_key,
         vocabulary,
         vocabulary_put,
         vocabulary_remove,

@@ -3,6 +3,7 @@
 use super::chosen::{require_known, How, Purpose};
 use super::engine::{environment, failed, nothing_kept, numbers_of, open, PAST};
 use super::model::{Fetchable, Folders, TRANSLATION, TRANSLATION_TOKENS, TRANSLATION_WEIGHTS};
+use super::service::TranslationChoice;
 use super::{return_freed_memory, Presence};
 use crate::error::CoreError;
 use crate::facade::Core;
@@ -11,6 +12,7 @@ use ort::session::{Session, SessionInputValue};
 use ort::value::{DynValue, Tensor};
 use serde::Serialize;
 use std::borrow::Cow;
+use std::ops::Range;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock};
 use tokenizers::{DecodeOptions, EncodeOptions, Tokenizer};
@@ -109,8 +111,12 @@ impl Translations<'_> {
 
     /// Loads the model, which stays in memory until [`Self::end`]. Fails with `InvalidInput` when
     /// it is not on this machine.
+    /// With a service there is nothing to load, and it fails with `NoServiceKey` without a key.
     pub async fn start(&self) -> Result<(), CoreError> {
-        self.with_model(|_| Ok(())).await
+        match self.choice().await?.service {
+            Some(service) => self.core.asked_service(service).map(drop),
+            None => self.with_model(|_| Ok(())).await,
+        }
     }
 
     /// Stops what is being translated and takes the model out of memory.
@@ -129,7 +135,7 @@ impl Translations<'_> {
     pub async fn translate(
         &self,
         text: &str,
-        tell: impl Fn(Translated) + Send + 'static,
+        tell: impl Fn(Translated) + Send + Sync + 'static,
     ) -> Result<bool, CoreError> {
         let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
         let asked = self.kept().asked.clone();
@@ -137,17 +143,37 @@ impl Translations<'_> {
         if text.is_empty() {
             return Ok(true);
         }
-        let own_words = self.core.vocabulary().words()?;
+        let places = places_in(&text, &self.core.vocabulary().words()?);
+        let terms = terms_of(&places);
+        for term in &terms {
+            tell(Translated::Term(term.clone()));
+        }
         let goes_on = move || asked.load(Ordering::SeqCst) == own;
+        let choice = self.choice().await?;
+        if let Some(service) = choice.service {
+            let asked = self.core.asked_service(service)?;
+            return asked
+                .translate(&text, &places, &choice, &goes_on, &tell)
+                .await;
+        }
         self.with_model(move |model| {
-            let terms = terms_in(&words_of(&text), &own_words);
-            for term in &terms {
-                tell(Translated::Term(term.clone()));
-            }
             let translated = model.translate(&text, &terms, &goes_on, &tell)?;
             Ok(translated.is_some())
         })
         .await
+    }
+
+    pub async fn choice(&self) -> Result<TranslationChoice, CoreError> {
+        self.core.translation_choice().await
+    }
+
+    /// An empty model or instruction is that of the app again. Gives what is chosen now.
+    pub async fn choose(&self, choice: TranslationChoice) -> Result<TranslationChoice, CoreError> {
+        let chosen = self.core.choose_translation(choice).await?;
+        if chosen.service.is_some() {
+            self.end().await;
+        }
+        Ok(chosen)
     }
 
     fn kept(&self) -> &Kept {
@@ -482,9 +508,32 @@ fn listed(word: Word) -> Listed {
     }
 }
 
-/// The terms of the list and of the user in a text, the longer one where two begin. Each once, where it stands
-/// first.
-fn terms_in(words: &[&str], own_words: &[Word]) -> Vec<Term> {
+/// Where a text has a term.
+pub(super) struct Place {
+    term: Term,
+    /// From its first word to its last, in the bytes of the text.
+    pub(super) range: Range<usize>,
+    /// It is not only a part of a word with a hyphen.
+    pub(super) is_whole: bool,
+}
+
+impl Place {
+    pub(super) fn english(&self) -> &str {
+        &self.term.english
+    }
+
+    pub(super) fn korean(&self) -> &str {
+        &self.term.korean
+    }
+
+    /// The translation has the English.
+    pub(super) fn stays(&self) -> bool {
+        self.term.stays
+    }
+}
+
+/// Where the text has terms of the list and of the user, the longer one where two begin.
+fn places_in(text: &str, own_words: &[Word]) -> Vec<Place> {
     static LISTED: LazyLock<Vec<Listed>> = LazyLock::new(|| {
         let lines = TERMS.lines().filter_map(|line| line.split_once(" = "));
         lines
@@ -501,8 +550,11 @@ fn terms_in(words: &[&str], own_words: &[Word]) -> Vec<Term> {
     // user's.
     let own_words = own_words.iter().rev();
     let own: Vec<Listed> = own_words.cloned().map(listed).collect();
-    let parts = parts(words);
-    let mut terms: Vec<Term> = Vec::new();
+    let words = words_of(text);
+    let start_of = |at: usize| words[at].as_ptr() as usize - text.as_ptr() as usize;
+    let parts = parts(&words);
+    let word_of = |part: usize| parts.get(part).map(|(at, _)| *at);
+    let mut places: Vec<Place> = Vec::new();
     let mut from = 0;
     while from < parts.len() {
         let is_here = |listed: &&Listed| {
@@ -514,17 +566,29 @@ fn terms_in(words: &[&str], own_words: &[Word]) -> Vec<Term> {
             from += 1;
             continue;
         };
-        let at = parts[from].0;
-        if terms
-            .iter()
-            .all(|term| term.english != longest.term.english)
-        {
-            terms.push(Term {
-                at,
+        let next = from + longest.parts.len();
+        let (first, last) = (parts[from].0, parts[next - 1].0);
+        places.push(Place {
+            term: Term {
+                at: first,
                 ..longest.term.clone()
-            });
+            },
+            range: start_of(first)..start_of(last) + words[last].len(),
+            is_whole: (from == 0 || word_of(from - 1) != Some(first))
+                && word_of(next) != Some(last),
+        });
+        from = next;
+    }
+    places
+}
+
+/// Each once, where it stands first.
+fn terms_of(places: &[Place]) -> Vec<Term> {
+    let mut terms: Vec<Term> = Vec::new();
+    for Place { term, .. } in places {
+        if terms.iter().all(|known| known.english != term.english) {
+            terms.push(term.clone());
         }
-        from += longest.parts.len();
     }
     terms
 }

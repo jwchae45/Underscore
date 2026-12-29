@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 import {
+  BookA,
   FolderOpen,
   Globe,
   HardDrive,
@@ -36,6 +37,7 @@ import { ScansSection } from "./sections/scans-section"
 import { SemanticScholarSection } from "./sections/semantic-scholar-section"
 import { SidebarSection } from "./sections/sidebar-section"
 import { StorageSection } from "./sections/storage-section"
+import { TranslationSection } from "./sections/translation-section"
 
 const SECTIONS: { id: SettingsSection; icon: LucideIcon; hasDraft: boolean }[] = [
   { id: "general", icon: FolderOpen, hasDraft: false },
@@ -45,6 +47,7 @@ const SECTIONS: { id: SettingsSection; icon: LucideIcon; hasDraft: boolean }[] =
   { id: "palette", icon: Palette, hasDraft: true },
   { id: "sidebar", icon: PanelRight, hasDraft: true },
   { id: "scans", icon: ScanText, hasDraft: false },
+  { id: "translation", icon: BookA, hasDraft: false },
   { id: "energy", icon: Leaf, hasDraft: true },
   { id: "interface", icon: Languages, hasDraft: true },
   { id: "mcp", icon: Plug, hasDraft: false },
@@ -159,6 +162,7 @@ export function SettingsView({ section }: { section: SettingsSection }) {
               {section === "palette" && <PaletteSection {...draftProps} />}
               {section === "sidebar" && <SidebarSection {...draftProps} />}
               {section === "scans" && <ScansSection />}
+              {section === "translation" && <TranslationSection />}
               {section === "energy" && <EnergySection {...draftProps} />}
               {section === "interface" && <InterfaceSection {...draftProps} />}
               {section === "mcp" && <McpPanel />}

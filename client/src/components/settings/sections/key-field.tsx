@@ -9,12 +9,14 @@ import type { KeyStatus } from "@/lib/types"
 import { useAppDialog } from "@/stores/app-dialog-store"
 
 interface Props {
+  /** For one of several keys of a service. */
+  label?: string
   readStatus: () => Promise<KeyStatus>
   store: (key: string) => Promise<void>
   clear: () => Promise<void>
 }
 
-export function KeyField({ readStatus, store, clear }: Props) {
+export function KeyField({ label, readStatus, store, clear }: Props) {
   const { t } = useTranslation()
   const appDialog = useAppDialog()
   const id = useId()
@@ -61,7 +63,7 @@ export function KeyField({ readStatus, store, clear }: Props) {
       }}
     >
       <div className="flex items-center justify-between">
-        <Label htmlFor={id}>{t("keys.label")}</Label>
+        <Label htmlFor={id}>{label ?? t("keys.label")}</Label>
         {status && <KeyState status={status} />}
       </div>
       <div className="flex gap-2">
