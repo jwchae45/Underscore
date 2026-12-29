@@ -87,7 +87,7 @@
     "showAll": "Clear the filters",
     "orders": {
       "opened": "Last opened",
-      "added": "Last added",
+      "added": "Added",
       "name": "Title",
       "year": "Year"
     },
@@ -127,7 +127,9 @@
       "found": "Filled with what was found. Save to keep it.",
       "nothing": "The paper was not found. Type its DOI or arXiv ID and try again.",
       "open": "Edit paper…"
-    }
+    },
+    "ascending": "Ascending",
+    "descending": "Descending"
   },
   "folder": {
     "title": "Choose a papers folder",
@@ -196,7 +198,7 @@
     "resting_other": "Goes on when plugged in, {{count}} pages of this paper left"
   },
   "scans": {
-    "meaning": "Search by meaning",
+    "meaning": "Semantic search",
     "fetchAgain": "Fetch the formula model again",
     "formulas": "Read formulas as LaTeX",
     "formulasLicense": "Licensed under CC BY-NC-SA 4.0, not for commercial use.",
@@ -575,7 +577,7 @@
     "tools": {
       "read_pages": "Read pages",
       "search_papers": "Search words",
-      "ask_papers": "Search by meaning",
+      "ask_papers": "Semantic search",
       "view_page": "See a page",
       "get_marks": "See marks",
       "add_highlight": "Add a highlight",
@@ -700,7 +702,7 @@
     "load": "Load into memory",
     "kinds": {
       "scans": "Reading scans",
-      "meanings": "Search by meaning",
+      "meanings": "Semantic search",
       "formulas": "Reading formulas",
       "translation": "Translation"
     }
@@ -713,7 +715,7 @@
     "kinds": {
       "text": "Find in this paper",
       "latex": "Find LaTeX",
-      "meaning": "Search by meaning"
+      "meaning": "Semantic search"
     },
     "passages": "Passages close in meaning",
     "onPage": "Page {{page}}",

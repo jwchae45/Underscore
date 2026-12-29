@@ -61,7 +61,7 @@ export function TranslationWidget() {
   const terms = view === "page" ? (onPage ?? []) : allTerms(vocabulary, listed).filter((word) => isSought(word, sought))
   // The others keep their order.
   const shown = isStarredFirst ? [...terms.filter(isStarred), ...terms.filter((word) => !isStarred(word))] : terms
-  const failed = error ?? failure
+  const failed = error ?? (view === "page" ? failure : null)
 
   return (
     <WidgetFrame

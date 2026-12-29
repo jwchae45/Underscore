@@ -3,7 +3,7 @@ import type { AppTheme } from "./theme"
 
 const KEY = "underscore:prefs"
 
-/** What the projects are sorted by, the latest or the first of the alphabet on top. */
+/** What the projects are sorted by. */
 export type ProjectOrder = "opened" | "added" | "name" | "year"
 
 export interface Prefs {
@@ -17,6 +17,8 @@ export interface Prefs {
   /** The first screen shows the projects that have all of these tags. */
   tagIds: string[]
   projectOrder: ProjectOrder
+  /** The smallest on top: the oldest, or the first of the alphabet. */
+  isOrderAscending: boolean
   /** Whether the main paper of a project stays on the left of two. */
   mainOnLeft: boolean
   /** Starred terms stand before the others. */
@@ -35,6 +37,7 @@ const DEFAULTS: Prefs = {
   rightPanel: null,
   tagIds: [],
   projectOrder: "opened",
+  isOrderAscending: false,
   mainOnLeft: true,
   starredFirst: false,
 }
@@ -43,7 +46,8 @@ export function loadPrefs(): Prefs {
   try {
     const raw = localStorage.getItem(KEY)
     if (!raw) return { ...DEFAULTS }
-    return { ...DEFAULTS, ...(JSON.parse(raw) as Partial<Prefs>) }
+    const stored = JSON.parse(raw) as Partial<Prefs>
+    return { ...DEFAULTS, isOrderAscending: stored.projectOrder === "name", ...stored }
   } catch {
     return { ...DEFAULTS }
   }

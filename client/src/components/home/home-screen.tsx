@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react"
 import { useTranslation } from "react-i18next"
-import { ArrowDownUp, CircleAlert, Lightbulb, Loader2, Pencil, Plus, Search, Settings, Trash2, X } from "lucide-react"
+import { ArrowDown, ArrowUp, CircleAlert, Lightbulb, Loader2, Pencil, Plus, Search, Settings, Trash2, X } from "lucide-react"
 import { Failure } from "@/components/failure"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -23,16 +23,22 @@ import { COLUMNS, LINE, STATUSES, type RowActions, type SelectHow } from "./proj
 
 const ORDERS: ProjectOrder[] = ["opened", "added", "name", "year"]
 
-function compare(order: ProjectOrder, a: Project, b: Project): number {
+/** How each begins: the latest on top, but the first of the alphabet. */
+const isAscendingAtFirst = (order: ProjectOrder) => order === "name"
+
+function compare(order: ProjectOrder, isAscending: boolean, a: Project, b: Project): number {
+  const direction = isAscending ? 1 : -1
   switch (order) {
     case "opened":
-      return (b.opened_at ?? b.created_at).localeCompare(a.opened_at ?? a.created_at)
+      return direction * (a.opened_at ?? a.created_at).localeCompare(b.opened_at ?? b.created_at)
     case "added":
-      return b.created_at.localeCompare(a.created_at)
+      return direction * a.created_at.localeCompare(b.created_at)
     case "name":
-      return a.name.localeCompare(b.name)
+      return direction * a.name.localeCompare(b.name)
     case "year":
-      return (b.year ?? 0) - (a.year ?? 0)
+      // Those without a year stand at the end either way.
+      if (a.year === null || b.year === null) return Number(a.year === null) - Number(b.year === null)
+      return direction * (a.year - b.year)
   }
 }
 
@@ -55,6 +61,7 @@ export function HomeScreen() {
   const openSettings = useAppStore((s) => s.openSettings)
   const [tagIds, setTagIds] = useState(loadPrefs().tagIds)
   const [order, setOrder] = useState(loadPrefs().projectOrder)
+  const [isAscending, setAscending] = useState(() => loadPrefs().isOrderAscending)
   const [status, setStatus] = useState<ProjectStatus | null>(null)
   const [typed, setTyped] = useState("")
   const canAsk = useAppStore((s) => s.meaningModel?.state === "ready")
@@ -67,7 +74,13 @@ export function HomeScreen() {
   const withTag = projects.filter((project) => chosen.every((id) => project.tag_ids.includes(id)))
   const shown = withTag
     .filter((project) => (!status || project.status === status) && matches(project, typed.trim()))
-    .sort((a, b) => compare(order, a, b))
+    .sort((a, b) => compare(order, isAscending, a, b))
+  function sortBy(order: ProjectOrder, isOrderAscending: boolean) {
+    setOrder(order)
+    setAscending(isOrderAscending)
+    savePrefs({ projectOrder: order, isOrderAscending })
+  }
+
   const [scroller, setScroller] = useState<HTMLElement | null>(null)
   const search = useLibrarySearch(question ? "" : typed.trim())
   // The papers found by their text stand below, so the list has nothing to say about that there are none.
@@ -249,25 +262,29 @@ export function HomeScreen() {
                 </IconButton>
               )}
             </label>
-            <div className={COLUMNS.order}>
+            <div className={cn(COLUMNS.order, "flex items-center")}>
+              <button
+                type="button"
+                aria-label={t(isAscending ? "home.ascending" : "home.descending")}
+                title={t(isAscending ? "home.ascending" : "home.descending")}
+                onClick={() => sortBy(order, !isAscending)}
+                className="-ml-1.5 flex h-row-target w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-4"
+              >
+                {isAscending ? <ArrowUp /> : <ArrowDown />}
+              </button>
               <Dropdown
                 label={t("home.order")}
                 isPlain
+                className="mx-0 min-w-0 px-1.5"
                 sections={[
                   ORDERS.map((o) => ({
                     label: t(`home.orders.${o}`),
                     isChosen: o === order,
-                    run: () => {
-                      setOrder(o)
-                      savePrefs({ projectOrder: o })
-                    },
+                    run: () => o !== order && sortBy(o, isAscendingAtFirst(o)),
                   })),
                 ]}
               >
-                <span className="flex items-center gap-1.5">
-                  <ArrowDownUp className="size-4 text-muted-foreground" />
-                  {t(`home.orders.${order}`)}
-                </span>
+                {t(`home.orders.${order}`)}
               </Dropdown>
             </div>
             <div className={COLUMNS.status}>
