@@ -29,6 +29,7 @@ jobs:
           gh release download 0.9.3 --repo EmbarkStudios/cargo-about --pattern "$name.tar.gz" --dir $env:RUNNER_TEMP
           if ((Get-FileHash "$env:RUNNER_TEMP/$name.tar.gz").Hash -ne '9E2942533EF1C592C4A70BDB384CAE1550A3F5FC9AE40379B6662E3D2F16FE02') { throw 'another file than expected' }
           tar -xzf "$env:RUNNER_TEMP/$name.tar.gz" -C $env:RUNNER_TEMP
+          New-Item -ItemType Directory -Force target
           & "$env:RUNNER_TEMP/$name/cargo-about.exe" generate --workspace --locked --fail `
             -c .github/licenses/about.toml -o target/rust-licenses.txt .github/licenses/about.hbs
           if ($LASTEXITCODE) { exit $LASTEXITCODE }

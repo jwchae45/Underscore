@@ -1,12 +1,11 @@
 import { create } from "zustand"
 import * as api from "@/lib/api"
-import type { PageArea } from "@/lib/types"
+import type { PageArea, Word } from "@/lib/types"
 import { useAppStore } from "./app-store"
 
 export interface Term {
   at: number
-  english: string
-  korean: string
+  word: Word
 }
 
 interface TranslationStore {
@@ -64,8 +63,8 @@ export const useTranslationStore = create<TranslationStore>((set, get) => ({
       await api.translate(text, (known) => {
         if (!isCurrent()) return
         if (known.kind === "text") return set({ korean: known.text })
-        const { at, english, korean } = known
-        set((s) => ({ terms: [...s.terms, { at, english, korean }].sort((a, b) => a.at - b.at) }))
+        const { at, word } = known
+        set((s) => ({ terms: [...s.terms, { at, word }].sort((a, b) => a.at - b.at) }))
       })
     } catch (error) {
       if (isCurrent()) set({ error })

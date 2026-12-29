@@ -499,10 +499,8 @@ export type Translated =
       kind: "term"
       /** Which word of the text it begins at. */
       at: number
-      english: string
-      korean: string
-      /** It is from the vocabulary of the user, as it is written there. */
-      own: Word | null
+      /** As it is written in the vocabulary of the user or in the list. */
+      word: Word
     }
 export interface Word {
   english: string

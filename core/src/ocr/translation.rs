@@ -33,10 +33,12 @@ const TERMS: &str = include_str!("../../assets/terms.txt");
 pub struct Term {
     /// Which word of the text it begins at.
     pub at: usize,
-    pub english: String,
-    pub korean: String,
-    /// It is from the vocabulary of the user, as it is written there.
-    pub own: Option<Word>,
+    /// As it is written in the vocabulary of the user or in the list.
+    pub word: Word,
+    #[serde(skip)]
+    english: String,
+    #[serde(skip)]
+    korean: String,
     /// The translation has the English.
     #[serde(skip)]
     stays: bool,
@@ -461,8 +463,11 @@ struct Listed {
     term: Term,
 }
 
-fn listed(english: &str, korean: &str, own: Option<Word>) -> Listed {
-    let sound = korean.strip_prefix(english);
+fn listed(word: Word) -> Listed {
+    let Word {
+        english, korean, ..
+    } = &word;
+    let sound = korean.strip_prefix(english.as_str());
     let sound = sound.and_then(|rest| rest.strip_prefix(" (")?.strip_suffix(')'));
     let parts = parts(&words_of(english)).into_iter();
     Listed {
@@ -471,8 +476,8 @@ fn listed(english: &str, korean: &str, own: Option<Word>) -> Listed {
             at: 0,
             english: english.to_owned(),
             korean: sound.unwrap_or(korean).to_owned(),
-            own,
             stays: sound.is_some(),
+            word,
         },
     }
 }
@@ -483,15 +488,19 @@ fn terms_in(words: &[&str], own_words: &[Word]) -> Vec<Term> {
     static LISTED: LazyLock<Vec<Listed>> = LazyLock::new(|| {
         let lines = TERMS.lines().filter_map(|line| line.split_once(" = "));
         lines
-            .map(|(term, korean)| listed(term, korean, None))
+            .map(|(english, korean)| {
+                listed(Word {
+                    english: english.to_owned(),
+                    korean: korean.to_owned(),
+                    is_starred: false,
+                })
+            })
             .collect()
     });
     // Of two that are as long the last is taken: the user's before the list, and the first of the
     // user's.
     let own_words = own_words.iter().rev();
-    let own: Vec<Listed> = own_words
-        .map(|word| listed(&word.english, &word.korean, Some(word.clone())))
-        .collect();
+    let own: Vec<Listed> = own_words.cloned().map(listed).collect();
     let parts = parts(words);
     let mut terms: Vec<Term> = Vec::new();
     let mut from = 0;
