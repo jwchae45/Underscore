@@ -23,7 +23,7 @@ function onKeyDown(reader: ReaderStore, e: KeyboardEvent<HTMLInputElement | HTML
     e.preventDefault()
     void saveNoteDraft()
   }
-  if (e.key === "Tab" && !e.shiftKey && e.currentTarget instanceof HTMLTextAreaElement) {
+  if (e.key === "Tab" && !e.shiftKey && !e.ctrlKey && e.currentTarget instanceof HTMLTextAreaElement) {
     e.preventDefault()
     // The only way to insert text that leaves the field's own undo working.
     document.execCommand("insertText", false, INDENT)
@@ -80,7 +80,7 @@ export function NoteBodyField({ draft, editor, className }: Props) {
     if (insertions.length === 0 || isImeComposing(e)) return onKeyDown(reader, e)
     const step = { ArrowDown: 1, ArrowUp: -1 }[e.key]
     if (step) setChosen((chosen + step + insertions.length) % insertions.length)
-    else if (e.key === "Enter" || e.key === "Tab") insert(insertions[chosen])
+    else if (e.key === "Enter" || (e.key === "Tab" && !e.ctrlKey)) insert(insertions[chosen])
     else if (e.key === "Escape") setCommand(null)
     else return onKeyDown(reader, e)
     e.preventDefault()
