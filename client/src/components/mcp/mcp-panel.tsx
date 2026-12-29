@@ -2,13 +2,16 @@ import { useCallback, useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { CircleAlert } from "lucide-react"
 import { Failure } from "@/components/failure"
+import { Part } from "@/components/settings/sections/part"
 import { Button } from "@/components/ui/button"
-import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
 import { NumberField } from "@/components/ui/number-field"
+import { Switch } from "@/components/ui/switch"
 import * as api from "@/lib/api"
 import type { McpCall, McpChoice } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { Connections } from "./connections"
+import { ToolPermissions } from "./tool-permissions"
 
 /** How many calls are read at once. */
 const PAGE = 50
@@ -44,12 +47,14 @@ export function McpPanel() {
     if (!choice) return
     const next = { ...choice, ...patch }
     setError(null)
+    // Seen at once, so that a press right after this one adds to it.
+    setChoice(next)
     try {
       await api.mcpChoose(next)
-      setChoice(next)
       await look()
     } catch (err) {
       setError(err)
+      setChoice(await api.mcpChoice())
     }
   }
 
@@ -68,20 +73,29 @@ export function McpPanel() {
   if (!choice) return error === null ? null : <Failure error={error} />
   const time = new Intl.DateTimeFormat(i18n.language, { dateStyle: "short", timeStyle: "medium" })
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <div className="flex items-center gap-3">
-        <Checkbox id="mcp-on" label={t("mcp.isOn")} checked={choice.is_on} onChange={(e) => void choose({ is_on: e.target.checked })} />
-        <Label htmlFor="mcp-on">{t("mcp.isOn")}</Label>
+        <Label htmlFor="mcp-on" className="flex-1">
+          {t("mcp.isOn")}
+        </Label>
+        <Switch id="mcp-on" label={t("mcp.isOn")} checked={choice.is_on} onChange={(is_on) => void choose({ is_on })} />
       </div>
-      <NumberField id="mcp-days" label={t("mcp.days")} unit={t("mcp.dayUnit")} step={1} value={choice.log_days} onStore={(days) => void choose({ log_days: Math.round(days) })} />
       {error !== null && <Failure error={error} />}
-      <section className="space-y-2">
-        <div className="flex items-center justify-between">
-          <h3 className="font-medium">{t("mcp.log")}</h3>
+      <Part title={t("mcp.connections")}>
+        <Connections />
+      </Part>
+      <Part title={t("mcp.permissions")}>
+        <ToolPermissions denied={choice.denied} isDisabled={!choice.is_on} onChange={(denied) => void choose({ denied })} />
+      </Part>
+      <Part
+        title={t("mcp.log")}
+        actions={
           <Button variant="outline" size="sm" disabled={calls.length === 0} onClick={() => void clear().catch(setError)}>
             {t("mcp.clear")}
           </Button>
-        </div>
+        }
+      >
+        <NumberField id="mcp-days" label={t("mcp.days")} unit={t("mcp.dayUnit")} step={1} value={choice.log_days} onStore={(days) => void choose({ log_days: Math.round(days) })} />
         {calls.length === 0 ? (
           <p className="text-muted-foreground">{t("mcp.none")}</p>
         ) : (
@@ -98,7 +112,7 @@ export function McpPanel() {
             {t("mcp.more")}
           </Button>
         )}
-      </section>
+      </Part>
     </div>
   )
 }

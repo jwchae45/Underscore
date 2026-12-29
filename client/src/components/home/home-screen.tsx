@@ -173,7 +173,7 @@ export function HomeScreen() {
             <Settings />
           </IconButton>
           {isModelStale && (
-            <Button variant="outline" onClick={() => openSettings("scans")}>
+            <Button variant="outline" onClick={() => openSettings("models")}>
               <CircleAlert className="text-destructive" />
               {t("scans.fetchAgain")}
             </Button>

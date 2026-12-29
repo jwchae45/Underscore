@@ -1,11 +1,10 @@
 import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import * as api from "@/lib/api"
 import type { OpenAlexBudget, OpenAlexStatus } from "@/lib/types"
 import { useAppStore } from "@/stores/app-store"
 import type { DraftProps } from "../settings-draft"
+import { KeptField } from "./kept-field"
 import { KeyField } from "./key-field"
 import { Rows } from "./rows"
 
@@ -65,14 +64,7 @@ export function OpenAlexSection({ draft, edit }: DraftProps) {
                 ]),
           ]}
       />
-      <div className="space-y-2">
-        <Label htmlFor="openalex-url">{t("settings.openalex.baseUrl")}</Label>
-        <Input
-          id="openalex-url"
-          value={draft.openalexBaseUrl}
-          onChange={(e) => edit({ openalexBaseUrl: e.target.value })}
-        />
-      </div>
+      <KeptField id="openalex-url" label={t("settings.openalex.baseUrl")} value={draft.openalexBaseUrl} onKeep={async (openalexBaseUrl) => edit({ openalexBaseUrl })} />
     </>
   )
 }

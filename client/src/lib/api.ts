@@ -150,6 +150,9 @@ export const onBackgroundRead = (tell: (read: T.PageRead) => void) =>
   listen<T.PageRead>("background-read", ({ payload }) => tell(payload))
 /** Only the MCP server is installed, without the viewer. */
 export const isHeadless = () => call<boolean>("is_headless")
+export const aiApps = () => call<T.AiApps>("ai_apps")
+/** Changes its settings, which it reads when it starts. */
+export const claudeDesktopConnect = (isConnected: boolean) => call<void>("claude_desktop_connect", { is_connected: isConnected })
 export const mcpChoice = () => call<T.McpChoice>("mcp_choice")
 export const mcpChoose = (choice: T.McpChoice) => call<void>("mcp_choose", { choice })
 /** The newest first, only those before a time when one is given. */

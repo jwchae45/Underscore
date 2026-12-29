@@ -6,11 +6,19 @@ use crate::papers::fs::atomic_write;
 use crate::util::now;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::BTreeSet;
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use time::macros::format_description;
 use time::{Date, Duration, OffsetDateTime};
 
+/// What they take away the user cannot bring back in the app.
+const DENIED_AT_FIRST: [&str; 4] = [
+    "delete_mark",
+    "delete_project",
+    "delete_reference",
+    "delete_tag",
+];
 const CHOICE_FILE: &str = "mcp.json";
 const LOG_DIR: &str = "mcp-log";
 
@@ -21,6 +29,14 @@ pub struct McpChoice {
     pub is_on: bool,
     /// For how many days calls are kept, 0 for none.
     pub log_days: u16,
+    /// The names of the tools that no AI app may call.
+    pub denied: BTreeSet<String>,
+}
+
+impl McpChoice {
+    pub fn allows(&self, tool: &str) -> bool {
+        !self.denied.contains(tool)
+    }
 }
 
 impl Default for McpChoice {
@@ -28,6 +44,7 @@ impl Default for McpChoice {
         McpChoice {
             is_on: true,
             log_days: 7,
+            denied: DENIED_AT_FIRST.map(str::to_owned).into(),
         }
     }
 }

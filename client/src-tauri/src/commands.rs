@@ -22,6 +22,7 @@ use underscore_core::notion::{
 };
 use underscore_core::oa::{FetchOutcome, FetchPlan};
 use underscore_core::background::BackgroundState;
+use underscore_core::ai_apps::AiApps;
 use underscore_core::mcp::{McpCall, McpChoice};
 use underscore_core::ocr::{
     Answers, CorrectedWords, FloatArea, Formula, Gpu, LocalModel, ModelChoice, ModelKind, ModelView, OcrChoice, OcrModel, Offers, PageArea, PageFormulas, Performance, Presence, Purpose, ResourceState, ScannedPage, ServiceKey, Translated, TranslationChoice,
@@ -594,6 +595,16 @@ pub async fn mcp_choice(state: State<'_, AppState>) -> Cmd<McpChoice> {
 #[tauri::command(rename_all = "snake_case")]
 pub async fn mcp_choose(state: State<'_, AppState>, choice: McpChoice) -> Cmd<()> {
     Ok(state.core.mcp().choose(&choice)?)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn ai_apps(state: State<'_, AppState>) -> Cmd<AiApps> {
+    Ok(state.core.ai_apps().state()?)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn claude_desktop_connect(state: State<'_, AppState>, is_connected: bool) -> Cmd<()> {
+    Ok(state.core.ai_apps().connect_claude_desktop(is_connected)?)
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -1505,6 +1516,8 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         is_headless,
         mcp_choice,
         mcp_choose,
+        ai_apps,
+        claude_desktop_connect,
         mcp_calls,
         mcp_clear,
         model_offers,

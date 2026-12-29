@@ -1,18 +1,14 @@
 import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 import {
-  BookA,
-  FolderOpen,
-  Globe,
-  HardDrive,
+  Cpu,
+  FileText,
   GraduationCap,
-  Info,
+  HardDrive,
   Languages,
-  Leaf,
-  Palette,
   PanelRight,
   Plug,
-  ScanText,
+  Settings2,
   Wrench,
   X,
   type LucideIcon,
@@ -25,17 +21,15 @@ import { loadAndApplyTheme } from "@/lib/theme"
 import { cn } from "@/lib/utils"
 import { useAppDialogStore } from "@/stores/app-dialog-store"
 import { useAppStore, useSettings, type SettingsSection } from "@/stores/app-store"
-import { draftOf, storeDraft, type DraftProps } from "./settings-draft"
-import { AboutSection } from "./sections/about-section"
+import { useStoredDraft, type DraftProps } from "./settings-draft"
 import { DeveloperSection } from "./sections/developer-section"
 import { GeneralSection } from "./sections/general-section"
-import { InterfaceSection } from "./sections/interface-section"
-import { OpenAlexSection } from "./sections/openalex-section"
-import { PaletteSection } from "./sections/palette-section"
-import { ResourcesSection } from "./sections/resources-section"
-import { ScansSection } from "./sections/scans-section"
-import { SemanticScholarSection } from "./sections/semantic-scholar-section"
+import { ModelsSection } from "./sections/models-section"
+import { PapersFolderSection } from "./sections/papers-folder-section"
+import { Part } from "./sections/part"
+import { ReaderSection } from "./sections/reader-section"
 import { SidebarSection } from "./sections/sidebar-section"
+import { SourcesSection } from "./sections/sources-section"
 import { StorageSection } from "./sections/storage-section"
 import { TranslationSection } from "./sections/translation-section"
 
@@ -43,32 +37,24 @@ import { TranslationSection } from "./sections/translation-section"
  * One that is eager is read while another is shown, so that it does not grow under the eyes when it is chosen. The others
  * ask the network, or are hardly ever chosen.
  */
-const SECTIONS: { id: SettingsSection; icon: LucideIcon; hasDraft: boolean; isEager?: true }[] = [
-  { id: "general", icon: FolderOpen, hasDraft: false, isEager: true },
-  { id: "storage", icon: HardDrive, hasDraft: false },
-  { id: "openalex", icon: Globe, hasDraft: true },
-  { id: "semantic_scholar", icon: GraduationCap, hasDraft: false, isEager: true },
-  { id: "palette", icon: Palette, hasDraft: true, isEager: true },
-  { id: "sidebar", icon: PanelRight, hasDraft: true, isEager: true },
-  { id: "scans", icon: ScanText, hasDraft: false, isEager: true },
-  { id: "translation", icon: BookA, hasDraft: false, isEager: true },
-  { id: "resources", icon: Leaf, hasDraft: true, isEager: true },
-  { id: "interface", icon: Languages, hasDraft: true, isEager: true },
-  { id: "mcp", icon: Plug, hasDraft: false, isEager: true },
-  { id: "about", icon: Info, hasDraft: false, isEager: true },
-  { id: "developer", icon: Wrench, hasDraft: false },
+const SECTIONS: { id: SettingsSection; icon: LucideIcon; isEager?: true }[] = [
+  { id: "general", icon: Settings2, isEager: true },
+  { id: "reader", icon: FileText, isEager: true },
+  { id: "sidebar", icon: PanelRight, isEager: true },
+  { id: "storage", icon: HardDrive },
+  { id: "sources", icon: GraduationCap },
+  { id: "translation", icon: Languages, isEager: true },
+  { id: "models", icon: Cpu, isEager: true },
+  { id: "mcp", icon: Plug, isEager: true },
+  { id: "developer", icon: Wrench },
 ]
-
-type SaveResult = { kind: "saved" } | { kind: "failed"; reason: string }
 
 export function SettingsView({ section }: { section: SettingsSection }) {
   const { t } = useTranslation()
   const settings = useSettings()
-  const setSettings = useAppStore((s) => s.setSettings)
   const openSettings = useAppStore((s) => s.openSettings)
   const closeSettings = useAppStore((s) => s.closeSettings)
-  const [draft, setDraft] = useState(() => draftOf(settings))
-  const [result, setResult] = useState<SaveResult | null>(null)
+  const { draft, edit, error } = useStoredDraft(settings)
   const [seen, setSeen] = useState<ReadonlySet<SettingsSection>>(new Set())
   useEffect(() => setSeen((s) => new Set(s).add(section)), [section])
   // No library is open while its files move, so there is nothing to go back to.
@@ -88,53 +74,35 @@ export function SettingsView({ section }: { section: SettingsSection }) {
     return () => window.removeEventListener("keydown", onKeyDown)
   }, [closeSettings, openSettings, isMoving])
 
-  const draftProps: DraftProps = {
-    draft,
-    edit: (patch) => {
-      setDraft((d) => ({ ...d, ...patch }))
-      setResult(null)
-    },
-  }
-
-  const isChanged = JSON.stringify(draft) !== JSON.stringify(draftOf(settings))
-
-  async function save() {
-    try {
-      const saved = await storeDraft(draft)
-      setSettings(saved)
-      setDraft(draftOf(saved))
-      setResult({ kind: "saved" })
-    } catch (error) {
-      setResult({ kind: "failed", reason: api.errorMessage(error) })
-    }
-  }
+  const draftProps: DraftProps = { draft, edit }
 
   function contentOf(id: SettingsSection) {
     switch (id) {
       case "general":
-        return <GeneralSection onMoving={setMoving} />
-      case "storage":
-        return <StorageSection />
-      case "openalex":
-        return <OpenAlexSection {...draftProps} />
-      case "semantic_scholar":
-        return <SemanticScholarSection />
-      case "palette":
-        return <PaletteSection {...draftProps} />
+        return <GeneralSection {...draftProps} />
+      case "reader":
+        return <ReaderSection {...draftProps} />
       case "sidebar":
         return <SidebarSection {...draftProps} />
-      case "scans":
-        return <ScansSection />
+      case "storage":
+        return (
+          <>
+            <Part title={t("settings.parts.papersFolder")}>
+              <PapersFolderSection onMoving={setMoving} />
+            </Part>
+            <Part title={t("settings.parts.places")}>
+              <StorageSection />
+            </Part>
+          </>
+        )
+      case "sources":
+        return <SourcesSection {...draftProps} />
       case "translation":
         return <TranslationSection />
-      case "resources":
-        return <ResourcesSection {...draftProps} />
-      case "interface":
-        return <InterfaceSection {...draftProps} />
+      case "models":
+        return <ModelsSection {...draftProps} />
       case "mcp":
         return <McpPanel />
-      case "about":
-        return <AboutSection />
       case "developer":
         return <DeveloperSection />
     }
@@ -193,21 +161,14 @@ export function SettingsView({ section }: { section: SettingsSection }) {
                     <X />
                   </Button>
                 </div>
-                {contentOf(id)}
+                <div className="space-y-6">{contentOf(id)}</div>
               </div>
             </div>
           ))}
-          {SECTIONS.some((s) => s.id === section && s.hasDraft) && (
-            <div className="shrink-0 border-t bg-background px-8 py-3">
-              <div className="mx-auto flex max-w-2xl items-center justify-end gap-4">
-                {result && (
-                  <p className={cn("text-label", result.kind === "failed" ? "text-destructive" : "text-muted-foreground")}>
-                    {result.kind === "failed" ? result.reason : t("settings.saved")}
-                  </p>
-                )}
-                <Button disabled={!isChanged} onClick={() => void save()}>{t("common.save")}</Button>
-              </div>
-            </div>
+          {error !== null && (
+            <p role="alert" className="shrink-0 border-t px-8 py-3 text-body text-destructive">
+              {api.errorMessage(error)}
+            </p>
           )}
         </div>
       </div>

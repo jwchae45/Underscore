@@ -274,7 +274,7 @@ export function QuickToolbar({ palette }: { palette: Palette }) {
             </IconButton>
           )}
           {isModelStale && (
-            <IconButton onClick={() => openSettings("scans")} label={t("scans.fetchAgain")}>
+            <IconButton onClick={() => openSettings("models")} label={t("scans.fetchAgain")}>
               <FormulasIcon className="text-destructive" />
             </IconButton>
           )}

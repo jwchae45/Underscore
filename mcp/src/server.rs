@@ -53,6 +53,10 @@ const OFF: &str = "\
 The user has turned off the access of AI apps in Underscore. Only the user can turn it on again, in \
 Underscore under MCP.";
 
+const DENIED: &str = "\
+The user does not allow this tool in Underscore. Only the user can allow it, in the settings of \
+Underscore under MCP. Do not try to reach the same with other tools.";
+
 /// Claude Code puts a longer result into a file instead of showing it to the model.
 const MAX_RESULT: usize = 50_000;
 
@@ -791,11 +795,16 @@ impl ServerHandler for Server {
         let desk = desk().map_err(|e| ErrorData::internal_error(e, None))?;
         let choice = desk.choice();
         let choice = choice.map_err(|e| ErrorData::internal_error(explain(e), None))?;
-        let done = if choice.is_on {
+        let refusal = match (choice.is_on, choice.allows(&tool)) {
+            (false, _) => Some(OFF),
+            (_, false) => Some(DENIED),
+            _ => None,
+        };
+        let done = if let Some(refusal) = refusal {
+            Ok(CallToolResult::error(vec![ContentBlock::text(refusal)]).into())
+        } else {
             let call = ToolCallContext::new(self, request, context);
             (Self::reading() + Self::changes()).call(call).await
-        } else {
-            Ok(CallToolResult::error(vec![ContentBlock::text(OFF)]).into())
         };
         let kept = desk.keep(app, tool, arguments, error_of(&done), began.elapsed());
         // The tool has done its work, which must not look as if it had not.

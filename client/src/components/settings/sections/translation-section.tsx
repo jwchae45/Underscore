@@ -1,15 +1,11 @@
 import { useCallback, useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Failure } from "@/components/failure"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { TextArea } from "@/components/ui/text-area"
 import * as api from "@/lib/api"
 import type { ServiceKey, TranslationChoice, TranslationService } from "@/lib/types"
-import { cn } from "@/lib/utils"
 import { useAppStore } from "@/stores/app-store"
 import { ChoiceGroup, ChoiceRow } from "./choice-row"
+import { KeptField } from "./kept-field"
 import { KeyField } from "./key-field"
 import { LocalModels } from "./local-models"
 
@@ -68,10 +64,10 @@ export function TranslationSection() {
     return (
       <>
         {option === "endpoint" && (
-          <Kept id="translator-endpoint" label={t("translator.address")} value={endpoint} placeholder="http://localhost:11434/v1" onKeep={(value) => change({ endpoint: value })} />
+          <KeptField id="translator-endpoint" label={t("translator.address")} value={endpoint} placeholder="http://localhost:11434/v1" onKeep={(value) => change({ endpoint: value })} />
         )}
         {option === "endpoint" && (
-          <Kept id="translator-model" label={t("translator.model")} value={model ?? ""} onKeep={(value) => change({ models: { ...models, [option]: value } })} />
+          <KeptField id="translator-model" label={t("translator.model")} value={model ?? ""} onKeep={(value) => change({ models: { ...models, [option]: value } })} />
         )}
         {keys.map((key) => (
           <KeyField
@@ -83,10 +79,10 @@ export function TranslationSection() {
           />
         ))}
         {model !== undefined && option !== "endpoint" && (
-          <Kept id="translator-model" label={t("translator.model")} value={model} hasDefault onKeep={(value) => change({ models: { ...models, [option]: value } })} />
+          <KeptField id="translator-model" label={t("translator.model")} value={model} hasDefault onKeep={(value) => change({ models: { ...models, [option]: value } })} />
         )}
         {model !== undefined && (
-          <Kept id="translator-instruction" label={t("translator.instruction")} value={instruction} hasDefault isLong onKeep={(value) => change({ instruction: value })} />
+          <KeptField id="translator-instruction" label={t("translator.instruction")} value={instruction} hasDefault isLong onKeep={(value) => change({ instruction: value })} />
         )}
         <p className="text-label text-muted-foreground">{t("translator.sent", { name: nameOf(option) })}</p>
       </>
@@ -120,42 +116,3 @@ export function TranslationSection() {
 
 /** The field reads its status again whenever the way to read it changes, so there is one of each. */
 const KEY_STATUS = Object.fromEntries(KEYS.map((key) => [key, () => api.serviceKeyStatus(key)])) as Record<ServiceKey, () => ReturnType<typeof api.serviceKeyStatus>>
-
-interface KeptProps {
-  id: string
-  label: string
-  value: string
-  placeholder?: string
-  isLong?: boolean
-  /** An empty text brings back what the app was made with. */
-  hasDefault?: boolean
-  onKeep: (value: string) => Promise<void>
-}
-
-function Kept({ id, label, value, placeholder, isLong, hasDefault, onKeep }: KeptProps) {
-  const { t } = useTranslation()
-  const [typed, setTyped] = useState(value)
-  useEffect(() => setTyped(value), [value])
-  return (
-    <form
-      className="space-y-2"
-      onSubmit={(e) => {
-        e.preventDefault()
-        void onKeep(typed)
-      }}
-    >
-      <Label htmlFor={id}>{label}</Label>
-      <div className={cn("flex gap-2", isLong && "flex-col")}>
-        {isLong ? (
-          <TextArea id={id} value={typed} onChange={(e) => setTyped(e.target.value)} spellCheck={false} className="max-h-80" />
-        ) : (
-          <Input id={id} value={typed} placeholder={placeholder} onChange={(e) => setTyped(e.target.value)} spellCheck={false} />
-        )}
-        <div className="flex shrink-0 justify-end gap-2">
-          {hasDefault && <Button type="button" variant="outline" onClick={() => void onKeep("")}>{t("translator.reset")}</Button>}
-          <Button type="submit" disabled={(hasDefault && !typed.trim()) || typed === value}>{t("common.save")}</Button>
-        </div>
-      </div>
-    </form>
-  )
-}

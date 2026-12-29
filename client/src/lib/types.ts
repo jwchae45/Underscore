@@ -471,6 +471,15 @@ export interface McpChoice {
   is_on: boolean
   /** For how many days calls are kept, 0 for none. */
   log_days: number
+  /** The names of the tools that no AI app may call. */
+  denied: string[]
+}
+export interface AiApps {
+  /** The program of the MCP server, which an AI app starts itself. */
+  program: string
+  /** What most AI apps take in their settings. */
+  settings: string
+  claude_desktop: "missing" | "unconnected" | "connected"
 }
 /** A tool that an AI app called. */
 export interface McpCall {

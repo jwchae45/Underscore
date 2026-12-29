@@ -10,17 +10,13 @@ import type { AppInfo, Location, OcrModelView, Passage, Presence, Project, Proje
 
 export type SettingsSection =
   | "general"
-  | "openalex"
-  | "semantic_scholar"
-  | "palette"
+  | "reader"
   | "sidebar"
   | "storage"
-  | "scans"
+  | "sources"
   | "translation"
-  | "resources"
-  | "interface"
+  | "models"
   | "mcp"
-  | "about"
   | "developer"
 
 /** A cited work on its way to a tab of its own. */

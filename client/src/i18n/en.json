@@ -411,18 +411,14 @@
     "title": "Settings",
     "saved": "Saved.",
     "categories": {
-      "general": "Papers folder",
-      "storage": "Storage",
-      "openalex": "OpenAlex",
-      "semantic_scholar": "Semantic Scholar",
-      "palette": "Highlight colors",
+      "general": "General",
+      "reader": "Reader",
       "sidebar": "Sidebar",
-      "scans": "Reading and search",
+      "storage": "Storage",
+      "sources": "Paper data",
       "translation": "Translation",
-      "resources": "Resource usage",
-      "interface": "Interface",
+      "models": "Local models",
       "mcp": "MCP",
-      "about": "About",
       "developer": "Developer tools"
     },
     "developer": {
@@ -444,6 +440,7 @@
       "renewed": "Renewed at"
     },
     "palette": {
+      "title": "Highlight colors",
       "reset": "Reset to defaults"
     },
     "sidebar": {
@@ -470,6 +467,16 @@
       "version": "Version",
       "platform": "Platform",
       "credits": "Built on PDFium, OpenAlex and Tauri. Free software under the AGPL-3.0."
+    },
+    "parts": {
+      "about": "About",
+      "papersFolder": "Papers folder",
+      "places": "Where papers are kept",
+      "resources": "Memory and battery"
+    },
+    "models": {
+      "translation": "Translation models",
+      "toTranslation": "Open Translation"
     }
   },
   "menu": {
@@ -537,7 +544,61 @@
     "clear": "Clear the log",
     "none": "Nothing is logged.",
     "more": "Show more",
-    "unknownApp": "Unknown app"
+    "unknownApp": "Unknown app",
+    "connections": "Connect",
+    "connect": "Connect",
+    "disconnect": "Disconnect",
+    "connected": "Connected",
+    "restartClaude": "Start Claude Desktop again for it.",
+    "otherApps": "Other AI apps",
+    "program": "Program (stdio)",
+    "settings": "Settings (JSON)",
+    "copy": "Copy: {{name}}",
+    "permissions": "Permissions",
+    "deny": "Deny",
+    "allow": "Allow",
+    "read": "Read",
+    "write": "Read and write",
+    "some": "{{count}} of {{all}} allowed",
+    "each": "Each tool",
+    "groups": {
+      "text": "Text of papers",
+      "marks": "Highlights, notes and captures",
+      "references": "References",
+      "library": "Projects, tabs and tags",
+      "delete": "Deleting",
+      "fetch": "Downloading PDFs",
+      "export": "Exporting PDFs"
+    },
+    "tools": {
+      "read_pages": "Read pages",
+      "search_papers": "Search words",
+      "ask_papers": "Search by meaning",
+      "view_page": "See a page",
+      "get_marks": "See marks",
+      "add_highlight": "Add a highlight",
+      "change_highlight": "Change a highlight",
+      "add_note": "Add a note",
+      "change_note": "Change a note",
+      "put_text_box": "Write a text box",
+      "add_capture": "Add a capture",
+      "change_capture": "Change a capture",
+      "get_references": "See references",
+      "add_reference": "Add a reference",
+      "change_reference": "Change a reference",
+      "get_library": "See projects",
+      "change_project": "Change a project",
+      "rename_tag": "Rename a tag",
+      "open_tab": "Open a tab",
+      "close_tab": "Close a tab",
+      "rename_tab": "Rename a tab",
+      "delete_mark": "Delete a mark",
+      "delete_reference": "Delete a reference",
+      "delete_tag": "Delete a tag",
+      "delete_project": "Delete a project",
+      "fetch_paper": "Download a PDF",
+      "export_pdf": "Export a PDF"
+    }
   },
   "notion": {
     "onlyInOther": "Some papers are only in the database in use now. Open them first to have them on this computer.",

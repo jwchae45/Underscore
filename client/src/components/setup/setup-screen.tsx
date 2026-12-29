@@ -2,8 +2,9 @@ import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Failure } from "@/components/failure"
 import { draftOf, storeDraft, type DraftProps } from "@/components/settings/settings-draft"
-import { InvertField, ThemeField, ZoomField } from "@/components/settings/sections/interface-section"
-import { PaletteSection } from "@/components/settings/sections/palette-section"
+import { InvertField, ThemeField, ZoomField } from "@/components/settings/sections/interface-fields"
+import { LocalModels } from "@/components/settings/sections/local-models"
+import { PaletteField } from "@/components/settings/sections/palette-field"
 import { ScansSection } from "@/components/settings/sections/scans-section"
 import { Button } from "@/components/ui/button"
 import * as api from "@/lib/api"
@@ -26,6 +27,7 @@ export function SetupScreen() {
   const settings = useSettings()
   const setSettings = useAppStore((s) => s.setSettings)
   const setSetupOpen = useAppStore((s) => s.setSetupOpen)
+  const isTranslatedHere = useAppStore((s) => !s.translationChoice?.service)
   const [at, setAt] = useState(0)
   const [draft, setDraft] = useState(() => draftOf(settings))
   const [error, setError] = useState<unknown>(null)
@@ -75,7 +77,7 @@ export function SetupScreen() {
           {step === "palette" && (
             <div className="flex items-start gap-10">
               <div className="w-72 shrink-0 space-y-6">
-                <PaletteSection {...draftProps} />
+                <PaletteField {...draftProps} />
               </div>
               <div className="min-w-0 flex-1">
                 <PalettePreview palette={draft.palette} />
@@ -84,8 +86,9 @@ export function SetupScreen() {
           )}
           {step === "services" && <Services />}
           {step === "scans" && (
-            <div className="max-w-3xl">
+            <div className="max-w-3xl space-y-6">
               <ScansSection />
+              <LocalModels isUsed={isTranslatedHere} onUse={async () => {}} />
             </div>
           )}
           {error !== null && <Failure error={error} className="mt-6 text-body" />}
