@@ -133,6 +133,7 @@ impl Background<'_> {
         if before.is_none_or(|(before, _)| before != paper_key) {
             known.done.retain(|(done, _)| done != paper_key);
             queue.wake();
+            self.core.resources().turned_away();
         }
     }
 

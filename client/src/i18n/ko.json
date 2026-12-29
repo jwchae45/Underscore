@@ -180,7 +180,7 @@
     "chart": "메모리: 지금 {{now}}, 최대 {{peak}}",
     "ago": "{{count}}초 전",
     "minutesAgo": "{{count}}분 전",
-    "waiting": "번역 모델을 내리면 이어서 읽습니다. 지금 논문 {{count}}쪽 남음",
+    "waiting": "쓰고 있는 모델이 있어 메모리에 자리가 날 때까지 쉽니다. 지금 논문 {{count}}쪽 남음",
     "onBattery": "배터리를 쓸 때도 논문을 미리 읽기",
     "reading": "미리 읽는 중, 지금 논문 {{count}}쪽 남음",
     "resting": "전원을 꽂으면 이어서 읽습니다. 지금 논문 {{count}}쪽 남음"

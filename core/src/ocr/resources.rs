@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
-use tokio::sync::{Mutex, Notify, OwnedMutexGuard};
+use tokio::sync::{watch, Mutex, Notify, OwnedMutexGuard};
 
 const LIMIT_FILE: &str = "memory-limit.json";
 /// The models that the app comes with fit in it together.
@@ -21,8 +21,8 @@ tokio::task_local! {
     static IN_BACKGROUND: ();
 }
 
-/// Runs what nobody waits for. It does not take the memory of the translation model, and waits until
-/// that is let go when there is not enough for both.
+/// Runs what nobody waits for. It lets the user go first, and waits when there is only room in the
+/// place of a model that the user works with.
 pub(crate) async fn in_background<F: Future>(work: F) -> F::Output {
     IN_BACKGROUND.scope((), work).await
 }
@@ -146,8 +146,8 @@ impl Resources<'_> {
         crate::papers::fs::atomic_write(&memory.limit_file, &serde_json::to_vec(&limit)?)?;
         let limit = limit.unwrap_or_else(default_limit);
         memory.limit.store(limit, Ordering::SeqCst);
-        // What waits for the translation model may fit now.
-        memory.translation_ended.notify_one();
+        // What waits for room may fit now.
+        memory.given_back.notify_one();
         let machine = machine.clone();
         tokio::spawn(async move { machine.keep_to_limit(false).await });
         Ok(())
@@ -162,11 +162,20 @@ impl Resources<'_> {
         return_freed_memory();
     }
 
-    /// The background waits for the translation model to be let go.
+    /// The user has turned to something else, so that the background may take the room of the models
+    /// they worked with. The translation stays until it is ended.
+    pub(crate) fn turned_away(&self) {
+        let memory = &self.core.ocr_machine().memory;
+        for (kind, one) in memory.uses().iter_mut() {
+            one.is_of_user &= *kind == ModelKind::Translation;
+        }
+        memory.given_back.notify_one();
+    }
+
+    /// The background waits for the room of a model that the user works with.
     pub(crate) fn is_background_waiting(&self) -> bool {
-        let machine = self.core.ocr_machine();
-        machine.memory.is_waiting.load(Ordering::SeqCst)
-            && machine.state(ModelKind::Translation) != InMemory::No
+        let memory = &self.core.ocr_machine().memory;
+        memory.is_waiting.load(Ordering::SeqCst)
     }
 }
 
@@ -184,8 +193,11 @@ pub(super) struct Memory {
     limit: AtomicU64,
     /// Held while a model comes into memory, so that no two of them count on the same room.
     alone: Arc<Mutex<()>>,
-    translation_ended: Notify,
-    /// Work in the background waits for the end of the translation.
+    /// How many times the user waits for a model right now.
+    users: watch::Sender<usize>,
+    /// There may be room for the background again.
+    given_back: Notify,
+    /// Work in the background waits for that.
     is_waiting: AtomicBool,
     uses: std::sync::Mutex<HashMap<ModelKind, Use>>,
     /// How long a model stays that is not used. `None` when only the limit takes it away.
@@ -199,6 +211,8 @@ struct Use {
     files: u64,
     /// By how much the memory of the program grew with it, 0 before that is known.
     grown: u64,
+    /// The user has worked with it since another paper came into view.
+    is_of_user: bool,
 }
 
 impl Memory {
@@ -212,7 +226,8 @@ impl Memory {
             limit_file,
             limit: limit.into(),
             alone: Default::default(),
-            translation_ended: Notify::new(),
+            users: watch::Sender::new(0),
+            given_back: Notify::new(),
             is_waiting: Default::default(),
             uses: Default::default(),
             stays,
@@ -229,6 +244,30 @@ impl Memory {
 
     fn last_use(&self, kind: ModelKind) -> Option<Instant> {
         self.uses().get(&kind).map(|one| one.last)
+    }
+
+    fn is_of_user(&self, kind: ModelKind) -> bool {
+        self.uses().get(&kind).is_some_and(|one| one.is_of_user)
+    }
+
+    fn is_user_waiting(&self) -> bool {
+        *self.users.borrow() > 0
+    }
+}
+
+/// The user waits for a model for as long as this is there.
+struct Waiting<'a>(&'a watch::Sender<usize>);
+
+impl Waiting<'_> {
+    fn new(users: &watch::Sender<usize>) -> Waiting<'_> {
+        users.send_modify(|count| *count += 1);
+        Waiting(users)
+    }
+}
+
+impl Drop for Waiting<'_> {
+    fn drop(&mut self) {
+        self.0.send_modify(|count| *count -= 1);
     }
 }
 
@@ -253,11 +292,9 @@ impl Machine {
             ModelKind::Scans => *self.loaded.lock().await = None,
             ModelKind::Meanings => *self.meanings.lock().await = None,
             ModelKind::Formulas => *self.formulas.lock().await = None,
-            ModelKind::Translation => {
-                *self.translation.model.lock().await = None;
-                self.memory.translation_ended.notify_one();
-            }
+            ModelKind::Translation => *self.translation.model.lock().await = None,
         }
+        self.memory.given_back.notify_one();
     }
 
     /// Those in memory, the one that was used the longest ago first.
@@ -291,25 +328,41 @@ impl Machine {
         model: Fetchable,
         kept: &Arc<Mutex<Option<T>>>,
     ) -> (OwnedMutexGuard<Option<T>>, Option<Room>) {
+        let gives_way = is_in_background();
+        let _waiting = (!gives_way).then(|| Waiting::new(&self.memory.users));
         loop {
-            let loaded = kept.clone().lock_owned().await;
-            if loaded.is_some() {
-                return (loaded, None);
+            if gives_way {
+                let mut users = self.memory.users.subscribe();
+                // It fails only when the sender is gone, which `self` holds.
+                let _ = users.wait_for(|count| *count == 0).await;
             }
-            drop(loaded);
-            if let Some(room) = self.room_for(model, kept).await {
-                return (kept.clone().lock_owned().await, Some(room));
+            let mut loaded = kept.clone().lock_owned().await;
+            if gives_way && self.memory.is_user_waiting() {
+                continue;
             }
+            let mut room = None;
+            if loaded.is_none() {
+                drop(loaded);
+                room = self.room_for(model, kept).await;
+                if room.is_none() {
+                    continue;
+                }
+                loaded = kept.clone().lock_owned().await;
+            }
+            if let Some(one) = self.memory.uses().get_mut(&ModelKind::of(model)) {
+                one.is_of_user |= !gives_way;
+            }
+            return (loaded, room);
         }
     }
 
     /// Has to be asked for before the lock of the model. Takes other models out of memory until
     /// there is enough, first the one that was used the longest ago. `None` when the model has come
-    /// into memory in the meantime.
+    /// into memory in the meantime, or the user has come before the background.
     async fn room_for<T>(&self, model: Fetchable, kept: &Mutex<Option<T>>) -> Option<Room> {
         let kind = ModelKind::of(model);
         let files = self.folders.bytes(model);
-        let gives_way = kind != ModelKind::Translation && is_in_background();
+        let gives_way = is_in_background();
         'waiting: loop {
             let alone = match self.memory.alone.clone().try_lock_owned() {
                 Ok(alone) => alone,
@@ -331,25 +384,35 @@ impl Machine {
                 .map_or(0, |one| one.grown);
             // Held until there is enough, or the background would load again what is taken away.
             loop {
+                if gives_way && self.memory.is_user_waiting() {
+                    return None;
+                }
                 let before = self.taken();
                 let mut others = self.in_memory();
                 others.retain(|other| *other != kind);
                 if gives_way {
-                    others.sort_by_key(|other| *other == ModelKind::Translation);
+                    others.sort_by_key(|other| self.memory.is_of_user(*other));
                 }
                 let is_enough = before + files.max(grown) <= self.memory.limit();
                 let Some(other) = others.first().copied().filter(|_| !is_enough) else {
                     let last = Instant::now();
-                    self.memory.uses().insert(kind, Use { last, files, grown });
+                    let is_of_user = false;
+                    let new = Use {
+                        last,
+                        files,
+                        grown,
+                        is_of_user,
+                    };
+                    self.memory.uses().insert(kind, new);
                     return Some(Room {
                         _alone: alone,
                         before,
                     });
                 };
-                if gives_way && other == ModelKind::Translation {
+                if gives_way && self.memory.is_of_user(other) {
                     drop(alone);
                     self.memory.is_waiting.store(true, Ordering::SeqCst);
-                    self.memory.translation_ended.notified().await;
+                    self.memory.given_back.notified().await;
                     self.memory.is_waiting.store(false, Ordering::SeqCst);
                     continue 'waiting;
                 }
@@ -394,8 +457,7 @@ impl Machine {
         while self.taken() > self.memory.limit() {
             let all = self.in_memory();
             let may_go = |kind: &ModelKind| {
-                self.state(*kind) == InMemory::Yes
-                    && !(gives_way && *kind == ModelKind::Translation)
+                self.state(*kind) == InMemory::Yes && !(gives_way && self.memory.is_of_user(*kind))
             };
             // The last one stays, however large it is.
             let oldest = all.iter().copied().find(may_go);
