@@ -1,3 +1,4 @@
+import type { RefObject } from "react"
 import { useTranslation } from "react-i18next"
 import { openUrl } from "@tauri-apps/plugin-opener"
 import { Copy, Loader2, X } from "lucide-react"
@@ -5,13 +6,20 @@ import { Failure } from "@/components/failure"
 import { IconButton } from "@/components/ui/icon-button"
 import { useAppStore } from "@/stores/app-store"
 import { useTranslationStore } from "@/stores/translation-store"
+import { BesideArea } from "./beside-area"
 import { inColumn, type Metrics } from "./viewer-geometry"
 
-const GAP_PX = 6
 const WIDTH_PX = 480
 
-/** The selected text in Korean, below it, while it is written. */
-export function TranslationCard({ paperKey, metrics, scale }: { paperKey: string; metrics: Metrics; scale: number }) {
+interface Props {
+  paperKey: string
+  metrics: Metrics
+  scale: number
+  scroller: RefObject<HTMLElement | null>
+}
+
+/** The selected text in Korean, beside it, while it is written. */
+export function TranslationCard({ paperKey, metrics, scale, scroller }: Props) {
   const { t } = useTranslation()
   const place = useTranslationStore((s) => (s.paperKey === paperKey ? s.place : null))
   const korean = useTranslationStore((s) => s.korean)
@@ -20,14 +28,14 @@ export function TranslationCard({ paperKey, metrics, scale }: { paperKey: string
   const service = useAppStore((s) => s.translationChoice?.service ?? null)
   if (!place) return null
   const at = inColumn(metrics.pages[place.page - 1], place.area)
-  const left = Math.max(0, Math.min(at.x * scale, metrics.columnWidth * scale - WIDTH_PX))
   return (
-    <div
-      data-overlay
+    <BesideArea
+      area={{ x: at.x * scale, y: at.y * scale, w: place.area.w * scale, h: place.area.h * scale }}
+      scroller={scroller}
       role="group"
-      aria-label={t("translation.title")}
-      className="absolute z-10 cursor-auto select-text rounded-xl border bg-popover p-3 text-body text-popover-foreground shadow-lg"
-      style={{ left, top: (at.y + place.area.h) * scale + GAP_PX, width: WIDTH_PX, maxWidth: "100%" }}
+      label={t("translation.title")}
+      width={WIDTH_PX}
+      className="thin-scroll overflow-y-auto select-text rounded-xl p-3 text-body shadow-lg"
     >
       <div className="flex items-start gap-1">
         <div className="thin-scroll max-h-80 min-w-0 flex-1 overflow-y-auto pt-1.5 leading-relaxed">
@@ -46,6 +54,6 @@ export function TranslationCard({ paperKey, metrics, scale }: { paperKey: string
           Papago
         </button>
       )}
-    </div>
+    </BesideArea>
   )
 }

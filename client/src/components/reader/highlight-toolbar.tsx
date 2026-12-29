@@ -1,5 +1,4 @@
 import { useRef, type RefObject } from "react"
-import { Popover } from "@base-ui/react/popover"
 import { useTranslation } from "react-i18next"
 import { Pencil, Trash2 } from "lucide-react"
 import { MemoIcon } from "@/lib/icons"
@@ -10,6 +9,7 @@ import { IconButton } from "@/components/ui/icon-button"
 import { Swatch } from "@/components/ui/swatch"
 import { cn } from "@/lib/utils"
 import { useReaderStore } from "@/stores/reader-store"
+import { BesideArea } from "./beside-area"
 
 interface Props {
   highlight: Highlight
@@ -21,7 +21,6 @@ interface Props {
 
 export function HighlightToolbar({ highlight, palette, area, scroller }: Props) {
   const { t } = useTranslation()
-  const frame = useRef<HTMLDivElement>(null)
   const reloadMarks = useReaderStore((s) => s.reloadMarks)
   const deleteHighlight = useReaderStore((s) => s.deleteHighlight)
   const isWriting = useReaderStore((s) => s.isWritingMemo)
@@ -43,70 +42,37 @@ export function HighlightToolbar({ highlight, palette, area, scroller }: Props) 
   }
 
   return (
-    <>
-      <div ref={frame} className="pointer-events-none absolute" style={{ left: area.x, top: area.y, width: area.w, height: area.h }} />
-      {/* Escape is for the page, which gives up the choice. */}
-      <Popover.Root
-        open
-        onOpenChange={(_, details) => {
-          details.cancel()
-          details.allowPropagation()
-        }}
-      >
-        <Popover.Portal>
-          <Popover.Positioner
-            anchor={frame}
-            side="bottom"
-            align="start"
-            sideOffset={6}
-            collisionBoundary={scroller.current ?? undefined}
-            collisionPadding={8}
-            // Above or below one that fills the view there is no room, so it stands on it.
-            collisionAvoidance={{ side: area.h > (scroller.current?.clientHeight ?? 0) / 2 ? "shift" : "flip" }}
-            className="z-30"
-          >
-            <Popover.Popup
-              // As a dialog it would turn off the keys of the reader.
-              role="toolbar"
-              data-overlay
-              initialFocus={false}
-              finalFocus={false}
-              className="flex items-center rounded-lg border bg-popover p-1 text-popover-foreground shadow-md"
-            >
-              {COLOR_IDS.map((id, i) => (
-                <Swatch
-                  key={id}
-                  color={palette[id]}
-                  label={t("tools.color", { n: i + 1 })}
-                  isChosen={highlight.color_id === id}
-                  onClick={() => void recolor(id)}
-                />
-              ))}
-              <span className="mx-0.5 h-4 w-px bg-border" />
-              {isWriting ? (
-                <WordsInput
-                  text={(isDrawn ? highlight.name : highlight.note_text) ?? ""}
-                  label={t(isDrawn ? "common.rename" : "highlights.note")}
-                  onDone={(text) => void write(text)}
-                />
-              ) : (
-                <IconButton
-                  size="row"
-                  label={t(isDrawn ? "common.rename" : "highlights.note")}
-                  onClick={() => setIsWriting(true)}
-                  className={cn(highlight.note_text && "text-foreground")}
-                >
-                  {isDrawn ? <Pencil /> : <MemoIcon />}
-                </IconButton>
-              )}
-              <IconButton size="row" isDestructive label={t("common.delete")} onClick={() => void deleteHighlight(highlight.id)}>
-                <Trash2 />
-              </IconButton>
-            </Popover.Popup>
-          </Popover.Positioner>
-        </Popover.Portal>
-      </Popover.Root>
-    </>
+    <BesideArea area={area} scroller={scroller} role="toolbar" className="flex items-center rounded-lg p-1 shadow-md">
+      {COLOR_IDS.map((id, i) => (
+        <Swatch
+          key={id}
+          color={palette[id]}
+          label={t("tools.color", { n: i + 1 })}
+          isChosen={highlight.color_id === id}
+          onClick={() => void recolor(id)}
+        />
+      ))}
+      <span className="mx-0.5 h-4 w-px bg-border" />
+      {isWriting ? (
+        <WordsInput
+          text={(isDrawn ? highlight.name : highlight.note_text) ?? ""}
+          label={t(isDrawn ? "common.rename" : "highlights.note")}
+          onDone={(text) => void write(text)}
+        />
+      ) : (
+        <IconButton
+          size="row"
+          label={t(isDrawn ? "common.rename" : "highlights.note")}
+          onClick={() => setIsWriting(true)}
+          className={cn(highlight.note_text && "text-foreground")}
+        >
+          {isDrawn ? <Pencil /> : <MemoIcon />}
+        </IconButton>
+      )}
+      <IconButton size="row" isDestructive label={t("common.delete")} onClick={() => void deleteHighlight(highlight.id)}>
+        <Trash2 />
+      </IconButton>
+    </BesideArea>
   )
 }
 

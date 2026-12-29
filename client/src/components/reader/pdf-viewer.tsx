@@ -35,6 +35,7 @@ import {
   frame,
   inColumn,
   joinParts,
+  union,
   GUTTER,
   mostVisiblePage,
   overhang,
@@ -439,8 +440,15 @@ export function PdfViewer({ paper, place: left, onRest, palette, invert }: Props
     if (e.button !== 0 || isOnOverlay || !scroller.current?.contains(e.target as Node)) return
     if (!selection) return place ? close() : undefined
     const printed = [...texts].sort(([a], [b]) => a - b).flatMap(([page, text]) => printedOn(page, text, selection).map((line) => ({ page, ...line })))
-    const last = printed[printed.length - 1]
-    if (last) void translate(paper.paper_key, printed.map(({ text }) => text.trimEnd()), { page: last.page, area: last.bounds })
+    if (printed.length === 0) return
+    // The card belongs to the lines of the last column: the first line of a column stands above the end of the one before.
+    let first = printed.length - 1
+    for (; first > 0; first--) {
+      const [before, line] = [printed[first - 1], printed[first]]
+      if (before.page !== line.page || before.bounds.y >= line.bounds.y + line.bounds.h) break
+    }
+    const { page } = printed[first]
+    void translate(paper.paper_key, printed.map(({ text }) => text.trimEnd()), { page, area: union(printed.slice(first).map(({ bounds }) => bounds)) })
   }
   useEffect(() => {
     if (!isTranslating) return
@@ -615,13 +623,14 @@ export function PdfViewer({ paper, place: left, onRest, palette, invert }: Props
           )}
 
           {tool === "formula" && <FormulaMarks metrics={metrics} first={near.first} last={near.last} scale={scale} onAsk={setAsked} />}
-          {isTranslating && <TranslationCard paperKey={paper.paper_key} metrics={metrics} scale={scale} />}
+          {isTranslating && <TranslationCard paperKey={paper.paper_key} metrics={metrics} scale={scale} scroller={scroller} />}
           {asked && (
             <FormulaCard
               key={`${asked.page} ${asked.area.x} ${asked.area.y} ${asked.area.w} ${asked.area.h}`}
               asked={asked}
               metrics={metrics}
               scale={scale}
+              scroller={scroller}
               onClose={() => setAsked(null)}
             />
           )}
