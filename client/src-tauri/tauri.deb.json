@@ -1,0 +1,25 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "build": {
+    "beforeBuildCommand": "npm run build && cargo build --release -p underscore-mcp"
+  },
+  "bundle": {
+    "targets": ["deb"],
+    "category": "Education",
+    "shortDescription": "A desktop reader for research papers",
+    "longDescription": "A desktop reader for research papers.",
+    "resources": {
+      "../../target/release/underscore-mcp": "underscore-mcp",
+      "../../core/native/pdfium/linux-x64/lib/libpdfium.so": "libpdfium.so",
+      "../../core/native/pdfium/linux-x64/LICENSE": "licenses/pdfium/LICENSE",
+      "../../core/native/pdfium/linux-x64/licenses/": "licenses/pdfium/parts/",
+      "../../core/native/ocr/linux-x64/libonnxruntime.so": "libonnxruntime.so",
+      "../../core/native/ocr/linux-x64/libonnxruntime_providers_webgpu.so": "libonnxruntime_providers_webgpu.so",
+      "../../core/native/ocr/linux-x64/tiny-lines.onnx": "tiny-lines.onnx",
+      "../../core/native/ocr/linux-x64/tiny-letters.onnx": "tiny-letters.onnx",
+      "../../core/native/ocr/linux-x64/LICENSE": "licenses/onnxruntime/LICENSE",
+      "../../core/native/ocr/linux-x64/ThirdPartyNotices.txt": "licenses/onnxruntime/ThirdPartyNotices.txt",
+      "../../core/assets/ocr/LICENSE": "licenses/PP-OCR-LICENSE.txt"
+    }
+  }
+}

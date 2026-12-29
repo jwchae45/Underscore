@@ -16,24 +16,26 @@
 
 ## Installation
 
-Download the installer for Windows from [Releases](https://github.com/jwchae45/Underscore/releases).
-Windows may warn before it runs. Choose "More info", then "Run anyway".
+Download the file for your system from [Releases](https://github.com/jwchae45/Underscore/releases).
+
+- Windows: run the `.exe`. Windows may warn before it runs. Choose "More info", then "Run anyway".
+- Ubuntu 22.04+ and Debian 12+: `sudo apt install ./Underscore_*_amd64.deb`
 
 ## Build from Source
 
-Requires [Rust](https://rustup.rs) 1.92+, [Node.js](https://nodejs.org) 22.12+ and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/). Run in Git Bash:
+Requires [Rust](https://rustup.rs) 1.92+, [Node.js](https://nodejs.org) 22.12+ and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/). On Windows, run in Git Bash:
 
 ```bash
 git clone https://github.com/jwchae45/Underscore.git
 cd Underscore
-scripts/fetch-pdfium.sh win-x64
-scripts/fetch-ocr.sh win-x64
+scripts/fetch-pdfium.sh win-x64   # or linux-x64
+scripts/fetch-ocr.sh win-x64      # or linux-x64
 cd client
 npm ci
-npx tauri build
+npx tauri build                   # on Linux: npx tauri build --config src-tauri/tauri.deb.json
 ```
 
-The installer is created in `target/release/bundle/nsis/`.
+The installer is created in `target/release/bundle/`.
 
 ## License
 
