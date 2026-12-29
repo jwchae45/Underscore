@@ -693,8 +693,13 @@ export function PdfViewer({ paper, place: left, onRest, palette, invert }: Props
               key={selected.id}
               highlight={selected}
               palette={palette}
-              left={(selectedPage.x + selectedBounds.x) * scale}
-              top={(selectedPage.y + selectedBounds.y + selectedBounds.h) * scale + 6}
+              scroller={scroller}
+              area={{
+                x: (selectedPage.x + selectedBounds.x) * scale,
+                y: (selectedPage.y + selectedBounds.y) * scale,
+                w: selectedBounds.w * scale,
+                h: selectedBounds.h * scale,
+              }}
             />
           )}
         </div>

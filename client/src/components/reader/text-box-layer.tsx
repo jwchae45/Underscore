@@ -202,6 +202,8 @@ function WrittenText({ draft, metrics, scale, invert, scroller }: Props & { draf
           >
             <Popover.Popup
               ref={bar}
+              // As a dialog it would turn off the keys of the reader.
+              role="toolbar"
               data-overlay
               // The field of a formula is in here, and can only be focused once this has its place.
               initialFocus={is_formula ? atEnd : false}

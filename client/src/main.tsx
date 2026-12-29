@@ -5,6 +5,8 @@ import "./index.css"
 import "@/i18n"
 import { loadAndApplyTheme, watchSystemTheme } from "@/lib/theme"
 import { AppDialogHost } from "@/components/app-dialog-host"
+import { getCurrentWindow } from "@tauri-apps/api/window"
+import { storeWhatIsWritten } from "@/stores/reader-store"
 
 if (navigator.platform.startsWith("Mac")) document.documentElement.classList.add("platform-macos")
 
@@ -28,6 +30,8 @@ if (printed) {
   // The app does not load with it what only this window needs.
   void import("@/components/export/printed-notes").then(({ PrintedNotes }) => root.render(<PrintedNotes paperKey={printed} />))
 } else {
+  // The window closes when this is done, also when it fails.
+  void getCurrentWindow().onCloseRequested(() => storeWhatIsWritten().catch(() => {}))
   root.render(
     <React.StrictMode>
       <App />

@@ -316,6 +316,11 @@ const unreadable = (error: unknown): ExtractionView => ({
   needs_resolution: false,
 })
 
+/** Names and memos are stored when their field is left, which one that is taken away never is. */
+function leaveField() {
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+}
+
 function createReaderStore(): ReaderStore {
   let latestLoad = 0
   let latestScan = 0
@@ -344,6 +349,12 @@ function createReaderStore(): ReaderStore {
       await get().reloadMarks()
       // Only now, so that the text does not vanish for a moment.
       set((s) => (s.textDraft === textDraft ? { textDraft: null } : s))
+    }
+
+    /** What is typed into the paper that is open. */
+    async function storeDrafts() {
+      leaveField()
+      await Promise.all([get().finishText(), get().saveNoteDraft()])
     }
 
     /** One after the other, because a key that is held asks for the next step before this one is stored. */
@@ -437,9 +448,14 @@ function createReaderStore(): ReaderStore {
       viewportWidth: 0,
 
       load: async (projectId, tabId, paperKey) => {
-        if (get().tabId !== tabId) set({ ...NOTHING_OPEN, projectId, tabId })
         const load = ++latestLoad
         try {
+          if (get().tabId !== tabId) {
+            const stored = storeDrafts()
+            set({ ...NOTHING_OPEN, projectId, tabId })
+            // The next paper opens also when this fails.
+            await Promise.allSettled([stored])
+          }
           const paper = await api.paperOpen(paperKey)
           const [marks, references] = await Promise.all([
             marksOf(projectId, paperKey),
@@ -471,6 +487,7 @@ function createReaderStore(): ReaderStore {
 
       clear: () => {
         latestLoad++
+        void storeDrafts()
         set(NOTHING_OPEN)
       },
 
@@ -614,7 +631,7 @@ function createReaderStore(): ReaderStore {
         if (!draft) return
         await api.editNote(draft.id, { title: draft.title, body: draft.body, color_id: draft.colorId })
         await get().reloadMarks()
-        set({ noteDraft: null })
+        set((s) => (s.noteDraft?.id === draft.id ? { noteDraft: null } : s))
       },
       cancelNoteDraft: () => set({ noteDraft: null }),
       deleteNote: async (id) => {
@@ -673,8 +690,7 @@ const STORES: Record<Pane, ReaderStore> = { left: createReaderStore(), right: cr
 
 /** Before the app ends by itself: what is typed in either pane, and the places that are read. */
 export async function storeWhatIsWritten() {
-  // Names and memos are stored when their field is left.
-  if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+  leaveField()
   for (const store of Object.values(STORES)) {
     const { finishText, saveNoteDraft, tabId, paper, place } = store.getState()
     await finishText()
