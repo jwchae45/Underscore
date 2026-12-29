@@ -174,13 +174,9 @@
     "none": "There is no formula in this area."
   },
   "resources": {
-    "performance": "Performance",
-    "saving_memory": "Save memory",
-    "fast": "Best performance",
-    "about": {
-      "saving_memory": "Keeps one model in memory at a time.",
-      "fast": "Keeps used models in memory."
-    },
+    "limit": "Memory limit for models",
+    "aboutLimit": "Models stay in memory together within the limit. Beyond it, the one not used for the longest leaves first. A model larger than the limit runs alone.",
+    "defaultLimit": "Back to the default, {{limit}} GB",
     "memory": "Memory",
     "now": "Now",
     "peak": "Peak",

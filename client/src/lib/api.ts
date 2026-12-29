@@ -142,7 +142,8 @@ export const ocrCorrect = (paper_key: string, place: T.PageArea | null, is_corre
 /** What the user looks at, which is read before anything else. */
 export const backgroundLook = (paper_key: string, page: number) => call<void>("background_look", { paper_key, page })
 export const resourceState = () => call<T.ResourceState>("resource_state")
-export const performanceChoose = (performance: T.Performance) => call<void>("performance_choose", { performance })
+/** In bytes, null for the default of this computer. */
+export const memoryLimit = (limit: number | null) => call<void>("memory_limit", { limit })
 /** Takes a model out of memory as soon as it is not used. */
 export const modelFree = (kind: T.ModelInMemory["kind"]) => call<void>("model_free", { kind })
 export const backgroundState = () => call<T.BackgroundState>("background_state")

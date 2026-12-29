@@ -25,7 +25,7 @@ use underscore_core::background::BackgroundState;
 use underscore_core::ai_apps::AiApps;
 use underscore_core::mcp::{McpCall, McpChoice};
 use underscore_core::ocr::{
-    Answers, CorrectedWords, FloatArea, Formula, Gpu, LocalModel, ModelChoice, ModelKind, ModelView, OcrChoice, OcrModel, Offers, PageArea, PageFormulas, Performance, Presence, Purpose, ResourceState, ScannedPage, ServiceKey, Term, Translated, TranslationChoice,
+    Answers, CorrectedWords, FloatArea, Formula, Gpu, LocalModel, ModelChoice, ModelKind, ModelView, OcrChoice, OcrModel, Offers, PageArea, PageFormulas, Presence, Purpose, ResourceState, ScannedPage, ServiceKey, Term, Translated, TranslationChoice,
 };
 use underscore_core::openalex::model::WorkSummary;
 use underscore_core::openalex::{OpenAlexBudget, OpenAlexStatus, PromotionOutcome, WorkQuery, WorkSearch};
@@ -572,8 +572,8 @@ pub fn resource_state(state: State<'_, AppState>) -> Cmd<ResourceState> {
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub async fn performance_choose(state: State<'_, AppState>, performance: Performance) -> Cmd<()> {
-    Ok(state.core.resources().choose(performance).await?)
+pub async fn memory_limit(state: State<'_, AppState>, limit: Option<u64>) -> Cmd<()> {
+    Ok(state.core.resources().limit(limit)?)
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -1521,7 +1521,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         background_look,
         background_state,
         resource_state,
-        performance_choose,
+        memory_limit,
         model_free,
         is_headless,
         mcp_choice,

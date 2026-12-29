@@ -11,6 +11,7 @@ use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, RwLock};
+use std::time::Duration;
 
 #[derive(Debug, Clone)]
 pub struct Config {
@@ -100,9 +101,15 @@ pub struct Models {
 }
 
 impl Models {
+    /// For a program beside the app, whose memory the user does not see: a model leaves it soon
+    /// after it was used.
     pub fn new(config: &Config) -> Models {
+        Models::that_stay(config, Some(Duration::from_secs(20)))
+    }
+
+    fn that_stay(config: &Config, stays: Option<Duration>) -> Models {
         let shipped = config.bundled_dir.clone();
-        let machine = crate::ocr::Machine::new(shipped, &config.app_config_dir);
+        let machine = crate::ocr::Machine::new(shipped, &config.app_config_dir, stays);
         Models {
             machine: Arc::new(machine),
             background: Default::default(),
@@ -162,7 +169,7 @@ impl Core {
     }
 
     fn new(config: Config) -> Core {
-        let models = Models::new(&config);
+        let models = Models::that_stay(&config, None);
         Core::with_models(config, &models)
     }
 
@@ -251,7 +258,7 @@ impl Core {
             .unwrap_or_else(|p| p.into_inner())
     }
 
-    pub(crate) fn ocr_machine(&self) -> &crate::ocr::Machine {
+    pub(crate) fn ocr_machine(&self) -> &Arc<crate::ocr::Machine> {
         &self.inner.ocr
     }
 

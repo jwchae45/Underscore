@@ -28,9 +28,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use tokio::sync::Notify;
 
 pub use chosen::{LocalModel, ModelChoice, ModelChoices, Offer, Offers, Purpose};
@@ -41,7 +40,7 @@ pub use meaning::{Answers, Meanings, Passage};
 pub use model::OcrModel;
 pub(crate) use resources::in_background;
 pub use resources::{
-    InMemory, MemoryUse, ModelInMemory, ModelKind, Performance, ResourceState, Resources,
+    InMemory, MemoryUse, ModelInMemory, ModelKind, ResourceState, Resources,
 };
 pub use service::{Service, ServiceKey, TranslationChoice};
 pub use translation::{listed_words, Term, Translated, Translations};
@@ -244,7 +243,6 @@ struct Loaded {
     model: OcrModel,
     gpu: Option<Gpu>,
     engine: Engine,
-    used: Instant,
 }
 
 struct Fetching {
@@ -261,11 +259,7 @@ pub(crate) struct Machine {
     in_background: formula::InBackground,
     meanings: meaning::Kept,
     translation: translation::Kept,
-    performance_file: PathBuf,
-    is_fast: AtomicBool,
-    /// Held by the one model that may be in memory.
-    alone: Arc<tokio::sync::Mutex<()>>,
-    translation_ended: Notify,
+    memory: resources::Memory,
 }
 
 const CHOICE_FILE: &str = "ocr.json";
@@ -278,14 +272,13 @@ fn return_freed_memory() {
     }
 }
 
-/// How long a model stays in memory for the next page.
-const STAYS: Duration = Duration::from_secs(20);
-
 impl Machine {
-    pub fn new(shipped: Option<PathBuf>, app_config_dir: &Path) -> Machine {
-        let performance_file = app_config_dir.join(resources::PERFORMANCE_FILE);
-        // One that cannot be read is chosen again in the settings.
-        let performance = resources::stored_performance(&performance_file).unwrap_or_default();
+    /// A model that is not used for as long as `stays` leaves the memory.
+    pub fn new(
+        shipped: Option<PathBuf>,
+        app_config_dir: &Path,
+        stays: Option<Duration>,
+    ) -> Machine {
         Machine {
             folders: Folders::new(shipped, app_config_dir),
             choice_file: app_config_dir.join(CHOICE_FILE),
@@ -295,10 +288,7 @@ impl Machine {
             in_background: Default::default(),
             meanings: Default::default(),
             translation: Default::default(),
-            performance_file,
-            is_fast: (performance == Performance::Fast).into(),
-            alone: Default::default(),
-            translation_ended: Notify::new(),
+            memory: resources::Memory::new(app_config_dir, stays),
         }
     }
 
@@ -484,7 +474,7 @@ impl Ocr<'_> {
                 "page {page} has letters of its own"
             )));
         }
-        let room = machine.room_for(ModelKind::Scans).await;
+        let room = machine.room_for(Fetchable::Print(model)).await;
         let mut loaded = machine.loaded.clone().lock_owned().await;
         // Two readers of a paper ask for the same page.
         let kept = self.kept(paper_key, page).await?;
@@ -495,24 +485,24 @@ impl Ocr<'_> {
         let folders = self.core.ocr_machine().folders.clone();
         let gpu = self.choice()?.gpu;
         let read = tokio::task::spawn_blocking(move || {
-            let _room = room;
             let is_same = |loaded: &Loaded| loaded.model == model && loaded.gpu == gpu;
             *loaded = loaded.take().filter(is_same);
-            let loaded = match &mut *loaded {
-                Some(loaded) => loaded,
-                empty => empty.insert(Loaded {
-                    model,
-                    engine: Engine::open(&folders, model, gpu.as_ref())?,
-                    gpu,
-                    used: Instant::now(),
-                }),
+            let mut read = || {
+                let loaded = match &mut *loaded {
+                    Some(loaded) => loaded,
+                    empty => empty.insert(Loaded {
+                        model,
+                        engine: Engine::open(&folders, model, gpu.as_ref())?,
+                        gpu: gpu.clone(),
+                    }),
+                };
+                loaded.engine.read(&picture)
             };
-            let read = loaded.engine.read(&picture);
-            loaded.used = Instant::now();
-            read
+            (read(), room)
         });
-        let read = read.await.map_err(|e| CoreError::Ocr(e.to_string()))??;
-        self.forget_model_later();
+        let (read, room) = read.await.map_err(|e| CoreError::Ocr(e.to_string()))?;
+        machine.after_use(ModelKind::Scans, room);
+        let read = read?;
         let boxes: Vec<Bounds> = read.iter().map(|line| around(&line.corners)).collect();
         let points = |length: f32| length / scale as f32;
         let lines = order::reading_order(&boxes).into_iter().map(|at| {
@@ -564,21 +554,6 @@ impl Ocr<'_> {
         tokio::task::spawn_blocking(unload)
             .await
             .map_err(|e| CoreError::Ocr(e.to_string()))
-    }
-
-    fn forget_model_later(&self) {
-        if self.core.ocr_machine().performance() == Performance::Fast {
-            return;
-        }
-        let loaded = self.core.ocr_machine().loaded.clone();
-        tokio::spawn(async move {
-            tokio::time::sleep(STAYS).await;
-            let mut loaded = loaded.lock().await;
-            *loaded = loaded.take().filter(|loaded| loaded.used.elapsed() < STAYS);
-            if loaded.is_none() {
-                return_freed_memory();
-            }
-        });
     }
 
     async fn keep(

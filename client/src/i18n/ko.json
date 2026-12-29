@@ -171,13 +171,9 @@
     "none": "이 영역에서 수식을 찾지 못했습니다."
   },
   "resources": {
-    "performance": "성능",
-    "saving_memory": "메모리 절약",
-    "fast": "최고 성능",
-    "about": {
-      "saving_memory": "모델을 한 번에 하나만 메모리에 둡니다.",
-      "fast": "쓴 모델을 메모리에 계속 둡니다."
-    },
+    "limit": "모델이 쓸 메모리 한도",
+    "aboutLimit": "한도 안에서 모델을 메모리에 함께 둡니다. 넘으면 오래 쓰지 않은 모델부터 내립니다. 한도보다 큰 모델은 혼자 씁니다.",
+    "defaultLimit": "기본값 {{limit}} GB로",
     "memory": "메모리",
     "now": "지금",
     "peak": "최대",

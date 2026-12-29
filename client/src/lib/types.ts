@@ -561,8 +561,6 @@ export interface Answers {
   /** The papers that were not looked through, or not whole, as not all of their pages are read for this yet. */
   unread: number
 }
-/** With `saving_memory` one model is in memory at a time. */
-export type Performance = "saving_memory" | "fast"
 export interface ModelInMemory {
   kind: "scans" | "meanings" | "formulas" | "translation"
   state: "no" | "yes" | "working"
@@ -570,7 +568,9 @@ export interface ModelInMemory {
   bytes: number
 }
 export interface ResourceState {
-  performance: Performance
+  /** How many bytes the models may fill together. */
+  limit: number
+  default_limit: number
   /** In bytes. Null where the operating system is not asked. */
   memory: { now: number; peak: number } | null
   /** Those that are on this computer. */

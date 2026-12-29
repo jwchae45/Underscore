@@ -1,17 +1,20 @@
 import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Failure } from "@/components/failure"
+import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
+import { NumberField } from "@/components/ui/number-field"
 import * as api from "@/lib/api"
-import type { BackgroundState, Performance } from "@/lib/types"
+import type { BackgroundState } from "@/lib/types"
 import { useResources } from "@/lib/use-resources"
 import type { DraftProps } from "../settings-draft"
 import { MemoryChart } from "./memory-chart"
 
 /** Nothing tells when the power is plugged in or out. */
 const LOOK_EVERY_MS = 2000
-const PERFORMANCES: Performance[] = ["saving_memory", "fast"]
+const GIGABYTE = 1024 ** 3
+const inGigabytes = (bytes: number) => Math.round((bytes / GIGABYTE) * 10) / 10
 
 const statusOf = ({ is_saving_energy, is_saving_memory }: BackgroundState) => {
   if (is_saving_energy) return "resources.resting"
@@ -35,10 +38,10 @@ export function ResourcesSection({ draft, edit }: DraftProps) {
     }
   }, [])
 
-  async function choose(performance: Performance) {
+  async function limit(bytes: number | null) {
     setError(null)
     try {
-      await api.performanceChoose(performance)
+      await api.memoryLimit(bytes)
       await look()
     } catch (err) {
       setError(err)
@@ -48,22 +51,21 @@ export function ResourcesSection({ draft, edit }: DraftProps) {
   return (
     <>
       {resources && (
-        <div role="radiogroup" aria-label={t("resources.performance")} className="divide-y rounded-md border text-body">
-          {PERFORMANCES.map((performance) => (
-            <label key={performance} className="flex cursor-pointer items-center gap-3 px-3 py-2.5">
-              <input
-                type="radio"
-                name="performance"
-                checked={resources.performance === performance}
-                onChange={() => void choose(performance)}
-                className="size-4.5 shrink-0 accent-foreground"
-              />
-              <span className="min-w-0 flex-1">
-                <span className="block font-medium">{t(`resources.${performance}`)}</span>
-                <span className="block text-label text-muted-foreground">{t(`resources.about.${performance}`)}</span>
-              </span>
-            </label>
-          ))}
+        <div className="space-y-1">
+          <NumberField
+            id="memory-limit"
+            label={t("resources.limit")}
+            unit="GB"
+            step={0.5}
+            value={inGigabytes(resources.limit)}
+            onStore={(gigabytes) => void limit(Math.round(gigabytes * GIGABYTE))}
+          />
+          <p className="text-label text-muted-foreground">{t("resources.aboutLimit")}</p>
+          {resources.limit !== resources.default_limit && (
+            <Button variant="outline" size="sm" onClick={() => void limit(null)}>
+              {t("resources.defaultLimit", { limit: inGigabytes(resources.default_limit) })}
+            </Button>
+          )}
         </div>
       )}
       {error !== null && <Failure error={error} />}

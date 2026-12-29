@@ -4,7 +4,7 @@ use super::chosen::{require_known, How, Pooling, Purpose};
 use super::engine::{environment, failed, nothing_kept, numbers_of, open, PAST};
 use super::formula::THREADS;
 use super::model::{Fetchable, Folders, MEANING, MEANING_TOKENS, MEANING_WEIGHTS};
-use super::{return_freed_memory, ModelKind, Performance, Presence, STAYS};
+use super::{ModelKind, Presence};
 use crate::error::CoreError;
 use crate::facade::Core;
 use crate::geometry::Bounds;
@@ -14,7 +14,6 @@ use serde::Serialize;
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::time::Instant;
 use tokenizers::{EncodeOptions, Tokenizer};
 
 /// About the most tokens of a passage. A PDF does not tell where a paragraph ends, so passages are
@@ -26,7 +25,6 @@ const ANSWER: &str = "title: none | text: ";
 
 pub(super) struct Loaded {
     reader: Reader,
-    used: Instant,
 }
 
 /// The model while it is in memory. Those who wait are served in the order they came.
@@ -258,39 +256,26 @@ impl Meanings<'_> {
     ) -> Result<T, CoreError> {
         let machine = self.core.ocr_machine();
         machine.require(Fetchable::Meanings)?;
-        let room = machine.room_for(ModelKind::Meanings).await;
+        let room = machine.room_for(Fetchable::Meanings).await;
         let mut loaded = machine.meanings.clone().lock_owned().await;
         let folders = machine.folders.clone();
         let model = self.model()?;
         let done = tokio::task::spawn_blocking(move || {
-            let _room = room;
             // Another process may have chosen another one.
             *loaded = loaded.take().filter(|loaded| loaded.reader.id == model);
-            let loaded = match &mut *loaded {
-                Some(loaded) => loaded,
-                empty => empty.insert(Loaded {
-                    reader: Reader::open(&folders)?,
-                    used: Instant::now(),
-                }),
+            let work = || {
+                let loaded = match &mut *loaded {
+                    Some(loaded) => loaded,
+                    empty => empty.insert(Loaded {
+                        reader: Reader::open(&folders)?,
+                    }),
+                };
+                work(&mut loaded.reader)
             };
-            let done = work(&mut loaded.reader);
-            loaded.used = Instant::now();
-            done
+            (work(), room)
         });
-        let done = done.await.map_err(failed)?;
-        if machine.performance() == Performance::Fast {
-            return done;
-        }
-        let loaded = machine.meanings.clone();
-        tokio::spawn(async move {
-            tokio::time::sleep(STAYS).await;
-            let mut loaded = loaded.lock().await;
-            let was_loaded = loaded.is_some();
-            *loaded = loaded.take().filter(|loaded| loaded.used.elapsed() < STAYS);
-            if was_loaded && loaded.is_none() {
-                return_freed_memory();
-            }
-        });
+        let (done, room) = done.await.map_err(failed)?;
+        machine.after_use(ModelKind::Meanings, room);
         done
     }
 }

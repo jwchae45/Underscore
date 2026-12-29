@@ -2,42 +2,56 @@
 
 use super::model::Fetchable;
 use super::{return_freed_memory, Machine};
-use crate::error::{io_at, CoreError};
+use crate::error::CoreError;
 use crate::facade::Core;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::future::Future;
-use std::sync::atomic::Ordering;
-use tokio::sync::{Mutex, OwnedMutexGuard};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
+use tokio::sync::{Mutex, Notify, OwnedMutexGuard};
 
-pub(super) const PERFORMANCE_FILE: &str = "performance.json";
+const LIMIT_FILE: &str = "memory-limit.json";
+/// The models that the app comes with fit in it together.
+const ENOUGH: u64 = 3 << 30;
 
 tokio::task_local! {
     static IN_BACKGROUND: ();
 }
 
-/// Runs what nobody waits for. In [`Performance::SavingMemory`] it does not take the memory of the
-/// translation model, and waits until that is let go.
+/// Runs what nobody waits for. It does not take the memory of the translation model, and waits until
+/// that is let go when there is not enough for both.
 pub(crate) async fn in_background<F: Future>(work: F) -> F::Output {
     IN_BACKGROUND.scope((), work).await
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Performance {
-    /// One model is in memory at a time, and only for as long as it is used.
-    #[default]
-    SavingMemory,
-    /// A model that was used once stays in memory.
-    Fast,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ModelKind {
     Scans,
     Meanings,
     Formulas,
     Translation,
+}
+
+impl ModelKind {
+    const ALL: [ModelKind; 4] = [
+        ModelKind::Scans,
+        ModelKind::Meanings,
+        ModelKind::Formulas,
+        ModelKind::Translation,
+    ];
+
+    fn of(model: Fetchable) -> ModelKind {
+        match model {
+            Fetchable::Print(_) => ModelKind::Scans,
+            Fetchable::Meanings => ModelKind::Meanings,
+            Fetchable::Formulas => ModelKind::Formulas,
+            Fetchable::Translation => ModelKind::Translation,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -67,7 +81,9 @@ pub struct MemoryUse {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct ResourceState {
-    pub performance: Performance,
+    /// How many bytes the models may fill together. One alone may need more.
+    pub limit: u64,
+    pub default_limit: u64,
     /// `None` where the operating system is not asked.
     pub memory: Option<MemoryUse>,
     /// Those that are on this machine.
@@ -89,28 +105,29 @@ impl Resources<'_> {
         let machine = self.core.ocr_machine();
         let print = Fetchable::Print(self.core.ocr().choice()?.model);
         let models = [
-            (ModelKind::Scans, print, state_of(&machine.loaded)),
+            (ModelKind::Scans, print, machine.state(ModelKind::Scans)),
             (
                 ModelKind::Meanings,
                 Fetchable::Meanings,
-                state_of(&machine.meanings),
+                machine.state(ModelKind::Meanings),
             ),
             (
                 ModelKind::Formulas,
                 Fetchable::Formulas,
-                state_of(&machine.formulas),
+                machine.state(ModelKind::Formulas),
             ),
             (
                 ModelKind::Translation,
                 Fetchable::Translation,
-                state_of(&machine.translation.model),
+                machine.state(ModelKind::Translation),
             ),
         ];
         let models = models
             .into_iter()
             .filter(|(_, model, _)| machine.folders.has(*model));
         Ok(ResourceState {
-            performance: machine.performance(),
+            limit: machine.memory.limit(),
+            default_limit: default_limit(),
             memory: memory_use(),
             models: models
                 .map(|(kind, model, state)| ModelInMemory {
@@ -122,19 +139,17 @@ impl Resources<'_> {
         })
     }
 
-    pub async fn choose(&self, performance: Performance) -> Result<(), CoreError> {
+    /// `None` is the default of this machine.
+    pub fn limit(&self, limit: Option<u64>) -> Result<(), CoreError> {
         let machine = self.core.ocr_machine();
-        let bytes = serde_json::to_vec_pretty(&performance)?;
-        let path = &machine.performance_file;
-        crate::papers::fs::atomic_write(path, &bytes)?;
-        let is_fast = performance == Performance::Fast;
-        machine.is_fast.store(is_fast, Ordering::SeqCst);
-        // What waits for the translation model may go on now.
-        machine.translation_ended.notify_one();
-        if !is_fast {
-            let _alone = machine.alone.lock().await;
-            machine.free_all_but(ModelKind::Translation).await;
-        }
+        let memory = &machine.memory;
+        crate::papers::fs::atomic_write(&memory.limit_file, &serde_json::to_vec(&limit)?)?;
+        let limit = limit.unwrap_or_else(default_limit);
+        memory.limit.store(limit, Ordering::SeqCst);
+        // What waits for the translation model may fit now.
+        memory.translation_ended.notify_one();
+        let machine = machine.clone();
+        tokio::spawn(async move { machine.keep_to_limit(false).await });
         Ok(())
     }
 
@@ -150,7 +165,8 @@ impl Resources<'_> {
     /// The background waits for the translation model to be let go.
     pub(crate) fn is_background_waiting(&self) -> bool {
         let machine = self.core.ocr_machine();
-        machine.performance() == Performance::SavingMemory && machine.has_translation()
+        machine.memory.is_waiting.load(Ordering::SeqCst)
+            && machine.state(ModelKind::Translation) != InMemory::No
     }
 }
 
@@ -162,16 +178,74 @@ fn state_of<T>(model: &Mutex<Option<T>>) -> InMemory {
     }
 }
 
-impl Machine {
-    pub(super) fn performance(&self) -> Performance {
-        match self.is_fast.load(Ordering::SeqCst) {
-            true => Performance::Fast,
-            false => Performance::SavingMemory,
+/// The memory that the models share.
+pub(super) struct Memory {
+    limit_file: PathBuf,
+    limit: AtomicU64,
+    /// Held while a model comes into memory, so that no two of them count on the same room.
+    alone: Arc<Mutex<()>>,
+    translation_ended: Notify,
+    /// Work in the background waits for the end of the translation.
+    is_waiting: AtomicBool,
+    uses: std::sync::Mutex<HashMap<ModelKind, Use>>,
+    /// How long a model stays that is not used. `None` when only the limit takes it away.
+    stays: Option<Duration>,
+}
+
+#[derive(Clone, Copy)]
+struct Use {
+    last: Instant,
+    /// The size of the files it was loaded from.
+    files: u64,
+    /// By how much the memory of the program grew with it, 0 before that is known.
+    grown: u64,
+}
+
+impl Memory {
+    pub(super) fn new(app_config_dir: &std::path::Path, stays: Option<Duration>) -> Memory {
+        let limit_file = app_config_dir.join(LIMIT_FILE);
+        // One that cannot be read is chosen again in the settings.
+        let chosen = std::fs::read(&limit_file).ok();
+        let chosen = chosen.and_then(|bytes| serde_json::from_slice::<Option<u64>>(&bytes).ok());
+        let limit = chosen.flatten().unwrap_or_else(default_limit);
+        Memory {
+            limit_file,
+            limit: limit.into(),
+            alone: Default::default(),
+            translation_ended: Notify::new(),
+            is_waiting: Default::default(),
+            uses: Default::default(),
+            stays,
         }
     }
 
-    fn has_translation(&self) -> bool {
-        state_of(&self.translation.model) != InMemory::No
+    fn limit(&self) -> u64 {
+        self.limit.load(Ordering::SeqCst)
+    }
+
+    fn uses(&self) -> MutexGuard<'_, HashMap<ModelKind, Use>> {
+        self.uses.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn last_use(&self, kind: ModelKind) -> Option<Instant> {
+        self.uses().get(&kind).map(|one| one.last)
+    }
+}
+
+/// Room in memory for a model that is not there yet. No other one is loaded while this is held.
+pub(super) struct Room {
+    _alone: OwnedMutexGuard<()>,
+    before: u64,
+}
+
+impl Machine {
+    fn state(&self, kind: ModelKind) -> InMemory {
+        match kind {
+            ModelKind::Scans => state_of(&self.loaded),
+            ModelKind::Meanings => state_of(&self.meanings),
+            ModelKind::Formulas => state_of(&self.formulas),
+            ModelKind::Translation => state_of(&self.translation.model),
+        }
     }
 
     pub(super) async fn free(&self, kind: ModelKind) {
@@ -181,57 +255,164 @@ impl Machine {
             ModelKind::Formulas => *self.formulas.lock().await = None,
             ModelKind::Translation => {
                 *self.translation.model.lock().await = None;
-                self.translation_ended.notify_one();
+                self.memory.translation_ended.notify_one();
             }
         }
     }
 
-    async fn free_all_but(&self, kept: ModelKind) {
-        for kind in [
-            ModelKind::Scans,
-            ModelKind::Meanings,
-            ModelKind::Formulas,
-            ModelKind::Translation,
-        ] {
-            if kind != kept {
-                self.free(kind).await;
-            }
-        }
-        return_freed_memory();
+    /// Those in memory, the one that was used the longest ago first.
+    fn in_memory(&self) -> Vec<ModelKind> {
+        let mut kinds = ModelKind::ALL.to_vec();
+        kinds.retain(|kind| self.state(*kind) != InMemory::No);
+        kinds.sort_by_key(|kind| self.memory.last_use(*kind));
+        kinds
     }
 
-    /// Has to be held for as long as the model is used, and asked for before the lock of the model.
-    /// The other models are out of memory then, and stay out. `None` when all may be there.
-    pub(super) async fn room_for(&self, kind: ModelKind) -> Option<OwnedMutexGuard<()>> {
-        let gives_way = kind != ModelKind::Translation && IN_BACKGROUND.try_with(|_| ()).is_ok();
+    /// What the program takes, or the files of the models where the operating system is not asked.
+    fn taken(&self) -> u64 {
+        memory_use().map_or_else(
+            || {
+                let uses = self.memory.uses();
+                let files = |kind| uses.get(&kind).map_or(0, |one| one.files);
+                let kinds = ModelKind::ALL.into_iter();
+                kinds
+                    .filter(|kind| self.state(*kind) != InMemory::No)
+                    .map(files)
+                    .sum()
+            },
+            |memory| memory.now,
+        )
+    }
+
+    /// Has to be asked for before the lock of the model, and held until [`Self::after_use`]. Takes
+    /// other models out of memory until there is enough, first the one that was used the longest
+    /// ago. `None` when the model is in memory already.
+    pub(super) async fn room_for(&self, model: Fetchable) -> Option<Room> {
+        let kind = ModelKind::of(model);
+        let files = self.folders.bytes(model);
+        let gives_way = kind != ModelKind::Translation && is_in_background();
         loop {
-            if self.performance() == Performance::Fast {
+            if self.state(kind) != InMemory::No {
                 return None;
             }
-            if gives_way && self.has_translation() {
-                self.translation_ended.notified().await;
+            let alone = self.memory.alone.clone().lock_owned().await;
+            // It may have been loaded in the meantime.
+            if self.state(kind) != InMemory::No {
+                return None;
+            }
+            let known = self.memory.uses().get(&kind).copied();
+            let grown = known
+                .filter(|one| one.files == files)
+                .map_or(0, |one| one.grown);
+            let before = self.taken();
+            let mut others = self.in_memory();
+            if gives_way {
+                others.sort_by_key(|other| *other == ModelKind::Translation);
+            }
+            let is_enough = before + files.max(grown) <= self.memory.limit();
+            let Some(other) = others.first().copied().filter(|_| !is_enough) else {
+                let last = Instant::now();
+                self.memory.uses().insert(kind, Use { last, files, grown });
+                return Some(Room {
+                    _alone: alone,
+                    before,
+                });
+            };
+            if gives_way && other == ModelKind::Translation {
+                drop(alone);
+                self.memory.is_waiting.store(true, Ordering::SeqCst);
+                self.memory.translation_ended.notified().await;
+                self.memory.is_waiting.store(false, Ordering::SeqCst);
                 continue;
             }
-            if !gives_way && kind != ModelKind::Formulas {
+            if !gives_way && other == ModelKind::Formulas {
                 self.stop_formulas_in_background();
             }
-            let room = self.alone.clone().lock_owned().await;
-            // It may have been loaded in the meantime.
-            if gives_way && self.has_translation() {
-                continue;
+            self.free(other).await;
+            return_freed_memory();
+        }
+    }
+
+    /// Has to follow every use of a model, with the room it was given and after its lock.
+    pub(super) fn after_use(self: &Arc<Self>, kind: ModelKind, room: Option<Room>) {
+        let grown = room
+            .as_ref()
+            .map(|room| self.taken().saturating_sub(room.before));
+        if let Some(one) = self.memory.uses().get_mut(&kind) {
+            one.last = Instant::now();
+            one.grown = grown.unwrap_or(one.grown);
+        }
+        drop(room);
+        let machine = self.clone();
+        let is_in_background = is_in_background();
+        tokio::spawn(async move {
+            machine.keep_to_limit(is_in_background).await;
+            let Some(stays) = machine.memory.stays else {
+                return;
+            };
+            tokio::time::sleep(stays).await;
+            let last = machine.memory.last_use(kind);
+            if last.is_some_and(|last| last.elapsed() >= stays) {
+                machine.free(kind).await;
+                return_freed_memory();
             }
-            self.free_all_but(kind).await;
-            return Some(room);
+        });
+    }
+
+    /// A model takes more while it is used than its files tell.
+    async fn keep_to_limit(&self, gives_way: bool) {
+        let _alone = self.memory.alone.lock().await;
+        while self.taken() > self.memory.limit() {
+            let all = self.in_memory();
+            let may_go = |kind: &ModelKind| {
+                self.state(*kind) == InMemory::Yes
+                    && !(gives_way && *kind == ModelKind::Translation)
+            };
+            // The last one stays, however large it is.
+            let oldest = all.iter().copied().find(may_go);
+            let Some(oldest) = oldest.filter(|_| all.len() > 1) else {
+                return;
+            };
+            self.free(oldest).await;
+            return_freed_memory();
         }
     }
 }
 
-pub(super) fn stored_performance(path: &std::path::Path) -> Result<Performance, CoreError> {
-    match std::fs::read(path) {
-        Ok(bytes) => Ok(serde_json::from_slice(&bytes)?),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Performance::default()),
-        Err(e) => Err(io_at(path, e)),
-    }
+fn is_in_background() -> bool {
+    IN_BACKGROUND.try_with(|_| ()).is_ok()
+}
+
+fn default_limit() -> u64 {
+    machine_memory().map_or(ENOUGH, |all| ENOUGH.min(all / 4))
+}
+
+/// All the memory of this machine, `None` where the operating system is not asked.
+#[cfg(target_os = "linux")]
+fn machine_memory() -> Option<u64> {
+    let about = std::fs::read_to_string("/proc/meminfo").ok()?;
+    let line = about
+        .lines()
+        .find_map(|line| line.strip_prefix("MemTotal:"))?;
+    let kilobytes: u64 = line.split_whitespace().next()?.parse().ok()?;
+    Some(kilobytes * 1024)
+}
+
+#[cfg(windows)]
+fn machine_memory() -> Option<u64> {
+    use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+    let mut status = MEMORYSTATUSEX {
+        dwLength: std::mem::size_of::<MEMORYSTATUSEX>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: the pointer is to a value that says its own size.
+    unsafe { GlobalMemoryStatusEx(&mut status) }.ok()?;
+    Some(status.ullTotalPhys)
+}
+
+#[cfg(not(any(target_os = "linux", windows)))]
+fn machine_memory() -> Option<u64> {
+    None
 }
 
 #[cfg(target_os = "linux")]

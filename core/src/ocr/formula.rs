@@ -6,7 +6,7 @@ use super::model::{
     Fetchable, Folders, FORMULA_PICTURE, FORMULA_PLACES, FORMULA_TEXT, FORMULA_TOKENS,
 };
 use super::{
-    around, return_freed_memory, Machine, ModelKind, ModelState, Performance, Presence, STAYS,
+    around, Machine, ModelKind, ModelState, Presence,
 };
 use crate::error::{io_at, CoreError};
 use crate::facade::Core;
@@ -24,7 +24,6 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Instant;
 
 /// The side of the picture of a page that formulas are looked for in.
 const PAGE_SIDE: u32 = 800;
@@ -88,7 +87,6 @@ struct Shown {
 pub(super) struct Loaded {
     reader: Reader,
     shown: Option<Shown>,
-    used: Instant,
 }
 
 /// The models while they are in memory. Those who wait are served in the order they came.
@@ -410,7 +408,7 @@ impl Formulas<'_> {
         work: impl FnOnce(&mut Reader, &GrayImage, f64) -> Result<T, CoreError> + Send + 'static,
     ) -> Result<T, CoreError> {
         let machine = self.core.ocr_machine();
-        let room = machine.room_for(ModelKind::Formulas).await;
+        let room = machine.room_for(Fetchable::Formulas).await;
         let mut loaded = machine.formulas.clone().lock_owned().await;
         let shown = loaded.as_mut().and_then(|loaded| loaded.shown.take());
         let shown = match shown.filter(|shown| shown.file == file && shown.page == page) {
@@ -427,33 +425,22 @@ impl Formulas<'_> {
         };
         let folders = machine.folders.clone();
         let done = tokio::task::spawn_blocking(move || {
-            let _room = room;
-            let loaded = match &mut *loaded {
-                Some(loaded) => loaded,
-                empty => empty.insert(Loaded {
-                    reader: Reader::open(&folders)?,
-                    shown: None,
-                    used: Instant::now(),
-                }),
+            let work = || {
+                let loaded = match &mut *loaded {
+                    Some(loaded) => loaded,
+                    empty => empty.insert(Loaded {
+                        reader: Reader::open(&folders)?,
+                        shown: None,
+                    }),
+                };
+                let done = work(&mut loaded.reader, &shown.picture, shown.scale);
+                loaded.shown = Some(shown);
+                done
             };
-            let done = work(&mut loaded.reader, &shown.picture, shown.scale);
-            loaded.shown = Some(shown);
-            loaded.used = Instant::now();
-            done
+            (work(), room)
         });
-        let done = done.await.map_err(failed)?;
-        if machine.performance() == Performance::Fast {
-            return done;
-        }
-        let loaded = machine.formulas.clone();
-        tokio::spawn(async move {
-            tokio::time::sleep(STAYS).await;
-            let mut loaded = loaded.lock().await;
-            *loaded = loaded.take().filter(|loaded| loaded.used.elapsed() < STAYS);
-            if loaded.is_none() {
-                return_freed_memory();
-            }
-        });
+        let (done, room) = done.await.map_err(failed)?;
+        machine.after_use(ModelKind::Formulas, room);
         done
     }
 }

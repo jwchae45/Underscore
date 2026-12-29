@@ -200,17 +200,19 @@ impl Translations<'_> {
     ) -> Result<T, CoreError> {
         let machine = self.core.ocr_machine();
         machine.require(Fetchable::Translation)?;
-        let room = machine.room_for(ModelKind::Translation).await;
+        let room = machine.room_for(Fetchable::Translation).await;
         let mut loaded = self.kept().model.clone().lock_owned().await;
         let folders = machine.folders.clone();
         let done = tokio::task::spawn_blocking(move || {
-            let _room = room;
-            match &mut *loaded {
+            let work = || match &mut *loaded {
                 Some(model) => work(model),
                 empty => work(empty.insert(Translator::open(&folders)?)),
-            }
+            };
+            (work(), room)
         });
-        done.await.map_err(failed)?
+        let (done, room) = done.await.map_err(failed)?;
+        machine.after_use(ModelKind::Translation, room);
+        done
     }
 }
 
