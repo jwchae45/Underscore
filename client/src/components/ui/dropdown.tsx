@@ -1,4 +1,4 @@
-import type { ReactNode } from "react"
+import type { ReactNode, RefObject } from "react"
 import { Menu } from "@base-ui/react/menu"
 import { Check, ChevronDown, type LucideIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
@@ -26,10 +26,12 @@ interface Props {
   hasNoArrow?: boolean
   /** Without a frame, its text at the edge of its column. */
   isPlain?: boolean
+  /** What has the focus once the menu is closed, instead of the button. */
+  finalFocus?: RefObject<HTMLElement | null>
   className?: string
 }
 
-export function Dropdown({ children, label, sections, hasNoArrow, isPlain, className }: Props) {
+export function Dropdown({ children, label, sections, hasNoArrow, isPlain, finalFocus, className }: Props) {
   return (
     <Menu.Root>
       <Menu.Trigger
@@ -46,7 +48,10 @@ export function Dropdown({ children, label, sections, hasNoArrow, isPlain, class
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Positioner side="bottom" align="start" sideOffset={4} className="z-50">
-          <Menu.Popup className="thin-scroll max-h-96 min-w-52 max-w-80 overflow-y-auto rounded-xl border bg-popover p-1.5 text-body text-popover-foreground shadow-lg outline-none">
+          <Menu.Popup
+            finalFocus={finalFocus}
+            className="thin-scroll max-h-96 min-w-52 max-w-80 overflow-y-auto rounded-xl border bg-popover p-1.5 text-body text-popover-foreground shadow-lg outline-none"
+          >
             {sections
               .filter((items) => items.length > 0)
               .map((items, i) => (

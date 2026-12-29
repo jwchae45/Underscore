@@ -212,6 +212,7 @@ function WrittenText({ draft, metrics, scale, invert, scroller }: Props & { draf
               <div className="flex items-center gap-1">
                 <Dropdown
                   label={t("textboxes.size")}
+                  finalFocus={field}
                   sections={[SIZES.map((size) => ({ label: `${size} pt`, isChosen: size === size_pt, run: () => choose({ size_pt: size }) }))]}
                 >
                   {size_pt} pt
