@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Unpacks the ONNX Runtime build with its part for GPUs and the OCR model that Underscore ships into core/native/ocr/<platform>/.
 set -euo pipefail
+# The sha256sum of macOS knows none of these options.
+[ "$(uname)" != Darwin ] || sha256sum() { shasum --algorithm 256 "$@"; }
 
 platform=${1:-}
 runtime=1.32.0
@@ -13,6 +15,12 @@ case $platform in
     wheel=98/57/656e7b4071d754674fc9f749bcd9dc0229efc685b084ca71932a34d7cad4/$gpu-manylinux_2_28_x86_64.whl
     wheel_sha256=791d991f2779ae23cdd273d4689413e798080cfa4b736012ec53da8cd14a7c79
     ;;
+  mac-arm64)
+    archive=onnxruntime-osx-arm64-$runtime.tgz
+    sha256=8ddca23f532b9d4fbb279ba9b08dab6c0ac94fdc9aec2eb44a1db7049216c043
+    wheel=b7/36/87398c782af00f7f49efbff0b2e17f650b22788939e9b440a3e576ff73db/$gpu-macosx_14_0_universal2.whl
+    wheel_sha256=a4cb7f57f74dcebf6b420413dbc6c7624fa8153ff546dbff2a21109935274cc5
+    ;;
   win-x64)
     archive=onnxruntime-win-x64-$runtime.zip
     sha256=aaa1d04fcf86bd31e84b90bc0cbde80e632bd0720dcc5d8ba05c4fe45c09d127
@@ -20,7 +28,7 @@ case $platform in
     wheel_sha256=00853e242f74f4b9072e1620bce9222547c2f988265eb674b5749680c8d62fb9
     ;;
   *)
-    echo "usage: $0 linux-x64|win-x64" >&2
+    echo "usage: $0 linux-x64|mac-arm64|win-x64" >&2
     exit 1
     ;;
 esac
@@ -47,7 +55,7 @@ case $archive in
   *) tar --extract --gzip --file "$target/$archive" --directory "$target" ;;
 esac
 unpacked=$target/${archive%.*}
-for name in onnxruntime.dll libonnxruntime.so; do
+for name in onnxruntime.dll libonnxruntime.dylib libonnxruntime.so; do
   if [ -f "$unpacked/lib/$name" ]; then cp -L "$unpacked/lib/$name" "$target/"; fi
 done
 cp "$unpacked/LICENSE" "$unpacked/ThirdPartyNotices.txt" "$target/"
@@ -55,7 +63,7 @@ cp "$unpacked/LICENSE" "$unpacked/ThirdPartyNotices.txt" "$target/"
 fetch "$wheels/$wheel" gpu.zip "$wheel_sha256"
 mkdir -p "$target/gpu"
 unpack_zip "$target/gpu.zip" "$target/gpu"
-find "$target/gpu/onnxruntime_ep_webgpu" -maxdepth 1 \( -name '*.dll' -o -name '*.so' \) -exec cp {} "$target/" \;
+find "$target/gpu/onnxruntime_ep_webgpu" -maxdepth 1 \( -name '*.dll' -o -name '*.dylib' -o -name '*.so' \) -exec cp {} "$target/" \;
 
 # The runtime needs the C++ libraries of Visual Studio, which a computer may not have.
 vswhere="${PROGRAMFILES:-} (x86)/Microsoft Visual Studio/Installer/vswhere.exe"

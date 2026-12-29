@@ -184,3 +184,104 @@ async fn printed(window: &WebviewWindow, width: f64, height: f64) -> Result<Vec<
         false => Err(failed("WebView2 wrote no file")),
     }
 }
+
+/// The page of a window as a PDF with sheets of a size in CSS pixels.
+#[cfg(target_os = "macos")]
+async fn printed(window: &WebviewWindow, width: f64, height: f64) -> Result<Vec<u8>, ErrorDto> {
+    const POINTS_PER_PIXEL: f64 = 72.0 / 96.0;
+    let size = (width * POINTS_PER_PIXEL, height * POINTS_PER_PIXEL);
+    let file = std::env::temp_dir().join(format!("underscore-notes-{}.pdf", std::process::id()));
+    let path = file.clone();
+    let (tell, done) = oneshot::channel();
+    window
+        .with_webview(move |webview| {
+            // SAFETY: it is the WKWebView of the window, and this runs on the main thread.
+            let view = unsafe { &*webview.inner().cast() };
+            // Without an answer `tell` is dropped, which ends the wait.
+            let _ = mac::print(view, &path, size, tell);
+        })
+        .map_err(failed)?;
+    let written = tokio::time::timeout(PATIENCE, done).await;
+    let is_written = written.map_err(failed)?.map_err(failed)?;
+    let pdf = std::fs::read(&file);
+    let _ = std::fs::remove_file(&file);
+    match is_written {
+        true => pdf.map_err(failed),
+        false => Err(failed("WebKit wrote no file")),
+    }
+}
+
+#[cfg(target_os = "macos")]
+mod mac {
+    use objc2::rc::Retained;
+    use objc2::runtime::{NSObject, ProtocolObject};
+    use objc2::{define_class, msg_send, sel, AnyThread, DefinedClass};
+    use objc2_app_kit::{NSPrintInfo, NSPrintJobSavingURL, NSPrintOperation, NSPrintSaveJob};
+    use objc2_foundation::{NSPoint, NSRect, NSSize, NSURL};
+    use objc2_web_kit::WKWebView;
+    use std::cell::Cell;
+    use std::ffi::c_void;
+    use std::path::Path;
+    use tokio::sync::oneshot::Sender;
+
+    define_class!(
+        // SAFETY: NSObject asks nothing of its subclasses, and this one has no `Drop`.
+        #[unsafe(super(NSObject))]
+        #[ivars = Cell<Option<Sender<bool>>>]
+        struct Listener;
+
+        impl Listener {
+            #[unsafe(method(printOperationDidRun:success:contextInfo:))]
+            fn did_run(&self, _: &NSPrintOperation, is_written: bool, held: *mut c_void) {
+                // SAFETY: `print` gave this listener itself, which nothing else holds until now.
+                let _held = unsafe { Retained::from_raw(held.cast::<Listener>()) };
+                if let Some(tell) = self.ivars().take() {
+                    let _ = tell.send(is_written);
+                }
+            }
+        }
+    );
+
+    /// Has to be called on the main thread. `size` is in points.
+    pub fn print(
+        view: &WKWebView,
+        file: &Path,
+        size: (f64, f64),
+        tell: Sender<bool>,
+    ) -> Option<()> {
+        let window = view.window()?;
+        let url = NSURL::from_file_path(file)?;
+        let size = NSSize::new(size.0, size.1);
+        let info = NSPrintInfo::new();
+        info.setPaperSize(size);
+        info.setTopMargin(0.0);
+        info.setBottomMargin(0.0);
+        info.setLeftMargin(0.0);
+        info.setRightMargin(0.0);
+        info.setHorizontallyCentered(false);
+        info.setVerticallyCentered(false);
+        let listener = Listener::alloc().set_ivars(Cell::new(Some(tell)));
+        // SAFETY: `init` of NSObject has this signature, the value of the key is a URL as AppKit
+        // wants it, and the selector is the one of the listener.
+        unsafe {
+            info.setJobDisposition(NSPrintSaveJob);
+            info.dictionary()
+                .setObject_forKey(&url, ProtocolObject::from_ref(NSPrintJobSavingURL));
+            let operation = view.printOperationWithPrintInfo(&info);
+            operation.setShowsPrintPanel(false);
+            operation.setShowsProgressPanel(false);
+            // Its view has no size of its own, and prints nothing then.
+            operation.view()?.setFrame(NSRect::new(NSPoint::ZERO, size));
+            let listener: Retained<Listener> = msg_send![super(listener), init];
+            let held = Retained::into_raw(listener.clone()).cast();
+            // `runOperation` waits on the main thread, which WebKit needs to draw the pages.
+            operation.runOperationModalForWindow_delegate_didRunSelector_contextInfo(
+                &window,
+                Some(&listener),
+                Some(sel!(printOperationDidRun:success:contextInfo:)),
+                held,
+            );
+        }
+        Some(())
+    }
+}

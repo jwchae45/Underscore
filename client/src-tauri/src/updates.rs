@@ -1,7 +1,7 @@
 //! Newer versions of the app, from the releases of its repository.
 
 use tauri::{AppHandle, State};
-use tauri_plugin_updater::{Update, UpdaterExt};
+use tauri_plugin_updater::{Error, Update, UpdaterExt};
 use tokio::sync::Mutex;
 use underscore_core::{CoreError, ErrorDto};
 
@@ -9,7 +9,7 @@ use underscore_core::{CoreError, ErrorDto};
 #[derive(Default)]
 pub struct Fetched(Mutex<Option<(Update, Vec<u8>)>>);
 
-fn failed(error: tauri_plugin_updater::Error) -> ErrorDto {
+fn failed(error: Error) -> ErrorDto {
     CoreError::Network(error.to_string()).into()
 }
 
@@ -24,12 +24,11 @@ pub async fn update_fetch(
         return Ok(None);
     }
     let mut fetched = fetched.0.lock().await;
-    let found = app
-        .updater()
-        .map_err(failed)?
-        .check()
-        .await
-        .map_err(failed)?;
+    let found = match app.updater().map_err(failed)?.check().await {
+        // Not every version is released for every system.
+        Err(Error::TargetNotFound(_) | Error::TargetsNotFound(_)) => None,
+        found => found.map_err(failed)?,
+    };
     let Some(update) = found else {
         return Ok(None);
     };

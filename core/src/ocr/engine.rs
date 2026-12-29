@@ -9,6 +9,7 @@ use image::imageops::{resize, FilterType};
 use image::{GrayImage, Luma};
 use ort::environment::Environment;
 use ort::ep::CPU;
+use ort::session::builder::AutoDevicePolicy;
 use ort::session::Session;
 use ort::value::{DynValue, Tensor, TensorElementType};
 use std::path::Path;
@@ -83,6 +84,9 @@ pub(super) fn open(
     // The pool of the runtime keeps more than twice the memory for a tenth of the time.
     let processor = CPU::default().with_arena_allocator(false).build();
     let builder = Session::builder(environment)
+        .map_err(failed)?
+        // Left to itself it takes CoreML on macOS, which keeps gigabytes and fails on some models.
+        .with_auto_device(AutoDevicePolicy::PreferCPU)
         .map_err(failed)?
         .with_memory_pattern(false)
         .map_err(failed)?

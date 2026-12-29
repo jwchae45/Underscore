@@ -1,0 +1,30 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "build": {
+    "beforeBuildCommand": "npm run build && cargo build --release -p underscore-mcp"
+  },
+  "bundle": {
+    "targets": ["app", "dmg"],
+    "category": "Education",
+    "macOS": {
+      "minimumSystemVersion": "14.0",
+      "signingIdentity": "-",
+      "hardenedRuntime": false,
+      "files": {
+        "Resources/underscore-mcp": "../../target/release/underscore-mcp"
+      }
+    },
+    "resources": {
+      "../../core/native/pdfium/mac-arm64/lib/libpdfium.dylib": "libpdfium.dylib",
+      "../../core/native/pdfium/mac-arm64/LICENSE": "licenses/pdfium/LICENSE",
+      "../../core/native/pdfium/mac-arm64/licenses/": "licenses/pdfium/parts/",
+      "../../core/native/ocr/mac-arm64/libonnxruntime.dylib": "libonnxruntime.dylib",
+      "../../core/native/ocr/mac-arm64/libonnxruntime_providers_webgpu.dylib": "libonnxruntime_providers_webgpu.dylib",
+      "../../core/native/ocr/mac-arm64/tiny-lines.onnx": "tiny-lines.onnx",
+      "../../core/native/ocr/mac-arm64/tiny-letters.onnx": "tiny-letters.onnx",
+      "../../core/native/ocr/mac-arm64/LICENSE": "licenses/onnxruntime/LICENSE",
+      "../../core/native/ocr/mac-arm64/ThirdPartyNotices.txt": "licenses/onnxruntime/ThirdPartyNotices.txt",
+      "../../core/assets/ocr/LICENSE": "licenses/PP-OCR-LICENSE.txt"
+    }
+  }
+}

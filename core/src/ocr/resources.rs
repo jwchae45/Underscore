@@ -501,7 +501,24 @@ fn machine_memory() -> Option<u64> {
     Some(status.ullTotalPhys)
 }
 
-#[cfg(not(any(target_os = "linux", windows)))]
+#[cfg(target_os = "macos")]
+fn machine_memory() -> Option<u64> {
+    let mut all = 0_u64;
+    let mut size = std::mem::size_of::<u64>();
+    // SAFETY: the name ends with a zero, and the pointer is to a value of the size that is given.
+    let error = unsafe {
+        libc::sysctlbyname(
+            c"hw.memsize".as_ptr(),
+            std::ptr::from_mut(&mut all).cast(),
+            &mut size,
+            std::ptr::null_mut(),
+            0,
+        )
+    };
+    (error == 0).then_some(all)
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
 fn machine_memory() -> Option<u64> {
     None
 }
@@ -535,7 +552,24 @@ fn memory_use() -> Option<MemoryUse> {
     })
 }
 
-#[cfg(not(any(target_os = "linux", windows)))]
+#[cfg(target_os = "macos")]
+fn memory_use() -> Option<MemoryUse> {
+    let pid = std::process::id().try_into().ok()?;
+    let mut usage = std::mem::MaybeUninit::<libc::rusage_info_v4>::uninit();
+    // SAFETY: the pointer is to a value of the version that is asked for, which is filled when there
+    // is no error.
+    let usage = unsafe {
+        let error = libc::proc_pid_rusage(pid, libc::RUSAGE_INFO_V4, usage.as_mut_ptr().cast());
+        (error == 0).then(|| usage.assume_init())
+    }?;
+    // The size that the Activity Monitor shows.
+    Some(MemoryUse {
+        now: usage.ri_phys_footprint,
+        peak: usage.ri_lifetime_max_phys_footprint,
+    })
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
 fn memory_use() -> Option<MemoryUse> {
     None
 }

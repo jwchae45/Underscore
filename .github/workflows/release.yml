@@ -1,6 +1,12 @@
 name: Release
 
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      macos:
+        description: With macOS
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -120,8 +126,63 @@ jobs:
             target/release/bundle/deb/*.deb.sig
           if-no-files-found: error
 
+  macos:
+    if: inputs.macos
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+      - run: scripts/fetch-pdfium.sh mac-arm64 && scripts/fetch-ocr.sh mac-arm64
+      - name: Collect the licences of the Rust packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          name=cargo-about-0.9.3-aarch64-apple-darwin
+          gh release download 0.9.3 --repo EmbarkStudios/cargo-about --pattern "$name.tar.gz" --dir "$RUNNER_TEMP"
+          echo "45520df8680978a6e7c4023ace0e3f311c73efc208cd68e5a7f4ed4822fa0349  $RUNNER_TEMP/$name.tar.gz" | shasum --algorithm 256 --check --quiet
+          tar --extract --gzip --file "$RUNNER_TEMP/$name.tar.gz" --directory "$RUNNER_TEMP"
+          mkdir -p target
+          "$RUNNER_TEMP/$name/cargo-about" generate --workspace --locked --fail \
+            -c .github/licenses/about.toml -o target/rust-licenses.txt .github/licenses/about.hbs
+          cat > "$RUNNER_TEMP/release.json" <<'JSON'
+          {
+            "bundle": {
+              "createUpdaterArtifacts": true,
+              "resources": {
+                "../../target/rust-licenses.txt": "licenses/Rust-packages.txt",
+                "../dist/licenses.md": "licenses/JavaScript-packages.md"
+              }
+            }
+          }
+          JSON
+      - run: npm ci
+        working-directory: client
+      - run: npx tauri build --config "$RUNNER_TEMP/release.json"
+        working-directory: client
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      # What the update takes has no version in its name.
+      - run: |
+          mkdir release
+          name=Underscore_$(jq --raw-output .version client/package.json)_aarch64
+          cp target/release/bundle/dmg/*.dmg "release/$name.dmg"
+          cp target/release/bundle/macos/Underscore.app.tar.gz "release/$name.app.tar.gz"
+          cp target/release/bundle/macos/Underscore.app.tar.gz.sig "release/$name.app.tar.gz.sig"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos
+          path: release/
+          if-no-files-found: error
+
   draft:
-    needs: [windows, linux]
+    needs: [windows, linux, macos]
+    if: ${{ !cancelled() && needs.windows.result == 'success' && needs.linux.result == 'success' && needs.macos.result == (inputs.macos && 'success' || 'skipped') }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -148,5 +209,15 @@ jobs:
                 "linux-x86_64-deb": { url: "\($from)/\($deb)", signature: ($deb_signature | rtrimstr("\n")) }
               }
             }' > latest.json
-          gh release create "v$version" "$exe" "$deb" latest.json Underscore.cer \
+          mac=()
+          if [ "${{ inputs.macos }}" = true ]; then
+            app=$(ls *_"$version"_*.app.tar.gz)
+            mac=("$app" *_"$version"_*.dmg)
+            url=https://github.com/$GITHUB_REPOSITORY/releases/download/v$version/$app
+            jq --arg url "$url" --rawfile signature "$app.sig" \
+              '.platforms["darwin-aarch64"] = { url: $url, signature: ($signature | rtrimstr("\n")) }' \
+              latest.json > with-macos.json
+            mv with-macos.json latest.json
+          fi
+          gh release create "v$version" "$exe" "$deb" "${mac[@]}" latest.json Underscore.cer \
             --draft --target "$GITHUB_SHA" --title "Underscore $version" --generate-notes
