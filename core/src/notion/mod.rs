@@ -608,7 +608,9 @@ impl Notion<'_> {
         let known = self.refused(false).await?;
         let is_known = |key: &str| known.iter().any(|refused| refused.paper_key == key);
         let has_unknown = missing.iter().any(|(paper, ..)| !is_known(&paper.key));
-        if !has_new && !has_unknown && (missing.is_empty() || is_limit_fresh) {
+        let has_nothing_to_send =
+            !has_new && !has_unknown && (missing.is_empty() || is_limit_fresh);
+        if has_nothing_to_send && connection.is_tidy {
             return Ok(());
         }
         let api = self.api(&connection.workspace.id)?;

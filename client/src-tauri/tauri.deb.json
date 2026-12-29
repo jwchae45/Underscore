@@ -22,6 +22,7 @@
     },
     "linux": {
       "deb": {
+        "depends": ["ca-certificates"],
         "files": {
           "/usr/lib/Underscore/underscore-mcp": "../../target/release/underscore-mcp"
         }
