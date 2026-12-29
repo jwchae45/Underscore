@@ -474,8 +474,7 @@ impl Ocr<'_> {
                 "page {page} has letters of its own"
             )));
         }
-        let room = machine.room_for(Fetchable::Print(model)).await;
-        let mut loaded = machine.loaded.clone().lock_owned().await;
+        let (mut loaded, room) = machine.take(Fetchable::Print(model), &machine.loaded).await;
         // Two readers of a paper ask for the same page.
         let kept = self.kept(paper_key, page).await?;
         if kept.is_some_and(|(with, lines)| with == model.as_str() && is_whole(&lines, model)) {

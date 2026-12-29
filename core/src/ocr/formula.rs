@@ -408,8 +408,7 @@ impl Formulas<'_> {
         work: impl FnOnce(&mut Reader, &GrayImage, f64) -> Result<T, CoreError> + Send + 'static,
     ) -> Result<T, CoreError> {
         let machine = self.core.ocr_machine();
-        let room = machine.room_for(Fetchable::Formulas).await;
-        let mut loaded = machine.formulas.clone().lock_owned().await;
+        let (mut loaded, room) = machine.take(Fetchable::Formulas, &machine.formulas).await;
         let shown = loaded.as_mut().and_then(|loaded| loaded.shown.take());
         let shown = match shown.filter(|shown| shown.file == file && shown.page == page) {
             Some(shown) => shown,

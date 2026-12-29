@@ -284,18 +284,44 @@ impl Machine {
         )
     }
 
-    /// Has to be asked for before the lock of the model, and held until [`Self::after_use`]. Takes
-    /// other models out of memory until there is enough, first the one that was used the longest
-    /// ago. `None` when the model is in memory already.
-    pub(super) async fn room_for(&self, model: Fetchable) -> Option<Room> {
+    /// A model to work with. It comes with room when it is not in memory yet, which has to be held
+    /// until [`Self::after_use`].
+    pub(super) async fn take<T>(
+        &self,
+        model: Fetchable,
+        kept: &Arc<Mutex<Option<T>>>,
+    ) -> (OwnedMutexGuard<Option<T>>, Option<Room>) {
+        loop {
+            let room = self.room_for(model).await;
+            let loaded = kept.clone().lock_owned().await;
+            // It may have been taken out of memory before the lock was given.
+            if room.is_some() || loaded.is_some() {
+                return (loaded, room);
+            }
+        }
+    }
+
+    /// Has to be asked for before the lock of the model. Takes other models out of memory until
+    /// there is enough, first the one that was used the longest ago. `None` when the model is in
+    /// memory already.
+    async fn room_for(&self, model: Fetchable) -> Option<Room> {
         let kind = ModelKind::of(model);
         let files = self.folders.bytes(model);
         let gives_way = kind != ModelKind::Translation && is_in_background();
-        loop {
+        'waiting: loop {
             if self.state(kind) != InMemory::No {
                 return None;
             }
-            let alone = self.memory.alone.clone().lock_owned().await;
+            let alone = match self.memory.alone.clone().try_lock_owned() {
+                Ok(alone) => alone,
+                Err(_) => {
+                    // The background may hold it for a whole page.
+                    if !gives_way && kind != ModelKind::Formulas {
+                        self.stop_formulas_in_background();
+                    }
+                    self.memory.alone.clone().lock_owned().await
+                }
+            };
             // It may have been loaded in the meantime.
             if self.state(kind) != InMemory::No {
                 return None;
@@ -304,32 +330,35 @@ impl Machine {
             let grown = known
                 .filter(|one| one.files == files)
                 .map_or(0, |one| one.grown);
-            let before = self.taken();
-            let mut others = self.in_memory();
-            if gives_way {
-                others.sort_by_key(|other| *other == ModelKind::Translation);
+            // Held until there is enough, or the background would load again what is taken away.
+            loop {
+                let before = self.taken();
+                let mut others = self.in_memory();
+                if gives_way {
+                    others.sort_by_key(|other| *other == ModelKind::Translation);
+                }
+                let is_enough = before + files.max(grown) <= self.memory.limit();
+                let Some(other) = others.first().copied().filter(|_| !is_enough) else {
+                    let last = Instant::now();
+                    self.memory.uses().insert(kind, Use { last, files, grown });
+                    return Some(Room {
+                        _alone: alone,
+                        before,
+                    });
+                };
+                if gives_way && other == ModelKind::Translation {
+                    drop(alone);
+                    self.memory.is_waiting.store(true, Ordering::SeqCst);
+                    self.memory.translation_ended.notified().await;
+                    self.memory.is_waiting.store(false, Ordering::SeqCst);
+                    continue 'waiting;
+                }
+                if !gives_way && other == ModelKind::Formulas {
+                    self.stop_formulas_in_background();
+                }
+                self.free(other).await;
+                return_freed_memory();
             }
-            let is_enough = before + files.max(grown) <= self.memory.limit();
-            let Some(other) = others.first().copied().filter(|_| !is_enough) else {
-                let last = Instant::now();
-                self.memory.uses().insert(kind, Use { last, files, grown });
-                return Some(Room {
-                    _alone: alone,
-                    before,
-                });
-            };
-            if gives_way && other == ModelKind::Translation {
-                drop(alone);
-                self.memory.is_waiting.store(true, Ordering::SeqCst);
-                self.memory.translation_ended.notified().await;
-                self.memory.is_waiting.store(false, Ordering::SeqCst);
-                continue;
-            }
-            if !gives_way && other == ModelKind::Formulas {
-                self.stop_formulas_in_background();
-            }
-            self.free(other).await;
-            return_freed_memory();
         }
     }
 

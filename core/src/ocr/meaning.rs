@@ -256,8 +256,7 @@ impl Meanings<'_> {
     ) -> Result<T, CoreError> {
         let machine = self.core.ocr_machine();
         machine.require(Fetchable::Meanings)?;
-        let room = machine.room_for(Fetchable::Meanings).await;
-        let mut loaded = machine.meanings.clone().lock_owned().await;
+        let (mut loaded, room) = machine.take(Fetchable::Meanings, &machine.meanings).await;
         let folders = machine.folders.clone();
         let model = self.model()?;
         let done = tokio::task::spawn_blocking(move || {
