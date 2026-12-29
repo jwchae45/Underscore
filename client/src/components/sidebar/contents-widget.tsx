@@ -69,7 +69,8 @@ export function ContentsWidget() {
             ])
           }
           className={cn(
-            "block w-full break-words rounded-md py-1.5 pr-2 text-left text-body outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring",
+            // Some of what comes before and after it shows too.
+            "block w-full scroll-my-28 break-words rounded-md py-1.5 pr-2 text-left text-body outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring",
             s.level > 0 && "text-muted-foreground",
             i === current && "bg-accent font-medium text-foreground",
           )}

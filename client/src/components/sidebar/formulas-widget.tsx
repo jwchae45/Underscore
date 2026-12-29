@@ -7,6 +7,7 @@ import { IconButton } from "@/components/ui/icon-button"
 import type { Formula as FoundFormula } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { useReaderStore } from "@/stores/reader-store"
+import { useStartAtPage } from "./use-start-at-page"
 import { EmptyWidget, ROW, TO_EDGE, WidgetFrame } from "./widget-frame"
 
 /** Down each column, and the columns from the left. Formulas above each other are in one column. */
@@ -59,6 +60,8 @@ export function FormulasWidget() {
     .sort(([a], [b]) => a - b)
     .flatMap(([page, found]) => inReadingOrder(found.filter((formula) => formula.is_display)).map((formula) => ({ page, formula })))
   const isSearched = formulas.size >= pages
+  const paperKey = useReaderStore((s) => s.paper?.paper_key)
+  const list = useStartAtPage(paperKey, rows.map(({ page }) => page))
   return (
     <WidgetFrame widget="formulas">
       {error !== null && <Failure error={error} className="px-4 py-2" />}
@@ -66,9 +69,11 @@ export function FormulasWidget() {
         <p role="status" className="px-4 py-2 text-body tabular-nums text-muted-foreground">{t("formulas.searched", { done: formulas.size, all: pages })}</p>
       )}
       {pages > 0 && isSearched && rows.length === 0 && <EmptyWidget>{t("formulas.none")}</EmptyWidget>}
-      {rows.map(({ page, formula }) => (
-        <FormulaRow key={`${page} ${formula.bounds.x} ${formula.bounds.y}`} page={page} formula={formula} />
-      ))}
+      <div ref={list}>
+        {rows.map(({ page, formula }) => (
+          <FormulaRow key={`${page} ${formula.bounds.x} ${formula.bounds.y}`} page={page} formula={formula} />
+        ))}
+      </div>
     </WidgetFrame>
   )
 }

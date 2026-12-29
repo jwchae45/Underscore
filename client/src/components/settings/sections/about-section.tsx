@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button"
 import { UpdateIcon } from "@/lib/icons"
 import { Rows } from "./rows"
 
+/** As the systems write themselves. */
+const PLATFORMS: Record<string, string> = { windows: "Windows", linux: "Linux", macos: "macOS" }
 const SITE = "https://github.com/jwchae45/Underscore"
 
 export function AboutSection() {
@@ -19,7 +21,7 @@ export function AboutSection() {
       <Rows
         rows={[
           [t("settings.about.version"), info?.version ?? ""],
-          [t("settings.about.platform"), info?.platform ?? ""],
+          [t("settings.about.platform"), info ? (PLATFORMS[info.platform] ?? info.platform) : ""],
         ]}
       />
       <UpdateRow />

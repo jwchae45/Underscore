@@ -1,5 +1,6 @@
 import { isTauri } from "@tauri-apps/api/core"
 import { getCurrentWindow } from "@tauri-apps/api/window"
+import * as api from "./api"
 import { loadPrefs, savePrefs } from "./prefs"
 
 export type AppTheme = "light" | "dark" | "system"
@@ -17,6 +18,21 @@ function setRootClass(theme: AppTheme) {
   const { classList } = document.documentElement
   classList.remove("light", "dark")
   classList.add(resolvedTheme(theme))
+  void keepBackground()
+}
+
+/** The next window has this color until its page is there. */
+async function keepBackground() {
+  if (!isTauri()) return
+  const context = new OffscreenCanvas(1, 1).getContext("2d")!
+  context.fillStyle = getComputedStyle(document.body).backgroundColor
+  context.fillRect(0, 0, 1, 1)
+  const [red, green, blue] = context.getImageData(0, 0, 1, 1).data
+  try {
+    await api.windowBackgroundKeep([red, green, blue])
+  } catch {
+    // The next window only begins in another color.
+  }
 }
 
 async function setWindowTheme(theme: AppTheme) {

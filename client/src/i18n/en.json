@@ -146,10 +146,7 @@
   "setup": {
     "steps": {
       "folder": "Folder",
-      "look": "Appearance",
-      "palette": "Highlight colors",
-      "services": "Paper information",
-      "models": "AI models"
+      "look": "Appearance"
     },
     "next": "Next",
     "back": "Back",
@@ -242,7 +239,7 @@
     "title": "Add paper",
     "address": "Address",
     "add": "Add",
-    "needsKey": "Adding by address needs an OpenAlex key.",
+    "needsKey": "Searching for papers and adding by address need an OpenAlex key.",
     "exhausted": "Today's OpenAlex requests are used up. They come back in {{minutes}} minutes.",
     "keychainFault": "The keychain cannot be read: {{fault}}",
     "step": {
@@ -276,7 +273,11 @@
     "title": "Export annotated PDF",
     "flatten": "Flatten",
     "ocg": "Toggleable layer",
-    "run": "Export"
+    "run": "Export",
+    "about": {
+      "flatten": "Marks become part of the page and look the same in every PDF app.",
+      "ocg": "Marks are a layer that PDF apps with layers can show and hide."
+    }
   },
   "reader": {
     "closeTab": "Close tab",

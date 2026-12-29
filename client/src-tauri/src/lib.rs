@@ -7,6 +7,7 @@ mod printing;
 #[cfg(windows)]
 mod shared_memory;
 mod updates;
+mod window;
 
 use underscore_core::credentials::CredentialBackend;
 use underscore_core::{Config, Core};
@@ -83,6 +84,7 @@ pub fn run() {
                 }
                 _ => CredentialBackend::Keyring,
             };
+            let window_dir = app_config_dir.clone();
             let config = Config {
                 app_config_dir,
                 papers_dir_override: if cfg!(debug_assertions) {
@@ -107,6 +109,8 @@ pub fn run() {
             app.manage(AppState { core });
             app.manage(printing::Printer::default());
             app.manage(updates::Fetched::default());
+            // Not before what its page asks for is there.
+            window::open(app, &window_dir)?;
             #[cfg(target_os = "linux")]
             for window in app.webview_windows().values() {
                 let log = app.path().app_log_dir()?.join("window.log");

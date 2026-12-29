@@ -11,6 +11,7 @@ import { useReaderStore } from "@/stores/reader-store"
 import { IconButton } from "@/components/ui/icon-button"
 import { ExtractionNotice } from "./extraction-notice"
 import { rowUnder } from "./row-under"
+import { useStartAtPage } from "./use-start-at-page"
 import { EmptyWidget, ROW, WidgetFrame } from "./widget-frame"
 
 /** The line as far as it goes, with a sign when the caption goes on in the next one. */
@@ -86,6 +87,7 @@ export function FloatsWidget() {
   const floats = useFloats()
   const error = useFloatSearch()?.error ?? null
   const [pointed, setPointed] = useState<number | null>(null)
+  const list = useStartAtPage(paper?.paper_key, floats.map(({ target }) => target.page))
 
   /** Beyond the last row the preview of that one stays. */
   function follow({ currentTarget: list, clientY }: PointerEvent<HTMLDivElement>) {
@@ -99,7 +101,7 @@ export function FloatsWidget() {
       <ExtractionNotice />
       {paper?.extraction?.error === null && floats.length === 0 && <EmptyWidget>{t("floats.none")}</EmptyWidget>}
       {floats.length > 0 && (
-        <div className="min-h-full" onPointerMove={follow} onPointerLeave={() => setPointed(null)}>
+        <div ref={list} className="min-h-full" onPointerMove={follow} onPointerLeave={() => setPointed(null)}>
           {floats.map((float, i) => (
             <FloatRow key={`${float.target.page} ${float.label}`} float={float} isPointed={i === pointed} />
           ))}

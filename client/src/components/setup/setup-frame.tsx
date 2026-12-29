@@ -7,6 +7,14 @@ import { cn } from "@/lib/utils"
 /** What is asked at the first start, in this order. */
 export const SETUP_STEPS = ["folder", "look", "palette", "services", "models"] as const
 export type SetupStep = (typeof SETUP_STEPS)[number]
+/** The steps that are a section of the settings have its name. */
+export const STEP_NAMES = {
+  folder: "setup.steps.folder",
+  look: "setup.steps.look",
+  palette: "settings.palette.title",
+  services: "settings.categories.sources",
+  models: "settings.categories.models",
+} as const satisfies Record<SetupStep, string>
 
 /** The buttons end where what is above them ends. */
 const COLUMN = "mx-auto max-w-3xl"
@@ -44,7 +52,7 @@ export function SetupFrame({ step, onOpen, title, about, children, footer }: Pro
                 )}
               >
                 <span className="flex w-5 shrink-0 justify-center tabular-nums">{i < at ? <Check className="size-icon" /> : i + 1}</span>
-                {t(`setup.steps.${name}`)}
+                {t(STEP_NAMES[name])}
               </button>
             </li>
           ))}

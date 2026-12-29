@@ -73,7 +73,7 @@ jobs:
       TAURI_CONFIG: >-
         {
           "identifier": "com.jwchae.underscore.debug",
-          "app": { "windows": [{ "title": "Underscore debug", "width": 1440, "height": 900, "minWidth": 900, "minHeight": 600, "resizable": true }] },
+          "app": { "windows": [{ "create": false, "title": "Underscore debug", "width": 1440, "height": 900, "minWidth": 900, "minHeight": 600, "resizable": true }] },
           "bundle": { "resources": null }
         }
     steps:

@@ -22,15 +22,17 @@ export function ReaderSection({ draft, edit }: DraftProps) {
 
   return (
     <>
-      <InvertField draft={draft} edit={edit} />
-      <div className="flex items-center gap-3">
-        <Checkbox
-          id="main-on-left"
-          label={t("settings.interface.mainOnLeft")}
-          checked={draft.mainOnLeft}
-          onChange={(e) => edit({ mainOnLeft: e.target.checked })}
-        />
-        <Label htmlFor="main-on-left">{t("settings.interface.mainOnLeft")}</Label>
+      <div className="space-y-3">
+        <InvertField draft={draft} edit={edit} />
+        <div className="flex items-center gap-3">
+          <Checkbox
+            id="main-on-left"
+            label={t("settings.interface.mainOnLeft")}
+            checked={draft.mainOnLeft}
+            onChange={(e) => edit({ mainOnLeft: e.target.checked })}
+          />
+          <Label htmlFor="main-on-left">{t("settings.interface.mainOnLeft")}</Label>
+        </div>
       </div>
       <PaletteField draft={draft} edit={edit} />
       <div className="space-y-2">

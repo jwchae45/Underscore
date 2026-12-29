@@ -15,7 +15,7 @@ import { useAppStore, useSettings } from "@/stores/app-store"
 import { useZoomStore } from "@/stores/zoom-store"
 import { LookPreview, PalettePreview } from "./look-preview"
 import { ServiceCard } from "./service-card"
-import { SETUP_STEPS, SetupFrame, type SetupStep } from "./setup-frame"
+import { SETUP_STEPS, STEP_NAMES, SetupFrame, type SetupStep } from "./setup-frame"
 
 const KEY_PAGES = {
   openalex: "https://openalex.org/settings/api-key",
@@ -58,7 +58,7 @@ export function SetupScreen() {
     <SetupFrame
       step={step}
       onOpen={(step) => void leaveTo(step)}
-      title={t(`setup.steps.${step}`)}
+      title={t(STEP_NAMES[step])}
       about={step === "services" || step === "models" ? t(`setup.about.${step}`) : undefined}
       footer={
         <>

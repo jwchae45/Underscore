@@ -58,7 +58,7 @@
     "clearMessage": "이 컴퓨터에 저장된 키를 지웁니다. 다시 쓰려면 키를 새로 입력해야 합니다."
   },
   "nav": {
-    "home": "Home",
+    "home": "홈",
     "addPaper": "논문 추가",
     "export": "내보내기",
     "settings": "설정",
@@ -143,10 +143,7 @@
   "setup": {
     "steps": {
       "folder": "폴더",
-      "look": "화면",
-      "palette": "하이라이트 색상",
-      "services": "논문 정보",
-      "models": "AI 모델"
+      "look": "화면"
     },
     "next": "다음",
     "back": "이전",
@@ -232,7 +229,7 @@
     "title": "논문 추가",
     "address": "주소",
     "add": "추가",
-    "needsKey": "주소로 추가하려면 OpenAlex 키가 필요합니다.",
+    "needsKey": "논문을 찾거나 주소로 추가하려면 OpenAlex 키가 필요합니다.",
     "exhausted": "오늘 쓸 수 있는 OpenAlex 요청을 다 썼습니다. {{minutes}}분 뒤에 다시 쓸 수 있습니다.",
     "keychainFault": "키체인을 읽을 수 없습니다: {{fault}}",
     "step": {
@@ -265,7 +262,11 @@
     "title": "주석 PDF 내보내기",
     "flatten": "병합",
     "ocg": "전환 가능한 레이어",
-    "run": "내보내기"
+    "run": "내보내기",
+    "about": {
+      "flatten": "마크를 쪽에 합칩니다. 어느 PDF 앱에서나 똑같이 보입니다.",
+      "ocg": "마크를 레이어로 넣습니다. 레이어를 지원하는 PDF 앱에서 켜고 끕니다."
+    }
   },
   "reader": {
     "closeTab": "탭 닫기",
