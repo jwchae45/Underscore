@@ -306,6 +306,7 @@ export const fetchReference = (paper_key: string) => call<T.FetchOutcome>("fetch
 export const settingsGet = () => call<T.Settings>("settings_get")
 export const settingsUpdate = (patch: T.SettingsPatch) => call<T.Settings>("settings_update", { patch })
 export const openalexKeyStatus = () => call<T.KeyStatus>("openalex_key_status")
+export const semanticScholarUse = () => call<T.SemanticScholarUse>("semantic_scholar_use")
 export const semanticScholarKeyStatus = () => call<T.KeyStatus>("semantic_scholar_key_status")
 export const setSemanticScholarKey = (key: string) => call<void>("set_semantic_scholar_key", { key })
 export const clearSemanticScholarKey = () => call<void>("clear_semantic_scholar_key")

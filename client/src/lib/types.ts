@@ -395,6 +395,8 @@ export interface OpenAlexStatus {
   exhausted_for_seconds: number | null
   reported_reset_seconds: number | null
 }
+/** What this library asked for, as Semantic Scholar does not tell how much a key was used. */
+export interface SemanticScholarUse { requests_today: number; papers_asked: number }
 export interface OpenAlexBudget { daily_usd: number; remaining_usd: number; resets_in_seconds: number }
 export type PromotionOutcome =
   | { kind: "promoted"; from: string; to: string; work: WorkSummary }

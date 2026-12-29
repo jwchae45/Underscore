@@ -1,25 +1,26 @@
-import { useState } from "react"
+import { useCallback, useState } from "react"
 import { useTranslation } from "react-i18next"
+import { ChevronRight } from "lucide-react"
 import { Failure } from "@/components/failure"
 import { draftOf, storeDraft, type DraftProps } from "@/components/settings/settings-draft"
 import { InvertField, ThemeField, ZoomField } from "@/components/settings/sections/interface-fields"
-import { LocalModels } from "@/components/settings/sections/local-models"
 import { PaletteField } from "@/components/settings/sections/palette-field"
-import { ScansSection } from "@/components/settings/sections/scans-section"
+import { FetchedModel, ScanModels, TaskModels } from "@/components/settings/sections/scans-section"
+import { useFetching } from "@/components/settings/sections/use-fetching"
 import { Button } from "@/components/ui/button"
 import * as api from "@/lib/api"
 import { resolvedTheme } from "@/lib/theme"
+import type { LocalModel } from "@/lib/types"
 import { useAppStore, useSettings } from "@/stores/app-store"
 import { useZoomStore } from "@/stores/zoom-store"
 import { LookPreview, PalettePreview } from "./look-preview"
 import { ServiceCard } from "./service-card"
+import { SETUP_STEPS, SetupFrame, type SetupStep } from "./setup-frame"
 
 const KEY_PAGES = {
   openalex: "https://openalex.org/settings/api-key",
   semanticScholar: "https://www.semanticscholar.org/product/api",
 }
-
-const STEPS = ["look", "palette", "services", "scans"] as const
 
 /** What the user may set before the first paper, one thing after the other. Every step can be left as it is. */
 export function SetupScreen() {
@@ -27,12 +28,11 @@ export function SetupScreen() {
   const settings = useSettings()
   const setSettings = useAppStore((s) => s.setSettings)
   const setSetupOpen = useAppStore((s) => s.setSetupOpen)
-  const isTranslatedHere = useAppStore((s) => !s.translationChoice?.service)
-  const [at, setAt] = useState(0)
+  const [step, setStep] = useState<SetupStep>("look")
   const [draft, setDraft] = useState(() => draftOf(settings))
   const [error, setError] = useState<unknown>(null)
-  const step = STEPS[at]
-  const isLast = at === STEPS.length - 1
+  const at = SETUP_STEPS.indexOf(step)
+  const isLast = at === SETUP_STEPS.length - 1
 
   const draftProps: DraftProps = {
     draft,
@@ -43,79 +43,127 @@ export function SetupScreen() {
     },
   }
 
-  async function leaveTo(next: number | null) {
+  async function leaveTo(next: SetupStep | null) {
     setError(null)
     try {
       setSettings(await storeDraft(draft))
       if (next === null) setSetupOpen(false)
-      else setAt(next)
+      else setStep(next)
     } catch (err) {
       setError(err)
     }
   }
 
   return (
-    <div className="flex h-full flex-col bg-background">
-      <div className="thin-scroll flex min-h-0 flex-1 overflow-y-auto px-8 py-10" style={{ scrollbarGutter: "stable both-edges" }}>
-        <div className="m-auto w-full max-w-5xl">
-          <p className="text-label tabular-nums text-muted-foreground">
-            {at + 1} / {STEPS.length}
-          </p>
-          <h1 className="mb-6 mt-1 text-title">{t(`setup.steps.${step}`)}</h1>
-          {step === "look" && (
-            <div className="flex items-start gap-10">
-              <div className="w-72 shrink-0 space-y-6">
-                <ThemeField {...draftProps} />
-                <ZoomField {...draftProps} />
-                <InvertField {...draftProps} />
-              </div>
-              <div className="min-w-0 flex-1">
-                <LookPreview theme={resolvedTheme(draft.theme)} isInverted={draft.paperInverted} />
-              </div>
-            </div>
+    <SetupFrame
+      step={step}
+      onOpen={(step) => void leaveTo(step)}
+      title={t(`setup.steps.${step}`)}
+      about={step === "services" || step === "models" ? t(`setup.about.${step}`) : undefined}
+      footer={
+        <>
+          {step !== "look" && (
+            <Button variant="outline" onClick={() => void leaveTo(SETUP_STEPS[at - 1])}>
+              {t("setup.back")}
+            </Button>
           )}
-          {step === "palette" && (
-            <div className="flex items-start gap-10">
-              <div className="w-72 shrink-0 space-y-6">
-                <PaletteField {...draftProps} />
-              </div>
-              <div className="min-w-0 flex-1">
-                <PalettePreview palette={draft.palette} />
-              </div>
-            </div>
+          <div className="flex-1" />
+          {!isLast && (
+            <Button variant="ghost" onClick={() => void leaveTo(null)}>
+              {t("setup.skip")}
+            </Button>
           )}
-          {step === "services" && <Services />}
-          {step === "scans" && (
-            <div className="max-w-3xl space-y-6">
-              <ScansSection />
-              <LocalModels isUsed={isTranslatedHere} onUse={async () => {}} />
+          <Button onClick={() => void leaveTo(isLast ? null : SETUP_STEPS[at + 1])}>{isLast ? t("setup.start") : t("setup.next")}</Button>
+        </>
+      }
+    >
+      {step === "look" && (
+        <div className="space-y-6">
+          <div className="flex flex-wrap items-end gap-x-10 gap-y-6">
+            <ThemeField {...draftProps} />
+            <ZoomField {...draftProps} />
+            <div className="flex h-target items-center">
+              <InvertField {...draftProps} />
             </div>
-          )}
-          {error !== null && <Failure error={error} className="mt-6 text-body" />}
+          </div>
+          <LookPreview theme={resolvedTheme(draft.theme)} isInverted={draft.paperInverted} />
         </div>
-      </div>
-      <footer className="flex shrink-0 items-center gap-2 border-t px-8 py-4">
-        <Button variant="outline" onClick={() => void leaveTo(at - 1)} disabled={at === 0}>
-          {t("setup.back")}
-        </Button>
-        <div className="flex-1" />
-        {!isLast && (
-          <Button variant="ghost" onClick={() => void leaveTo(null)}>
-            {t("setup.skip")}
-          </Button>
-        )}
-        <Button onClick={() => void leaveTo(isLast ? null : at + 1)}>{isLast ? t("setup.start") : t("setup.next")}</Button>
-      </footer>
+      )}
+      {step === "palette" && (
+        <div className="space-y-6">
+          <PaletteField {...draftProps} isNamed={false} />
+          <PalettePreview palette={draft.palette} />
+        </div>
+      )}
+      {step === "services" && <Services />}
+      {step === "models" && <Models />}
+      {error !== null && <Failure error={error} className="mt-6 text-body" />}
+    </SetupFrame>
+  )
+}
+
+function Models() {
+  const { t } = useTranslation()
+  return (
+    <div className="space-y-3">
+      <TranslationModel />
+      <TaskModels isIntroduced />
+      <details className="group pt-3 text-body">
+        <summary className="flex h-target w-fit cursor-pointer list-none items-center gap-2 rounded-md font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <ChevronRight className="size-icon transition-transform group-open:rotate-90" />
+          {t("setup.scans")}
+        </summary>
+        <div className="pt-3">
+          <ScanModels />
+        </div>
+      </details>
     </div>
   )
 }
 
+/** The one that the app was made with. Others are added in the settings. */
+function TranslationModel() {
+  const { t } = useTranslation()
+  const refreshModel = useAppStore((s) => s.refreshTranslationModel)
+  const [model, setModel] = useState<LocalModel | null>(null)
+  const look = useCallback(async () => {
+    const here = await api.modelsHere("translation")
+    setModel(here.find(({ chosen }) => chosen === null) ?? null)
+    await refreshModel()
+  }, [refreshModel])
+  const { error, run } = useFetching(look, model?.state === "fetching")
+
+  async function fetch() {
+    await api.modelUse("translation", false)
+    await api.translationFetch()
+  }
+
+  return (
+    <>
+      {model && (
+        <FetchedModel
+          id="translation-model"
+          name={t("setup.translation")}
+          details={[t("setup.about.translation")]}
+          model={model}
+          onCheck={(on) => void run(on ? fetch : () => api.modelRemove("translation", false))}
+          onStop={() => void run(api.translationStopFetching)}
+        />
+      )}
+      {error !== null && <Failure error={error} className="text-body" />}
+    </>
+  )
+}
+
 function Services() {
+  const { t } = useTranslation()
   const keyStored = useAppStore((s) => s.keyStored)
   return (
-    <div className="grid max-w-lg gap-4">
+    <div className="grid gap-3">
       <ServiceCard
         name="OpenAlex"
+        about={t("setup.about.openalex")}
+        isOpenAtFirst
         keyPage={KEY_PAGES.openalex}
         readStatus={api.openalexKeyStatus}
         check={api.openalexCheckKey}
@@ -127,6 +175,7 @@ function Services() {
       />
       <ServiceCard
         name="Semantic Scholar"
+        about={t("setup.about.semanticScholar")}
         keyPage={KEY_PAGES.semanticScholar}
         readStatus={api.semanticScholarKeyStatus}
         check={api.checkSemanticScholarKey}

@@ -5,12 +5,13 @@ import { COLOR_IDS } from "@/lib/types"
 import { useAppStore } from "@/stores/app-store"
 import type { DraftProps } from "../settings-draft"
 
-export function PaletteField({ draft, edit }: DraftProps) {
+/** `isNamed` is off where a heading says already what it is. */
+export function PaletteField({ draft, edit, isNamed = true }: DraftProps & { isNamed?: boolean }) {
   const { t } = useTranslation()
   const defaults = useAppStore((s) => s.info?.defaults)
   return (
     <div className="space-y-2">
-      <Label>{t("settings.palette.title")}</Label>
+      {isNamed && <Label>{t("settings.palette.title")}</Label>}
       <div className="flex flex-wrap items-start gap-3">
         {COLOR_IDS.map((id, index) => (
           <label key={id} className="flex flex-col items-center gap-1">

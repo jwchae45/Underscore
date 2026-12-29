@@ -131,7 +131,7 @@
   "folder": {
     "title": "papers 폴더 선택",
     "pickTitle": "papers 폴더",
-    "description": "Underscore는 모든 PDF, 마크, 설정을 선택한 폴더 하나에 보관합니다. 앱이 열려 있는 동안 클라우드 클라이언트가 동기화하지 않는 폴더를 선택해 주세요.",
+    "description": "모든 PDF, 마크, 설정을 고른 폴더 하나에 보관합니다. OneDrive나 Dropbox처럼 앱이 열려 있는 동안 동기화되는 폴더는 피해 주세요.",
     "pick": "폴더 선택…",
     "useThis": "이 폴더 사용",
     "moveInterruptedTitle": "폴더 이동이 중단되었습니다",
@@ -142,17 +142,29 @@
   },
   "setup": {
     "steps": {
+      "folder": "폴더",
       "look": "화면",
       "palette": "하이라이트 색상",
-      "services": "서비스 선택",
-      "scans": "읽기와 찾기"
+      "services": "논문 정보",
+      "models": "AI 모델"
     },
     "next": "다음",
     "back": "이전",
     "skip": "건너뛰기",
     "getKey": "키 발급",
     "check": "확인",
-    "start": "시작"
+    "start": "시작",
+    "scans": "스캔한 논문을 읽는 모델",
+    "translation": "영어를 한국어로 번역하기",
+    "about": {
+      "services": "논문 정보를 가져올 서비스의 API 키를 넣습니다. 키는 이 컴퓨터의 키체인에만 저장합니다.",
+      "openalex": "논문을 찾고, 참고문헌을 실제 논문과 이어 줍니다.",
+      "semanticScholar": "OpenAlex가 찾지 못한 참고문헌을 더 찾습니다.",
+      "models": "이 컴퓨터에서 도는 모델입니다. 고르면 바로 받고, 받는 동안 앱을 써도 됩니다.",
+      "translation": "고른 글을 인터넷으로 보내지 않고 번역합니다.",
+      "formulas": "논문의 수식을 LaTeX로 복사할 수 있습니다.",
+      "meaning": "같은 낱말이 없어도 뜻이 가까운 구절을 찾습니다."
+    }
   },
   "correction": {
     "corrected": "정정한 글자",
@@ -465,6 +477,9 @@
     "models": {
       "translation": "번역 모델",
       "toTranslation": "번역 설정 열기"
+    },
+    "semanticScholar": {
+      "papers": "참고문헌을 물어본 논문"
     }
   },
   "menu": {

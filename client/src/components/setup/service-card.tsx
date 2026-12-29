@@ -14,6 +14,9 @@ type Check = { kind: "idle" } | { kind: "asking" } | { kind: "refused"; reason: 
 
 interface Props {
   name: string
+  /** What the app does with it. */
+  about: string
+  isOpenAtFirst?: boolean
   /** Where the service hands out keys. */
   keyPage: string
   readStatus: () => Promise<KeyStatus>
@@ -23,10 +26,10 @@ interface Props {
   clear: () => Promise<void>
 }
 
-export function ServiceCard({ name, keyPage, readStatus, check, store, clear }: Props) {
+export function ServiceCard({ name, about, isOpenAtFirst = false, keyPage, readStatus, check, store, clear }: Props) {
   const { t } = useTranslation()
   const id = useId()
-  const [isOn, setOn] = useState(false)
+  const [isOn, setOn] = useState(isOpenAtFirst)
   const [isStored, setStored] = useState(false)
   const [key, setKey] = useState("")
   const [state, setState] = useState<Check>({ kind: "idle" })
@@ -78,7 +81,10 @@ export function ServiceCard({ name, keyPage, readStatus, check, store, clear }: 
           disabled={isAsking}
           onChange={(e) => void turn(e.target.checked)}
         />
-        <Label htmlFor={`${id}-on`}>{name}</Label>
+        <Label htmlFor={`${id}-on`} className="block flex-1">
+          <span className="block font-medium">{name}</span>
+          <span className="block text-label font-normal text-muted-foreground">{about}</span>
+        </Label>
       </div>
       {isOn && (
         <form

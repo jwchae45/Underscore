@@ -9,10 +9,8 @@ import * as api from "@/lib/api"
 import type { Gpu, ModelChoice, OcrChoice, OcrModel, OcrModelView, Presence } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { ModelPicker } from "./model-picker"
+import { useFetching } from "./use-fetching"
 import { useAppStore } from "@/stores/app-store"
-
-/** How often a model that is fetched is asked how far it is. */
-const PROGRESS_MS = 300
 
 /**
  * Words read right on faint scans of twelve pages in English and six in Korean, in percent, and seconds for one page on a
@@ -26,65 +24,27 @@ const MEASURED: Record<OcrModel, { network: string; english: number; korean: num
 
 const megabytes = (bytes: number) => `${Math.round(bytes / 1e6)} MB`
 
-/** Which models read scanned pages. What is checked is fetched at once, and what is not is not on the computer. */
+/** The models that read scans, formulas and meanings. What is checked is fetched at once, and what is not is not on the computer. */
 export function ScansSection() {
+  return (
+    <div className="space-y-3">
+      <ScanModels />
+      <TaskModels />
+    </div>
+  )
+}
+
+/** Which models read scanned pages. */
+export function ScanModels() {
   const { t } = useTranslation()
   const models = useAppStore((s) => s.ocrModels)
-  const refreshOcrModels = useAppStore((s) => s.refreshOcrModels)
-  const formulaModel = useAppStore((s) => s.formulaModel)
-  const refreshFormulaModel = useAppStore((s) => s.refreshFormulaModel)
-  const meaningModel = useAppStore((s) => s.meaningModel)
-  const refreshMeaningModel = useAppStore((s) => s.refreshMeaningModel)
+  const refreshModels = useAppStore((s) => s.refreshOcrModels)
   const [choice, setChoice] = useState<OcrChoice | null>(null)
-  const [ownMeaning, setOwnMeaning] = useState<ModelChoice | null>(null)
-  const [error, setError] = useState<unknown>(null)
-  /** A fetching shows up in the models only a moment after it was asked for. */
-  const [isWorking, setWorking] = useState(false)
-  const isFetching = isWorking || [...models, formulaModel, meaningModel].some((model) => model?.state === "fetching")
-
-  const refresh = useCallback(async () => {
-    await Promise.all([refreshOcrModels(), refreshFormulaModel(), refreshMeaningModel()])
-  }, [refreshOcrModels, refreshFormulaModel, refreshMeaningModel])
-
-  async function reload() {
-    await refresh()
-    const [choice, meanings] = await Promise.all([api.ocrChoice(), api.modelChosen("meanings")])
-    setChoice(choice)
-    setOwnMeaning(meanings)
-  }
-
-  useEffect(() => void reload().catch(setError), [])
-  useEffect(() => {
-    if (!isFetching) return
-    const timer = setInterval(() => void refresh().catch(setError), PROGRESS_MS)
-    return () => clearInterval(timer)
-  }, [isFetching, refresh])
-
-  async function attempt(action: () => Promise<void>) {
-    setError(null)
-    setWorking(true)
-    try {
-      await action()
-    } catch (err) {
-      setError(err)
-    } finally {
-      setWorking(false)
-      await reload().catch(setError)
-    }
-  }
-
-  const picker = {
-    chosen: ownMeaning,
-    isBusy: isFetching,
-    onChoose: (choice: ModelChoice) =>
-      void attempt(async () => {
-        await api.modelChoose("meanings", choice)
-        await api.meaningFetch()
-      }),
-    onReset: () => void attempt(() => api.modelUnchoose("meanings")),
-  }
-
-  const choose = (model: OcrModel) => choice && void attempt(() => api.ocrChoose({ ...choice, model }))
+  const look = useCallback(async () => {
+    await refreshModels()
+    setChoice(await api.ocrChoice())
+  }, [refreshModels])
+  const { error, setError, run } = useFetching(look, models.some(({ state }) => state === "fetching"))
 
   return (
     <div className="space-y-3">
@@ -106,33 +66,66 @@ export function ScansSection() {
               key={view.model}
               view={view}
               isChosen={choice?.model === view.model}
-              onCheck={(on) => void attempt(() => (on ? api.ocrFetch(view.model) : api.ocrRemove(view.model)))}
-              onStop={() => void attempt(() => api.ocrStopFetching(view.model))}
-              onChoose={() => choose(view.model)}
+              onCheck={(on) => void run(() => (on ? api.ocrFetch(view.model) : api.ocrRemove(view.model)))}
+              onStop={() => void run(() => api.ocrStopFetching(view.model))}
+              onChoose={() => choice && void run(() => api.ocrChoose({ ...choice, model: view.model }))}
             />
           ))}
         </tbody>
       </table>
-      {choice && <GpuField chosen={choice.gpu} onChoose={(gpu) => void attempt(() => api.ocrChoose({ ...choice, gpu }))} onError={setError} />}
+      {choice && <GpuField chosen={choice.gpu} onChoose={(gpu) => void run(() => api.ocrChoose({ ...choice, gpu }))} onError={setError} />}
+      {error !== null && <Failure error={error} className="text-body" />}
+    </div>
+  )
+}
+
+/** The models with one task each. `isIntroduced` says what each is good for, in place of its name. */
+export function TaskModels({ isIntroduced = false }: { isIntroduced?: boolean }) {
+  const { t } = useTranslation()
+  const formulaModel = useAppStore((s) => s.formulaModel)
+  const refreshFormulaModel = useAppStore((s) => s.refreshFormulaModel)
+  const meaningModel = useAppStore((s) => s.meaningModel)
+  const refreshMeaningModel = useAppStore((s) => s.refreshMeaningModel)
+  const [ownMeaning, setOwnMeaning] = useState<ModelChoice | null>(null)
+  const look = useCallback(async () => {
+    await Promise.all([refreshFormulaModel(), refreshMeaningModel()])
+    setOwnMeaning(await api.modelChosen("meanings"))
+  }, [refreshFormulaModel, refreshMeaningModel])
+  const { isBusy, error, run } = useFetching(look, [formulaModel, meaningModel].some((model) => model?.state === "fetching"))
+
+  const picker = {
+    chosen: ownMeaning,
+    isBusy,
+    onChoose: (choice: ModelChoice) =>
+      void run(async () => {
+        await api.modelChoose("meanings", choice)
+        await api.meaningFetch()
+      }),
+    onReset: () => void run(() => api.modelUnchoose("meanings")),
+  }
+  const meaningName = ownMeaning ? [ownMeaning.repository, ownMeaning.file] : ["EmbeddingGemma 2"]
+
+  return (
+    <div className="space-y-3">
       {formulaModel && (
         <FetchedModel
           id="formula-model"
           name={t("scans.formulas")}
-          details={["PP-DocLayoutV4, screen2tex-student-104m", t("scans.formulasLicense")]}
+          details={[isIntroduced ? t("setup.about.formulas") : "PP-DocLayoutV4, screen2tex-student-104m", t("scans.formulasLicense")]}
           model={formulaModel}
-          onCheck={(on) => void attempt(on ? api.formulaFetch : api.formulaRemove)}
-          onStop={() => void attempt(api.formulaStopFetching)}
+          onCheck={(on) => void run(on ? api.formulaFetch : api.formulaRemove)}
+          onStop={() => void run(api.formulaStopFetching)}
         />
       )}
       {meaningModel && (
         <FetchedModel
           id="meaning-model"
           name={t("scans.meaning")}
-          details={ownMeaning ? [ownMeaning.repository, ownMeaning.file] : ["EmbeddingGemma 2"]}
-          picker={picker}
+          details={isIntroduced ? [t("setup.about.meaning")] : meaningName}
+          picker={isIntroduced ? undefined : picker}
           model={meaningModel}
-          onCheck={(on) => void attempt(on ? api.meaningFetch : api.meaningRemove)}
-          onStop={() => void attempt(api.meaningStopFetching)}
+          onCheck={(on) => void run(on ? api.meaningFetch : api.meaningRemove)}
+          onStop={() => void run(api.meaningStopFetching)}
         />
       )}
       {error !== null && <Failure error={error} className="text-body" />}
@@ -197,7 +190,7 @@ interface FetchedModelProps {
 }
 
 /** A model there is only one of for its task. */
-function FetchedModel({ id, name, details, model: { state, bytes, bytes_here }, onCheck, onStop, picker }: FetchedModelProps) {
+export function FetchedModel({ id, name, details, model: { state, bytes, bytes_here }, onCheck, onStop, picker }: FetchedModelProps) {
   const { t } = useTranslation()
   const [isPicking, setPicking] = useState(false)
   return (
@@ -250,7 +243,7 @@ function ModelRow({ view: { model, state, size, bytes, bytes_here }, isChosen, o
   const name = t(`scans.models.${model}`)
   const comesWithTheApp = bytes === 0
   return (
-    <tr className="[&>td]:px-3 [&>td]:py-2.5 [&>td]:text-right [&>td]:tabular-nums">
+    <tr className="[&>td]:px-3 [&>td]:py-2.5 [&>td]:whitespace-nowrap [&>td]:text-right [&>td]:tabular-nums">
       <td>
         <Checkbox
           label={name}

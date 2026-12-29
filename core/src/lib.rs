@@ -25,7 +25,7 @@ pub mod pdf;
 pub mod projects;
 pub mod references;
 pub mod secret;
-pub(crate) mod semantic_scholar;
+pub mod semantic_scholar;
 pub mod settings;
 pub mod store;
 pub mod tags;

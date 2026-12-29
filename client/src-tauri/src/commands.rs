@@ -28,6 +28,7 @@ use underscore_core::ocr::{
     Answers, CorrectedWords, FloatArea, Formula, Gpu, LocalModel, ModelChoice, ModelKind, ModelView, OcrChoice, OcrModel, Offers, PageArea, PageFormulas, Presence, Purpose, ResourceState, ScannedPage, ServiceKey, Term, Translated, TranslationChoice,
 };
 use underscore_core::openalex::model::WorkSummary;
+use underscore_core::semantic_scholar::SemanticScholarUse;
 use underscore_core::openalex::{OpenAlexBudget, OpenAlexStatus, PromotionOutcome, WorkQuery, WorkSearch};
 use underscore_core::papers::handle::{ImportedPaper, LocalPaper, PaperView};
 use underscore_core::papers::inspect::FolderInspection;
@@ -1277,6 +1278,11 @@ pub fn semantic_scholar_key_status(state: State<'_, AppState>) -> KeyStatus {
 }
 
 #[tauri::command(rename_all = "snake_case")]
+pub async fn semantic_scholar_use(state: State<'_, AppState>) -> Cmd<SemanticScholarUse> {
+    Ok(state.core.semantic_scholar_use().await?)
+}
+
+#[tauri::command(rename_all = "snake_case")]
 pub fn set_semantic_scholar_key(state: State<'_, AppState>, key: String) -> Cmd<()> {
     Ok(state.core.credentials().set_semantic_scholar_key(&key)?)
 }
@@ -1632,6 +1638,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         openalex_key_status,
         openalex_check_key,
         semantic_scholar_key_status,
+        semantic_scholar_use,
         set_semantic_scholar_key,
         clear_semantic_scholar_key,
         check_semantic_scholar_key,

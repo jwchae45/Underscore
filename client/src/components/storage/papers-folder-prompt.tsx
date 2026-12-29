@@ -2,7 +2,7 @@ import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { RefreshCw } from "lucide-react"
 import { Failure } from "@/components/failure"
-import { LanguageField } from "@/components/settings/sections/interface-fields"
+import { SetupFrame } from "@/components/setup/setup-frame"
 import { Button } from "@/components/ui/button"
 import { useAppStore } from "@/stores/app-store"
 import * as api from "@/lib/api"
@@ -35,23 +35,23 @@ export function PapersFolderPrompt({ location }: { location: Exclude<Location, {
     await refreshLocation()
   }
 
+  if (location.state === "needs_folder") {
+    return (
+      <SetupFrame step="folder" title={t("folder.title")} about={t("folder.description")}>
+        <div className="space-y-6">
+          <FolderPicker pickLabel={t("folder.pick")} useLabel={t("folder.useThis")} onUse={useFolder} />
+          {error !== null && <Failure error={error} className="text-body" />}
+        </div>
+      </SetupFrame>
+    )
+  }
+
   return (
     <div className="flex h-full items-center justify-center bg-background">
       <div className="flex w-full max-w-lg flex-col items-center gap-8 px-4">
         <div className="text-center">
           <h1 className="text-display">Underscore</h1>
         </div>
-
-        {location.state === "needs_folder" && (
-          <div className="w-full space-y-4 rounded-lg border p-5">
-            <LanguageField />
-            <div>
-              <h2 className="text-body font-semibold">{t("folder.title")}</h2>
-              <p className="mt-1 text-body text-muted-foreground">{t("folder.description")}</p>
-            </div>
-            <FolderPicker pickLabel={t("folder.pick")} useLabel={t("folder.useThis")} onUse={useFolder} />
-          </div>
-        )}
 
         {location.state === "move_interrupted" && (
           <div className="w-full space-y-4 rounded-lg border p-5">

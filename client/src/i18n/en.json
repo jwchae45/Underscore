@@ -134,7 +134,7 @@
   "folder": {
     "title": "Choose a papers folder",
     "pickTitle": "Papers folder",
-    "description": "Underscore keeps every PDF, mark and setting in one folder you choose. Pick a folder that is not synced by a cloud client while the app is open.",
+    "description": "All PDFs, marks and settings are kept in one folder of your choice. Avoid a folder that is synchronized while the app is open, such as one in OneDrive or Dropbox.",
     "pick": "Choose folder…",
     "useThis": "Use this folder",
     "moveInterruptedTitle": "A folder move was interrupted",
@@ -145,17 +145,29 @@
   },
   "setup": {
     "steps": {
+      "folder": "Folder",
       "look": "Appearance",
       "palette": "Highlight colors",
-      "services": "Choose services",
-      "scans": "Reading and search"
+      "services": "Paper information",
+      "models": "AI models"
     },
     "next": "Next",
     "back": "Back",
     "skip": "Skip",
     "getKey": "Get a key",
     "check": "Check",
-    "start": "Start"
+    "start": "Start",
+    "scans": "Models that read scanned papers",
+    "translation": "Translate English into Korean",
+    "about": {
+      "services": "API keys of the services that know about papers. They are kept only in the keychain of this computer.",
+      "openalex": "Finds papers, and links references to the papers they name.",
+      "semanticScholar": "Finds more of the references that OpenAlex does not.",
+      "models": "They run on this computer. What you check is downloaded at once, and the app can be used meanwhile.",
+      "translation": "Translates the text you select without sending it anywhere.",
+      "formulas": "Copies formulas of a paper as LaTeX.",
+      "meaning": "Finds passages close in meaning, also in other words."
+    }
   },
   "correction": {
     "corrected": "Corrected",
@@ -477,6 +489,9 @@
     "models": {
       "translation": "Translation models",
       "toTranslation": "Open Translation"
+    },
+    "semanticScholar": {
+      "papers": "Papers asked about"
     }
   },
   "menu": {

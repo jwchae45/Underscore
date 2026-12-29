@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Plus, Trash2, X } from "lucide-react"
 import { Failure } from "@/components/failure"
@@ -10,10 +10,9 @@ import type { LocalModel, ModelChoice } from "@/lib/types"
 import { useAppStore } from "@/stores/app-store"
 import { ChoiceGroup, ChoiceRow } from "./choice-row"
 import { ModelPicker } from "./model-picker"
+import { useFetching } from "./use-fetching"
 
 const DEFAULT_NAME = "Tencent Hy-MT3-1.8B"
-/** How often a model that is fetched is asked how far it is. */
-const PROGRESS_MS = 300
 
 interface Props {
   /** A model on this computer translates, and not a service. */
@@ -27,33 +26,12 @@ export function LocalModels({ isUsed, onUse }: Props) {
   const refreshModel = useAppStore((s) => s.refreshTranslationModel)
   const [models, setModels] = useState<LocalModel[] | null>(null)
   const [isPicking, setPicking] = useState(false)
-  const [isWorking, setWorking] = useState(false)
-  const [error, setError] = useState<unknown>(null)
-  const isFetching = isWorking || (models ?? []).some(({ state }) => state === "fetching")
 
   const look = useCallback(async () => {
     setModels(await api.modelsHere("translation"))
     await refreshModel()
   }, [refreshModel])
-  useEffect(() => void look().catch(setError), [look])
-  useEffect(() => {
-    if (!isFetching) return
-    const timer = setInterval(() => void look().catch(setError), PROGRESS_MS)
-    return () => clearInterval(timer)
-  }, [isFetching, look])
-
-  async function run(action: () => Promise<void>) {
-    setError(null)
-    setWorking(true)
-    try {
-      await action()
-    } catch (err) {
-      setError(err)
-    } finally {
-      setWorking(false)
-      await look().catch(setError)
-    }
-  }
+  const { isBusy: isFetching, error, run } = useFetching(look, (models ?? []).some(({ state }) => state === "fetching"))
 
   const use = (isOwn: boolean) =>
     run(async () => {

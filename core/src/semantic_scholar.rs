@@ -3,9 +3,10 @@
 use crate::error::CoreError;
 use crate::facade::Core;
 use crate::identifiers::{identifier_from, Identifier};
+use crate::openalex::budget::today_utc;
 use crate::secret::Secret;
 use reqwest::{redirect, StatusCode, Url};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
 const BASE_URL: &str = "https://api.semanticscholar.org";
@@ -16,6 +17,16 @@ const RATE_WINDOW: Duration = Duration::from_secs(1);
 const MAX_ATTEMPTS: u32 = 3;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+/// The name in `settings` of what was sent today.
+const SENT: &str = "semantic_scholar_sent";
+
+/// What this library asked for. Semantic Scholar itself does not tell how much a key was used.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SemanticScholarUse {
+    pub requests_today: i64,
+    /// The papers whose references it was asked for.
+    pub papers_asked: i64,
+}
 
 pub(crate) struct CitedPaper {
     pub title: String,
@@ -88,6 +99,46 @@ impl From<ListedPaper> for CitedPaper {
 }
 
 impl Core {
+    pub async fn semantic_scholar_use(&self) -> Result<SemanticScholarUse, CoreError> {
+        let library = self.library()?;
+        let pool = library.store.pool();
+        let requests_today: Option<i64> = sqlx::query_scalar(
+            "SELECT json_extract(value, '$.requests') FROM settings \
+             WHERE key = ? AND json_extract(value, '$.day') = ?",
+        )
+        .bind(SENT)
+        .bind(today_utc())
+        .fetch_optional(pool)
+        .await?;
+        let papers_asked =
+            sqlx::query_scalar("SELECT COUNT(*) FROM extractions WHERE semantic_scholar_asked = 1")
+                .fetch_one(pool)
+                .await?;
+        Ok(SemanticScholarUse {
+            requests_today: requests_today.unwrap_or(0),
+            papers_asked,
+        })
+    }
+
+    async fn count_request_to_semantic_scholar(&self) -> Result<(), CoreError> {
+        // A key can be checked before there is a library.
+        let Ok(library) = self.library() else {
+            return Ok(());
+        };
+        sqlx::query(
+            "INSERT INTO settings (key, value) VALUES (?, json_object('day', ?, 'requests', 1)) \
+             ON CONFLICT(key) DO UPDATE SET value = \
+             CASE json_extract(settings.value, '$.day') WHEN json_extract(excluded.value, '$.day') \
+             THEN json_set(settings.value, '$.requests', json_extract(settings.value, '$.requests') + 1) \
+             ELSE excluded.value END",
+        )
+        .bind(SENT)
+        .bind(today_utc())
+        .execute(library.store.pool())
+        .await?;
+        Ok(())
+    }
+
     /// What the paper cites, as far as Semantic Scholar knows; empty when it does not know the
     /// paper.
     pub(crate) async fn semantic_scholar_references(
@@ -159,6 +210,7 @@ impl Core {
             .map_err(unreachable)?;
         let mut attempt = 1;
         loop {
+            self.count_request_to_semantic_scholar().await?;
             let response = http
                 .get(url.clone())
                 .header("x-api-key", key.expose())

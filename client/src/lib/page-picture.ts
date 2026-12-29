@@ -34,9 +34,18 @@ async function decode(data: ArrayBuffer): Promise<ImageData> {
   if (!("ImageDecoder" in window)) {
     // WebKit has no decoder to call.
     const bitmap = await createImageBitmap(new Blob([data], { type: "image/png" }))
-    const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext("2d")!
-    context.drawImage(bitmap, 0, 0)
-    return context.getImageData(0, 0, bitmap.width, bitmap.height)
+    const { width, height } = bitmap
+    const canvas = new OffscreenCanvas(width, height)
+    try {
+      const context = canvas.getContext("2d", { willReadFrequently: true })!
+      context.drawImage(bitmap, 0, 0)
+      return context.getImageData(0, 0, width, height)
+    } finally {
+      // Both hold a whole page until they are collected, and a fast scroll makes many.
+      bitmap.close()
+      canvas.width = 0
+      canvas.height = 0
+    }
   }
   const decoder = new ImageDecoder({ data, type: "image/png" })
   try {
