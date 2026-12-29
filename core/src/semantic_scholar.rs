@@ -14,7 +14,8 @@ const BASE_URL: &str = "https://api.semanticscholar.org";
 const MAX_PAPERS: usize = 500;
 /// A key allows one request a second.
 const RATE_WINDOW: Duration = Duration::from_secs(1);
-const MAX_ATTEMPTS: u32 = 3;
+/// It can refuse a key for half a minute, and does not tell for how long.
+const MAX_ATTEMPTS: u32 = 6;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 /// The name in `settings` of what was sent today.
@@ -37,9 +38,19 @@ pub(crate) struct CitedPaper {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct CitingPaper {
+    reference_count: Option<u64>,
     /// Null when the publisher keeps the list back.
     references: Option<Vec<ListedPaper>>,
+}
+
+impl CitingPaper {
+    /// An answer has room for so many references. The lists beyond that are empty in it, and only
+    /// the count tells that they are not.
+    fn is_left_out(&self) -> bool {
+        self.references.as_ref().is_some_and(Vec::is_empty) && self.reference_count > Some(0)
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -197,13 +208,17 @@ impl Core {
         Ok(())
     }
 
-    /// The lists of the first of these papers, as many as one answer can carry.
+    /// The lists of these papers that came with that of the first one.
     async fn ask_for_lists(
         &self,
         key: &Secret<String>,
         mut papers: Vec<String>,
     ) -> Result<Vec<(String, Vec<ListedPaper>)>, CoreError> {
-        let fields = "references.title,references.authors,references.externalIds";
+        let fields = "referenceCount,references.title,references.authors,references.externalIds";
+        let mut lists = Vec::new();
+        let Some(first) = papers.first().cloned() else {
+            return Ok(lists);
+        };
         loop {
             let ids = serde_json::json!({ "ids": papers });
             let body = self
@@ -213,7 +228,8 @@ impl Core {
                 // How large an answer would be is only known when it is refused, which it also is
                 // when none of the papers is known.
                 if papers.len() == 1 {
-                    return Ok(vec![(papers.remove(0), Vec::new())]);
+                    lists.push((papers.remove(0), Vec::new()));
+                    return Ok(lists);
                 }
                 papers.truncate(papers.len() / 2);
                 tokio::time::sleep(RATE_WINDOW).await;
@@ -224,10 +240,23 @@ impl Core {
                     "the Semantic Scholar response did not have the expected shape: {e}"
                 ))
             })?;
-            let lists = answers
-                .into_iter()
-                .map(|paper| paper.and_then(|paper| paper.references).unwrap_or_default());
-            return Ok(papers.into_iter().zip(lists).collect());
+            let is_alone = papers.len() == 1;
+            let mut left_out = Vec::new();
+            for (id, paper) in papers.into_iter().zip(answers) {
+                match paper {
+                    Some(paper) if paper.is_left_out() && !is_alone => left_out.push(id),
+                    paper => {
+                        let list = paper.and_then(|paper| paper.references);
+                        lists.push((id, list.unwrap_or_default()));
+                    }
+                }
+            }
+            if left_out.first() != Some(&first) {
+                return Ok(lists);
+            }
+            papers = left_out;
+            papers.truncate(papers.len().div_ceil(2));
+            tokio::time::sleep(RATE_WINDOW).await;
         }
     }
 
@@ -281,8 +310,8 @@ impl Core {
                 .map_err(unreachable)?;
             let status = response.status();
             if status == StatusCode::TOO_MANY_REQUESTS && attempt < MAX_ATTEMPTS {
+                tokio::time::sleep(RATE_WINDOW * (1 << (attempt - 1))).await;
                 attempt += 1;
-                tokio::time::sleep(RATE_WINDOW).await;
                 continue;
             }
             return match status {

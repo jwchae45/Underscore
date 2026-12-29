@@ -3,16 +3,19 @@ name: Check
 on:
   push:
   pull_request:
+  # Only builds the app for Windows, optimized, to measure it.
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: check-${{ github.ref }}
+  group: check-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   client:
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     defaults:
@@ -30,6 +33,7 @@ jobs:
       - run: npx vite build
 
   rust:
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     env:
@@ -83,19 +87,31 @@ jobs:
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             target
-          key: windows-rust-${{ steps.rust.outputs.version }}-${{ hashFiles('Cargo.lock') }}
+          key: windows-${{ github.event_name == 'workflow_dispatch' && 'measured' || 'rust' }}-${{ steps.rust.outputs.version }}-${{ hashFiles('Cargo.lock') }}
       - run: scripts/fetch-pdfium.sh win-x64 && scripts/fetch-ocr.sh win-x64
         shell: bash
-      - run: cargo clippy --locked -p underscore-core -p underscore-client -p underscore-mcp
-      - run: cargo test --locked -p underscore-core
+      - if: github.event_name != 'workflow_dispatch'
+        run: cargo clippy --locked -p underscore-core -p underscore-client -p underscore-mcp
+      - if: github.event_name != 'workflow_dispatch'
+        run: cargo test --locked -p underscore-core
         env:
           PDFIUM_DYNAMIC_LIB_PATH: ${{ github.workspace }}/core/native/pdfium/win-x64/bin/pdfium.dll
           UNDERSCORE_OCR_DIR: ${{ github.workspace }}/core/native/ocr/win-x64
-      - run: cargo build --locked -p underscore-client -p underscore-mcp
+      - if: github.event_name != 'workflow_dispatch'
+        run: cargo build --locked -p underscore-client -p underscore-mcp
+      - if: github.event_name == 'workflow_dispatch'
+        run: |
+          (cd client && npm ci && npx vite build)
+          # With the assertions the app takes a folder and a file of keys for tests, and no update.
+          cargo build --locked --release -p underscore-client -p underscore-mcp --features tauri/custom-protocol \
+            --config profile.release.debug-assertions=true --config 'profile.release.package."*".debug-assertions=false'
+        shell: bash
       - name: Put the programs beside what they load
+        env:
+          PROFILE: ${{ github.event_name == 'workflow_dispatch' && 'release' || 'debug' }}
         run: |
           New-Item -ItemType Directory -Force debug
-          Copy-Item target/debug/underscore-client.exe, target/debug/underscore-mcp.exe debug
+          Copy-Item "target/$env:PROFILE/underscore-client.exe", "target/$env:PROFILE/underscore-mcp.exe" debug
           $bundle = (Get-Content client/src-tauri/tauri.windows.conf.json | ConvertFrom-Json).bundle
           foreach ($file in $bundle.resources.PSObject.Properties) {
             if ($file.Value -match '\.(dll|onnx)$') { Copy-Item "client/src-tauri/$($file.Name)" "debug/$($file.Value)" }
@@ -103,7 +119,7 @@ jobs:
           Get-ChildItem debug
       - uses: actions/upload-artifact@v7
         with:
-          name: windows-debug
+          name: windows-${{ github.event_name == 'workflow_dispatch' && 'measured' || 'debug' }}
           path: debug/
           if-no-files-found: error
           retention-days: 7
