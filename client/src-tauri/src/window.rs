@@ -1,39 +1,49 @@
-//! The window of the app, which has the background of its page before there is a page.
+//! The window of the app, which looks like its page before there is a page.
 
 use crate::AppState;
+use serde::{Deserialize, Serialize};
 use std::path::Path;
-use tauri::{window::Color, App, State, WebviewWindowBuilder};
+use tauri::{window::Color, App, State, Theme, WebviewWindowBuilder};
 use underscore_core::{CoreError, ErrorDto};
 
-const BACKGROUND_FILE: &str = "window-background.json";
+const LOOK_FILE: &str = "window-look.json";
+
+#[derive(PartialEq, Serialize, Deserialize)]
+pub struct Look {
+    /// Red, green and blue.
+    background: [u8; 3],
+    /// `None` follows the system.
+    theme: Option<Theme>,
+}
+
+fn kept(config_dir: &Path) -> Option<Look> {
+    serde_json::from_slice(&std::fs::read(config_dir.join(LOOK_FILE)).ok()?).ok()
+}
 
 pub fn open(app: &App, config_dir: &Path) -> tauri::Result<()> {
-    let background: Option<[u8; 3]> = std::fs::read(config_dir.join(BACKGROUND_FILE))
-        .ok()
-        .and_then(|kept| serde_json::from_slice(&kept).ok());
+    let look = kept(config_dir);
     for config in &app.config().app.windows {
         let mut window = WebviewWindowBuilder::from_config(app.handle(), config)?;
-        if let Some([red, green, blue]) = background {
-            window = window.background_color(Color(red, green, blue, u8::MAX));
+        if let Some(look) = &look {
+            let [red, green, blue] = look.background;
+            window = window
+                .background_color(Color(red, green, blue, u8::MAX))
+                .theme(look.theme);
         }
         window.build()?;
     }
     Ok(())
 }
 
-/// Keeps the background of the page, red, green and blue, for the next start.
+/// Keeps how the page looks for the next start.
 #[tauri::command]
-pub async fn window_background_keep(
-    state: State<'_, AppState>,
-    color: [u8; 3],
-) -> Result<(), ErrorDto> {
+pub async fn window_look_keep(state: State<'_, AppState>, look: Look) -> Result<(), ErrorDto> {
     let dir = &state.core.config().app_config_dir;
-    let file = dir.join(BACKGROUND_FILE);
-    let color = serde_json::to_vec(&color).map_err(CoreError::from)?;
-    if std::fs::read(&file).is_ok_and(|kept| kept == color) {
+    if kept(dir).as_ref() == Some(&look) {
         return Ok(());
     }
+    let look = serde_json::to_vec(&look).map_err(CoreError::from)?;
     std::fs::create_dir_all(dir)
-        .and_then(|()| std::fs::write(file, color))
+        .and_then(|()| std::fs::write(dir.join(LOOK_FILE), look))
         .map_err(|e| CoreError::Io(e.to_string()).into())
 }

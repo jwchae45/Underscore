@@ -14,32 +14,34 @@ export function resolvedTheme(theme: AppTheme): "light" | "dark" {
   return systemDark.matches ? "dark" : "light"
 }
 
+/** A window with a theme of its own can report that one as `prefers-color-scheme`, so `system` must not name one. */
+const ownTheme = (theme: AppTheme) => (theme === "system" ? null : theme)
+
 function setRootClass(theme: AppTheme) {
   const { classList } = document.documentElement
   classList.remove("light", "dark")
   classList.add(resolvedTheme(theme))
-  void keepBackground()
+  void keepLook(theme)
 }
 
-/** The next window has this color until its page is there. */
-async function keepBackground() {
+/** The next window looks like this until its page is there. */
+async function keepLook(theme: AppTheme) {
   if (!isTauri()) return
   const context = new OffscreenCanvas(1, 1).getContext("2d")!
   context.fillStyle = getComputedStyle(document.body).backgroundColor
   context.fillRect(0, 0, 1, 1)
   const [red, green, blue] = context.getImageData(0, 0, 1, 1).data
   try {
-    await api.windowBackgroundKeep([red, green, blue])
+    await api.windowLookKeep({ background: [red, green, blue], theme: ownTheme(theme) })
   } catch {
-    // The next window only begins in another color.
+    // The next window only begins in another look.
   }
 }
 
 async function setWindowTheme(theme: AppTheme) {
   if (!isTauri()) return
   try {
-    // A window with a theme of its own can report that one as `prefers-color-scheme`, so `system` must not name one.
-    await getCurrentWindow().setTheme(theme === "system" ? null : theme)
+    await getCurrentWindow().setTheme(ownTheme(theme))
   } catch {
     // The page has its theme without the frame of the window.
   }

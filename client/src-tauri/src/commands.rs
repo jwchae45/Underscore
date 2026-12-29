@@ -1468,7 +1468,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         app_info,
         crate::updates::update_fetch,
         crate::updates::update_install,
-        crate::window::window_background_keep,
+        crate::window::window_look_keep,
         location,
         inspect_folder,
         choose_papers_folder,

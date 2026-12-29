@@ -25,7 +25,7 @@ export const appInfo = () => call<T.AppInfo>("app_info")
 export const updateFetch = () => call<string | null>("update_fetch")
 /** Ends the app, installs the version that was fetched and starts it again. */
 export const updateInstall = () => call<void>("update_install")
-export const windowBackgroundKeep = (color: number[]) => call<void>("window_background_keep", { color })
+export const windowLookKeep = (look: { background: number[]; theme: "light" | "dark" | null }) => call<void>("window_look_keep", { look })
 export const location = () => call<T.Location>("location")
 export const inspectFolder = (path: string) => call<T.FolderInspection>("inspect_folder", { path })
 export const choosePapersFolder = (path: string) => call<T.FolderChoice>("choose_papers_folder", { path })
