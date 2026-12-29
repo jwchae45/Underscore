@@ -38,7 +38,7 @@ export function TranslationCard({ paperKey, metrics, scale, scroller }: Props) {
       className="thin-scroll overflow-y-auto select-text rounded-xl p-3 text-body shadow-lg"
     >
       <div className="flex items-start gap-1">
-        <div className="thin-scroll max-h-80 min-w-0 flex-1 overflow-y-auto pt-1.5 leading-relaxed">
+        <div className="thin-scroll max-h-80 min-w-0 flex-1 overflow-y-auto py-1.5 leading-relaxed">
           {error !== null ? <Failure error={error} keySection="translation" /> : korean || <Loader2 className="size-icon animate-spin text-muted-foreground" />}
         </div>
         <IconButton size="row" label={t("translation.copy")} disabled={!korean} onClick={() => void navigator.clipboard.writeText(korean)}>
