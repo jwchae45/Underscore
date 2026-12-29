@@ -292,26 +292,25 @@ impl Machine {
         kept: &Arc<Mutex<Option<T>>>,
     ) -> (OwnedMutexGuard<Option<T>>, Option<Room>) {
         loop {
-            let room = self.room_for(model).await;
             let loaded = kept.clone().lock_owned().await;
-            // It may have been taken out of memory before the lock was given.
-            if room.is_some() || loaded.is_some() {
-                return (loaded, room);
+            if loaded.is_some() {
+                return (loaded, None);
+            }
+            drop(loaded);
+            if let Some(room) = self.room_for(model, kept).await {
+                return (kept.clone().lock_owned().await, Some(room));
             }
         }
     }
 
     /// Has to be asked for before the lock of the model. Takes other models out of memory until
-    /// there is enough, first the one that was used the longest ago. `None` when the model is in
-    /// memory already.
-    async fn room_for(&self, model: Fetchable) -> Option<Room> {
+    /// there is enough, first the one that was used the longest ago. `None` when the model has come
+    /// into memory in the meantime.
+    async fn room_for<T>(&self, model: Fetchable, kept: &Mutex<Option<T>>) -> Option<Room> {
         let kind = ModelKind::of(model);
         let files = self.folders.bytes(model);
         let gives_way = kind != ModelKind::Translation && is_in_background();
         'waiting: loop {
-            if self.state(kind) != InMemory::No {
-                return None;
-            }
             let alone = match self.memory.alone.clone().try_lock_owned() {
                 Ok(alone) => alone,
                 Err(_) => {
@@ -322,8 +321,8 @@ impl Machine {
                     self.memory.alone.clone().lock_owned().await
                 }
             };
-            // It may have been loaded in the meantime.
-            if self.state(kind) != InMemory::No {
+            // Its state would also be `Working` while another one only looks for it.
+            if kept.lock().await.is_some() {
                 return None;
             }
             let known = self.memory.uses().get(&kind).copied();
@@ -334,6 +333,7 @@ impl Machine {
             loop {
                 let before = self.taken();
                 let mut others = self.in_memory();
+                others.retain(|other| *other != kind);
                 if gives_way {
                     others.sort_by_key(|other| *other == ModelKind::Translation);
                 }
