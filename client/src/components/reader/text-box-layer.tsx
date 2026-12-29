@@ -1,5 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react"
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type RefObject } from "react"
 import { useTranslation } from "react-i18next"
+import { Popover } from "@base-ui/react/popover"
 import { Trash2 } from "lucide-react"
 import { Formula } from "@/components/formula"
 import { Dropdown } from "@/components/ui/dropdown"
@@ -24,12 +25,14 @@ interface Props {
   scale: number
   invert: boolean
   toDocument: (x: number, y: number) => Point
+  scroller: RefObject<HTMLElement | null>
 }
 
 /** Text that the user wrote onto the pages, and the one that is written now. */
 export function TextBoxLayer(props: Props) {
   const boxes = useReaderStore((s) => s.textBoxes)
   const draft = useReaderStore((s) => s.textDraft)
+  const draftNumber = useReaderStore((s) => s.textDraftNumber)
   const pointedId = useReaderStore((s) => (s.pointed?.from === "list" ? s.pointed.id : null))
   return (
     <>
@@ -38,7 +41,7 @@ export function TextBoxLayer(props: Props) {
         .map((box) => (
           <ShownText key={box.id} box={box} isPointed={box.id === pointedId} {...props} />
         ))}
-      {draft && <WrittenText key={draft.id ?? "new"} draft={draft} {...props} />}
+      {draft && <WrittenText key={draftNumber} draft={draft} {...props} />}
     </>
   )
 }
@@ -128,13 +131,16 @@ function onPageAt(metrics: Metrics, corner: Point, { w, h }: Bounds): { page: nu
   return { page: page.page, rect: { x: within(corner.x - page.x, w, page.w), y: within(corner.y - page.y, h, page.h), w, h } }
 }
 
-function WrittenText({ draft, metrics, scale, invert }: Props & { draft: TextDraft }) {
+function WrittenText({ draft, metrics, scale, invert, scroller }: Props & { draft: TextDraft }) {
   const { t } = useTranslation()
   const reader = useReader()
   const update = useReaderStore((s) => s.updateText)
   const field = useRef<HTMLTextAreaElement>(null)
   const { rect, size_pt, color: chosen, text, is_formula } = draft
   const drawn = useRef<HTMLDivElement>(null)
+  const frame = useRef<HTMLDivElement>(null)
+  /** In a portal, so that no edge of the page cuts it off. */
+  const bar = useRef<HTMLDivElement>(null)
   const startX = useRef(rect.x)
 
   // A text at the foot of the page moves up while it grows.
@@ -149,10 +155,13 @@ function WrittenText({ draft, metrics, scale, invert }: Props & { draft: TextDra
     if (h !== rect.h || w !== rect.w || y !== rect.y || x !== rect.x) update({ rect: { x, y, w, h: Math.min(h, page.h) } })
   }, [text, size_pt, rect.w])
 
-  useEffect(() => {
+  function atEnd() {
     const { length } = field.current!.value
-    field.current!.focus({ preventScroll: true })
     field.current!.setSelectionRange(length, length)
+    return field.current
+  }
+  useEffect(() => {
+    if (!is_formula) atEnd()!.focus({ preventScroll: true })
   }, [])
 
   function choose(look: Partial<TextDraft>) {
@@ -164,12 +173,13 @@ function WrittenText({ draft, metrics, scale, invert }: Props & { draft: TextDra
   const color = shownColor(chosen, invert)
   return (
     <div
+      ref={frame}
       data-overlay
       className="absolute z-10 origin-top-left"
       style={placed(draft, is_formula, metrics, scale)}
       onBlur={(e) => {
         // To its own bar, a menu of it, or another window.
-        const isKept = !document.hasFocus() || e.currentTarget.contains(e.relatedTarget) || e.relatedTarget?.closest("[role=menu]")
+        const isKept = !document.hasFocus() || e.currentTarget.contains(e.relatedTarget) || bar.current?.contains(e.relatedTarget) || e.relatedTarget?.closest("[role=menu]")
         if (!isKept) void reader.getState().finishText()
       }}
       onKeyDown={(e) => {
@@ -178,41 +188,59 @@ function WrittenText({ draft, metrics, scale, invert }: Props & { draft: TextDra
         void reader.getState().finishText()
       }}
     >
-      <div
-        className="absolute bottom-full left-0 mb-1 w-max origin-bottom-left rounded-lg border bg-popover p-1 text-popover-foreground shadow-lg"
-        // As large as the rest of the app, whatever the pages are.
-        style={{ transform: `scale(${1 / scale})` }}
-        onMouseDown={(e) => e.target !== field.current && e.preventDefault()}
-      >
-        <div className="flex items-center gap-1">
-          <Dropdown
-            label={t("textboxes.size")}
-            sections={[SIZES.map((size) => ({ label: `${size} pt`, isChosen: size === size_pt, run: () => choose({ size_pt: size }) }))]}
+      {/* It hears of Escape before the frame does. */}
+      <Popover.Root open onOpenChange={(_, { reason }) => reason === "escape-key" && void reader.getState().finishText()}>
+        <Popover.Portal>
+          <Popover.Positioner
+            anchor={frame}
+            side="top"
+            align="start"
+            sideOffset={4}
+            collisionBoundary={scroller.current ?? undefined}
+            collisionPadding={8}
+            className="z-40"
           >
-            {size_pt} pt
-          </Dropdown>
-          <Swatch color={shownColor(null, invert)} label={t("textboxes.plain")} isChosen={chosen === null} onClick={() => choose({ color: null })} />
-          {TEXT_COLORS.map(({ color, labelKey }) => (
-            <Swatch key={color} color={color} label={t(labelKey)} isChosen={chosen === color} onClick={() => choose({ color })} />
-          ))}
-          <AnyColor chosen={chosen} onChoose={(color) => update({ color })} />
-          <IconButton size="row" isDestructive label={t("common.delete")} onClick={() => void reader.getState().deleteText(draft.id)}>
-            <Trash2 />
-          </IconButton>
-        </div>
-        {is_formula && (
-          <TextArea
-            ref={field}
-            rows={2}
-            value={text}
-            aria-label={t("textboxes.latex")}
-            placeholder={t("textboxes.latex")}
-            spellCheck={false}
-            onChange={(e) => update({ text: e.target.value })}
-            className="mt-1 max-h-40 w-0 min-w-full font-code"
-          />
-        )}
-      </div>
+            <Popover.Popup
+              ref={bar}
+              data-overlay
+              // The field of a formula is in here, and can only be focused once this has its place.
+              initialFocus={is_formula ? atEnd : false}
+              finalFocus={false}
+              className="w-max rounded-lg border bg-popover p-1 text-body text-popover-foreground shadow-lg"
+              onMouseDown={(e) => e.target !== field.current && e.preventDefault()}
+            >
+              <div className="flex items-center gap-1">
+                <Dropdown
+                  label={t("textboxes.size")}
+                  sections={[SIZES.map((size) => ({ label: `${size} pt`, isChosen: size === size_pt, run: () => choose({ size_pt: size }) }))]}
+                >
+                  {size_pt} pt
+                </Dropdown>
+                <Swatch color={shownColor(null, invert)} label={t("textboxes.plain")} isChosen={chosen === null} onClick={() => choose({ color: null })} />
+                {TEXT_COLORS.map(({ color, labelKey }) => (
+                  <Swatch key={color} color={color} label={t(labelKey)} isChosen={chosen === color} onClick={() => choose({ color })} />
+                ))}
+                <AnyColor chosen={chosen} onChoose={(color) => update({ color })} />
+                <IconButton size="row" isDestructive label={t("common.delete")} onClick={() => void reader.getState().deleteText(draft.id)}>
+                  <Trash2 />
+                </IconButton>
+              </div>
+              {is_formula && (
+                <TextArea
+                  ref={field}
+                  rows={2}
+                  value={text}
+                  aria-label={t("textboxes.latex")}
+                  placeholder={t("textboxes.latex")}
+                  spellCheck={false}
+                  onChange={(e) => update({ text: e.target.value })}
+                  className="mt-1 max-h-40 w-0 min-w-full font-code"
+                />
+              )}
+            </Popover.Popup>
+          </Popover.Positioner>
+        </Popover.Portal>
+      </Popover.Root>
       {is_formula ? (
         <div ref={drawn} className={cn(FORMULA_BOX, "min-h-[1em] min-w-[1em] outline-1 outline-dashed outline-sky-500")} style={{ fontSize: size_pt, color }}>
           <Formula latex={text} isDisplay />

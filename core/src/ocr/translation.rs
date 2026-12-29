@@ -206,6 +206,8 @@ pub(super) struct Translator {
     before: String,
     after: String,
     ends: Vec<u32>,
+    /// What stands before a question asks for the translation already.
+    only_translates: bool,
     /// Which tokens have Chinese or Japanese letters, which models mix into Korean.
     foreign: Vec<bool>,
 }
@@ -233,13 +235,14 @@ impl Translator {
                 (folders.find(&TRANSLATION)?, tokens, None)
             }
         };
-        let (before, after, ends) = match how {
+        let (before, after, ends, only_translates) = match how {
             Some(How::Translation {
                 before,
                 after,
                 ends,
-            }) => (before, after, ends),
-            _ => (BEFORE.to_owned(), AFTER.to_owned(), vec![END]),
+                only_translates,
+            }) => (before, after, ends, only_translates),
+            _ => (BEFORE.to_owned(), AFTER.to_owned(), vec![END], false),
         };
         let cores = std::thread::available_parallelism().map_or(1, usize::from);
         let threads = Some(cores.min(MOST_THREADS));
@@ -263,6 +266,7 @@ impl Translator {
             before,
             after,
             ends,
+            only_translates,
             foreign: Vec::new(),
         };
         let tokens: Vec<u32> = opened
@@ -306,10 +310,12 @@ impl Translator {
             }
             question.push('\n');
         }
-        question.push_str(
-            "Translate the following text into Korean. Note that you must ONLY output the \
-             translated result without any additional explanation:\n\n",
-        );
+        if !self.only_translates {
+            question.push_str(
+                "Translate the following text into Korean. Note that you must ONLY output the \
+                 translated result without any additional explanation:\n\n",
+            );
+        }
         question.push_str(text);
         let mut written = self.nothing()?;
         let mut next = self.read(&mut written, &self.asked(&question), goes_on)?;

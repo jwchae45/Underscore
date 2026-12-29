@@ -131,6 +131,8 @@ interface OpenTab {
   figureEdits: FigureEdit[]
   textBoxes: TextBox[]
   textDraft: TextDraft | null
+  /** Another number for each text that is begun, also while the one before is still being stored. */
+  textDraftNumber: number
   references: ProjectReference[]
   /** The contents of a paper that is read for the first time, which are there long before the rest. */
   firstSections: Section[] | null
@@ -174,6 +176,7 @@ const NOTHING_OPEN: OpenTab = {
   figureEdits: [],
   textBoxes: [],
   textDraft: null,
+  textDraftNumber: 0,
   references: [],
   firstSections: null,
   scanned: [],
@@ -622,7 +625,7 @@ function createReaderStore(): ReaderStore {
       writeText: (box) => {
         void get().finishText()
         const { id, page, rect, text, is_formula, size_pt, color } = { id: null, text: "", ...lastLook, ...box }
-        set({ tool: null, textDraft: { id, page, rect, text, is_formula, size_pt, color } })
+        set((s) => ({ tool: null, textDraft: { id, page, rect, text, is_formula, size_pt, color }, textDraftNumber: s.textDraftNumber + 1 }))
       },
       updateText: (patch) => {
         const { textDraft } = get()

@@ -90,6 +90,9 @@ pub(super) enum How {
         after: String,
         /// The tokens that end an answer.
         ends: Vec<u32>,
+        /// The model only translates: what stands before asks for it already.
+        #[serde(default)]
+        only_translates: bool,
     },
 }
 
@@ -305,12 +308,12 @@ impl Repository {
 
     /// A model and the files of its weights, which are named after it.
     fn parts(&self, graph: &str) -> Vec<ChosenFile> {
-        let weights = format!("{graph}_data");
+        let weights = [format!("{graph}_data"), format!("{graph}.data")];
         let model = self.files.iter().filter(|file| file.rfilename == graph);
         let weights = self
             .files
             .iter()
-            .filter(|file| file.rfilename.starts_with(&weights));
+            .filter(|file| weights.iter().any(|name| file.rfilename.starts_with(name)));
         model.chain(weights).map(ChosenFile::from).collect()
     }
 
@@ -438,11 +441,31 @@ impl Stated {
                 "{name} does not state how it is asked, it has no chat template"
             )));
         };
-        let (before, after) = around_question(&template, &config)
+        let Around {
+            before,
+            after,
+            only_translates,
+        } = around_question(&template, &config)
             .map_err(|e| refused(format!("the chat template of {name} cannot be used: {e:#}")))?;
+        // What ONNX Runtime GenAI writes beside the models it converts.
+        let converted: Value = self.json(CONVERTED).await?.unwrap_or_default();
+        let converted = converted.get("model").cloned().unwrap_or_default();
+        let is_given = |input: &str| {
+            converted
+                .pointer(&format!("/decoder/inputs/{input}"))
+                .is_some()
+        };
+        if is_given("inputs_embeds") && !is_given("input_ids") {
+            return Err(refused(format!(
+                "the model of {name} takes the vectors of the tokens, and the app gives it the tokens"
+            )));
+        }
         let mut ends = Vec::new();
-        for file in ["generation_config.json", "config.json"] {
-            let config: Value = self.json(file).await?.unwrap_or_default();
+        for file in ["generation_config.json", "config.json", CONVERTED] {
+            let config: Value = match file {
+                CONVERTED => converted.clone(),
+                _ => self.json(file).await?.unwrap_or_default(),
+            };
             ends = match config.get("eos_token_id") {
                 Some(Value::Array(all)) => all.iter().filter_map(Value::as_u64).collect(),
                 Some(one) => one.as_u64().into_iter().collect(),
@@ -465,9 +488,12 @@ impl Stated {
             before,
             after,
             ends,
+            only_translates,
         })
     }
 }
+
+const CONVERTED: &str = "genai_config.json";
 
 fn in_config(config: &Value) -> Option<String> {
     match config.get("chat_template")? {
@@ -482,8 +508,14 @@ fn in_config(config: &Value) -> Option<String> {
     }
 }
 
+struct Around {
+    before: String,
+    after: String,
+    only_translates: bool,
+}
+
 /// What a chat template puts before and after a question of the user.
-fn around_question(template: &str, config: &Value) -> Result<(String, String), minijinja::Error> {
+fn around_question(template: &str, config: &Value) -> Result<Around, minijinja::Error> {
     const QUESTION: &str = "UNDERSCORE-QUESTION";
     let special = |name: &str| {
         let token = config.get(name)?;
@@ -501,20 +533,36 @@ fn around_question(template: &str, config: &Value) -> Result<(String, String), m
     environment.add_function("raise_exception", |reason: String| -> Result<String, _> {
         Err(minijinja::Error::new(ErrorKind::InvalidOperation, reason))
     });
-    let asked = environment.render_str(
-        template,
-        context! {
-            messages => [context! { role => "user", content => QUESTION }],
-            add_generation_prompt => true,
-            enable_thinking => false,
-            bos_token => special("bos_token"),
-            eos_token => special("eos_token"),
-        },
-    )?;
-    let parts = asked.split_once(QUESTION);
-    let parts = parts.map(|(before, after)| (before.to_owned(), after.to_owned()));
-    parts.ok_or_else(|| {
-        minijinja::Error::new(ErrorKind::InvalidOperation, "it leaves the question out")
+    let around = |content: minijinja::Value, only_translates: bool| {
+        let asked = environment.render_str(
+            template,
+            context! {
+                messages => [context! { role => "user", content => content }],
+                add_generation_prompt => true,
+                enable_thinking => false,
+                bos_token => special("bos_token"),
+                eos_token => special("eos_token"),
+            },
+        )?;
+        let Some((before, after)) = asked.split_once(QUESTION) else {
+            let left_out = "it leaves the question out";
+            return Err(minijinja::Error::new(ErrorKind::InvalidOperation, left_out));
+        };
+        Ok(Around {
+            before: before.to_owned(),
+            after: after.to_owned(),
+            only_translates,
+        })
+    };
+    around(QUESTION.into(), false).or_else(|error| {
+        // As TranslateGemma is asked, which refuses anything else.
+        let text = context! {
+            type => "text",
+            source_lang_code => "en",
+            target_lang_code => "ko",
+            text => QUESTION,
+        };
+        around(vec![text].into(), true).map_err(|_| error)
     })
 }
 

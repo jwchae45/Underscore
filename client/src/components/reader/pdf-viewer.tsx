@@ -685,7 +685,7 @@ export function PdfViewer({ paper, place: left, onRest, palette, invert }: Props
             />
           )}
 
-          <TextBoxLayer metrics={metrics} scale={scale} invert={invert} toDocument={toDocument} />
+          <TextBoxLayer scroller={scroller} metrics={metrics} scale={scale} invert={invert} toDocument={toDocument} />
           <StickyNoteLayer notes={allNotes.filter((note) => note.visible || note.id === pointedId)} pointedId={pointedId} palette={palette} scale={scale} toDocument={toDocument} />
 
           {selected && selectedBounds && selectedPage && (
