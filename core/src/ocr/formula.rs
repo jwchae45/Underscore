@@ -55,7 +55,8 @@ const DARKER_BLOCK: u32 = 16;
 const DARKER_PIXEL: u8 = 48;
 const BEGIN: usize = 1;
 const END: usize = 2;
-const LONGEST: usize = 1023;
+/// The model knows no place of a token after these.
+const PLACES: usize = 1024;
 
 /// More are no faster, and the reader stays smooth beside them.
 pub(super) const THREADS: usize = 2;
@@ -596,7 +597,8 @@ impl Reader {
         // The last token, and two that the model expects after it. They count as far as the model
         // writes the same after reading them.
         let mut next = vec![BEGIN];
-        while text.len() < LONGEST {
+        while text.len() < PLACES - 1 {
+            next.truncate(PLACES - text.len());
             let ids: Vec<i64> = next.iter().map(|token| *token as i64).collect();
             let ids = Tensor::from_array(([1, ids.len()], ids)).map_err(failed)?;
             let mut inputs = ort::inputs!["ids" => ids];
