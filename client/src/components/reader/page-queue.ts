@@ -6,6 +6,9 @@ interface Task {
   run: () => Promise<void>
 }
 
+/** Comes when what was changed until now is on the screen. */
+const shown = () => new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve)))
+
 /** Does the work for pages one piece at a time, nearest to the screen first, because PDFium does one thing at a time. */
 export class PageQueue {
   /** The pages on the screen. */
@@ -66,10 +69,19 @@ export class PageQueue {
     this.isRunning = true
     // Pages that appear together all have their tasks in before the first one is chosen.
     await null
+    /** What was done last for a page on the screen, until it is seen. */
+    let unseen: Task | null = null
     for (;;) {
       const waiting = [...this.waiting].filter((task) => this.distance(task) <= this.reach)
       if (waiting.length === 0) break
       const next = waiting.reduce((a, b) => (this.isBefore(b, a) ? b : a))
+      if (unseen && this.isBefore(unseen, next)) {
+        // The browser would bring it to the screen only after the rest.
+        unseen = null
+        await shown()
+        continue
+      }
+      unseen = this.distance(next) === 0 ? next : null
       this.waiting.delete(next)
       // A page that cannot be read stays blank, and the others still get their turn.
       await next.run().catch(() => {})

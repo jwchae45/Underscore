@@ -251,6 +251,22 @@ impl Projects<'_> {
         Ok(())
     }
 
+    /// Draws the page that an opened project shows first, at `scale` pixels per PDF point, so that
+    /// it is there when the project is opened. Fails with `NotHeld` when the PDF is not in the
+    /// folder.
+    pub async fn prepare(&self, id: &str, scale: f64) -> Result<(), CoreError> {
+        let tabs = self.tabs(id).await?;
+        let (paper_key, page) = match tabs.into_iter().find(|tab| tab.is_active) {
+            Some(tab) => (tab.paper_key, tab.place.map_or(1, |place| place.page)),
+            None => (self.require(id).await?.root_paper_key, 1),
+        };
+        self.core
+            .pdf()
+            .page_picture(&paper_key, page, scale)
+            .await?;
+        Ok(())
+    }
+
     /// Opens a project: a planned project becomes reading, its recency is bumped, and its
     /// tabs come back for the client to restore, the one of its root paper always among them.
     pub async fn open(&self, id: &str) -> Result<OpenedProject, CoreError> {

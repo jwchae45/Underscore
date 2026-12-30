@@ -9,6 +9,7 @@ import { WaitingDots } from "@/components/waiting-dots"
 import { Dropdown } from "@/components/ui/dropdown"
 import { Checkbox } from "@/components/ui/checkbox"
 import { useAppStore } from "@/stores/app-store"
+import { useReader } from "@/stores/reader-store"
 import { useStorageStore } from "@/stores/storage-store"
 import * as api from "@/lib/api"
 import type { Project, ProjectStatus, Tag } from "@/lib/types"
@@ -50,6 +51,7 @@ const isOnRow = ({ target, currentTarget }: SyntheticEvent) =>
 export const ProjectRow = memo(function ProjectRow({ project, chosenTags, isSelected, actions, index, measure }: Props) {
   const { t, i18n } = useTranslation()
   const openProject = useAppStore((s) => s.openProject)
+  const reader = useReader()
   const refreshProjects = useAppStore((s) => s.refreshProjects)
   const tags = useAppStore((s) => s.tags)
   const isIdentifying = useAppStore((s) => s.identifying.includes(project.root_paper_key))
@@ -107,6 +109,12 @@ export const ProjectRow = memo(function ProjectRow({ project, chosenTags, isSele
       aria-selected={isSelected}
       className="select-none border-b py-3 outline-none last:border-b-0 hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring aria-selected:bg-accent"
       onClick={(e) => isOnRow(e) && onSelect(e.shiftKey ? "range" : e.ctrlKey || e.metaKey ? "toggle" : "only")}
+      // Also the first press of a double click brings it.
+      onFocus={(e) => {
+        if (e.target !== e.currentTarget) return
+        // What fails here fails in the opening too, which says why.
+        void api.projectPrepare(project.id, reader.getState().scale * devicePixelRatio).catch(() => {})
+      }}
       onDoubleClick={(e) => isOnRow(e) && void attempt(() => openProject(project.id))}
       onKeyDown={(e) => {
         if (e.target !== e.currentTarget) return

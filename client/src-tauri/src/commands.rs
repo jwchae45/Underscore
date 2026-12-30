@@ -165,6 +165,11 @@ pub async fn project_start(state: State<'_, AppState>, root_paper_key: String) -
 }
 
 #[tauri::command(rename_all = "snake_case")]
+pub async fn project_prepare(state: State<'_, AppState>, id: String, scale: f64) -> Cmd<()> {
+    Ok(state.core.projects().prepare(&id, scale).await?)
+}
+
+#[tauri::command(rename_all = "snake_case")]
 pub async fn project_open(state: State<'_, AppState>, id: String) -> Cmd<OpenedProject> {
     Ok(state.core.projects().open(&id).await?)
 }
@@ -338,6 +343,19 @@ pub async fn pdf_render_page(
 ) -> Cmd<Response> {
     let pdf = state.core.pdf();
     Ok(Response::new(pdf.page_picture(&paper_key, page, scale).await?))
+}
+
+/// As [`pdf_render_page`], without a byte when the page would have to be drawn.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn pdf_kept_page(
+    state: State<'_, AppState>,
+    paper_key: String,
+    page: i32,
+    scale: f64,
+) -> Cmd<Response> {
+    let pdf = state.core.pdf();
+    let kept = pdf.kept_picture(&paper_key, page, scale).await?;
+    Ok(Response::new(kept.unwrap_or_default()))
 }
 
 /// Draws a page into memory that the page of the window reads, and tells it by the event
@@ -1494,6 +1512,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         project_get,
         project_start,
         project_open,
+        project_prepare,
         project_set_status,
         project_rename,
         project_details,
@@ -1513,6 +1532,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         tag_rename,
         tag_delete,
         pdf_render_page,
+        pdf_kept_page,
         #[cfg(windows)]
         pdf_render_page_shared,
         #[cfg(windows)]

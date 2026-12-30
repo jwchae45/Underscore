@@ -83,8 +83,10 @@ export const PdfPage = memo(function PdfPage(props: Props) {
       {!isMarking && bands.length > 0 && <SelectedText page={box} bands={bands} />}
       {text && (
         <div
-          className="pointer-events-none absolute left-0 top-0 origin-top-left select-text"
-          style={{ width: box.w, height: box.h, transform: `scale(${scale})` }}
+          // Nobody sees its letters, and laying them out holds up the scrolling: a plain font takes half the time of that
+          // of the app, and a page off the screen waits until it comes.
+          className="pointer-events-none absolute left-0 top-0 origin-top-left select-text [contain:strict] [content-visibility:auto]"
+          style={{ width: box.w, height: box.h, transform: `scale(${scale})`, fontFamily: "sans-serif" }}
         >
           <TextLayer lines={text.lines} />
         </div>

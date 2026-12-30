@@ -106,7 +106,8 @@ function Paper({ project, tab }: { project: Project; tab: ProjectTab | undefined
   const onRest = useCallback((place: Place) => void (shownTabId && leaveAt(shownTabId, place)), [shownTabId, leaveAt])
 
   useEffect(() => {
-    if (tabId && paperKey) void load(project.id, tabId, paperKey)
+    if (tab) void load(tab)
+    // Not again when it is left at another place.
   }, [project.id, tabId, paperKey, keysStored, load])
 
   useEffect(() => clear, [clear])
@@ -140,8 +141,8 @@ function Paper({ project, tab }: { project: Project; tab: ProjectTab | undefined
       ) : (
         <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-body">
           <Failure error={loadError} />
-          {api.errorCode(loadError) === "not_held" && tabId && paperKey && (
-            <MissingPdf paperKey={paperKey} onReplaced={() => load(project.id, tabId, paperKey)} />
+          {api.errorCode(loadError) === "not_held" && tab && (
+            <MissingPdf paperKey={tab.paper_key} onReplaced={() => load(tab)} />
           )}
         </div>
       )}

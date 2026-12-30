@@ -1,5 +1,6 @@
 //! Finds passages of the papers by what they mean.
 
+use super::behind;
 use super::chosen::{require_known, How, Pooling, Purpose};
 use super::engine::{environment, failed, nothing_kept, numbers_of, open, Threads, PAST};
 use super::model::{Fetchable, Folders, MEANING, MEANING_TOKENS, MEANING_WEIGHTS};
@@ -258,7 +259,7 @@ impl Meanings<'_> {
         let (mut loaded, room) = machine.take(Fetchable::Meanings, &machine.meanings).await;
         let folders = machine.folders.clone();
         let model = self.model()?;
-        let done = tokio::task::spawn_blocking(move || {
+        let done = behind::run(move || {
             // Another process may have chosen another one.
             *loaded = loaded.take().filter(|loaded| loaded.reader.id == model);
             let work = || {
@@ -272,7 +273,7 @@ impl Meanings<'_> {
             };
             (work(), room)
         });
-        let (done, room) = done.await.map_err(failed)?;
+        let (done, room) = done.await?;
         machine.after_use(ModelKind::Meanings, room);
         done
     }

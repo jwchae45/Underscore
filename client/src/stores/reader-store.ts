@@ -6,6 +6,7 @@ import { outputsOf } from "@/lib/extraction"
 import { isWorkId } from "@/lib/format"
 import { isSame } from "@/lib/figure-regions"
 import { stepBetween, type Step } from "@/lib/mark-history"
+import { fetchKeptPicture } from "@/lib/page-picture"
 import { loadPrefs, savePrefs } from "@/lib/prefs"
 import type {
   Bounds,
@@ -24,6 +25,7 @@ import type {
   PaperView,
   Passage,
   ProjectReference,
+  ProjectTab,
   ScannedPage,
   Section,
   StickyNote,
@@ -212,7 +214,7 @@ interface ReaderState extends OpenTab {
   viewportWidth: number
 
   /** Reads a tab. For the tab that is open already, the page, selection and draft stay. */
-  load: (projectId: string, tabId: string, paperKey: string) => Promise<void>
+  load: (tab: ProjectTab) => Promise<void>
   clear: () => void
   /** Reads all pages without letters again with a model, but not those it has read in full. */
   readScanAgain: (model: OcrModel) => Promise<void>
@@ -290,6 +292,30 @@ async function marksOf(projectId: string, paperKey: string) {
     api.textBoxes(paperKey),
   ])
   return { highlights: highlights.items, skippedHighlights: highlights.skipped, notes, captures, figureEdits, textBoxes }
+}
+
+/** With the page where it was left, for a reader that shows it anew at a scale. */
+const readPaper = ({ project_id, paper_key, place }: ProjectTab, scale: number | null) =>
+  Promise.all([
+    api.paperOpen(paper_key),
+    marksOf(project_id, paper_key),
+    api.referencesList(project_id, paper_key),
+    scale !== null && fetchKeptPicture(paper_key, place?.page ?? 1, scale * devicePixelRatio).catch(() => {}),
+  ])
+
+let ahead: { tab: ProjectTab; paper: ReturnType<typeof readPaper> } | null = null
+
+/** Reads a tab that the left reader is about to load, while that reader is still being put on the screen. */
+export function readAhead(tab: ProjectTab) {
+  ahead = { tab, paper: readPaper(tab, STORES.left.getState().scale) }
+  // The reader hears of a failure.
+  ahead.paper.catch(() => {})
+}
+
+function takeAhead(tab: ProjectTab) {
+  const taken = ahead
+  ahead = null
+  return taken?.tab === tab ? taken.paper : null
 }
 
 const NO_CHANGES: MarkChanges = {
@@ -449,20 +475,18 @@ function createReaderStore(): ReaderStore {
       scale: INITIAL_SCALE,
       viewportWidth: 0,
 
-      load: async (projectId, tabId, paperKey) => {
+      load: async (tab) => {
+        const { id: tabId, project_id: projectId, paper_key: paperKey } = tab
         const load = ++latestLoad
+        const isNew = get().tabId !== tabId
         try {
-          if (get().tabId !== tabId) {
+          if (isNew) {
             const stored = storeDrafts()
             set({ ...NOTHING_OPEN, projectId, tabId })
             // The next paper opens also when this fails.
             await Promise.allSettled([stored])
           }
-          const paper = await api.paperOpen(paperKey)
-          const [marks, references] = await Promise.all([
-            marksOf(projectId, paperKey),
-            api.referencesList(projectId, paperKey),
-          ])
+          const [paper, marks, references] = await (takeAhead(tab) ?? readPaper(tab, isNew ? get().scale : null))
           if (load !== latestLoad) return
           set({ paper, references, loadError: null, scanError: null, formulaError: null, ...marks })
           void api.backgroundLook(paperKey, get().currentPage)

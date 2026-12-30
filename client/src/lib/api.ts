@@ -43,6 +43,8 @@ export const paperForget = (paper_key: string) => call<void>("paper_forget", { p
 export const projectsList = () => call<T.Project[]>("projects_list")
 export const projectGet = (id: string) => call<T.Project | null>("project_get", { id })
 export const projectStart = (root_paper_key: string) => call<T.Project>("project_start", { root_paper_key })
+/** Draws the page that the project will show first, `scale` pixels to a point, and keeps it for a while. */
+export const projectPrepare = (id: string, scale: number) => call<void>("project_prepare", { id, scale })
 export const projectOpen = (id: string) => call<T.OpenedProject>("project_open", { id })
 export const projectSetStatus = (id: string, status: T.ProjectStatus) => call<void>("project_set_status", { id, status })
 export const projectRename = (id: string, name: string) => call<void>("project_rename", { id, name })
@@ -76,6 +78,9 @@ export const projectCloseTab = (project_id: string, tab_id: string) =>
 /** A page as QOI. */
 export const pdfRenderPage = (paper_key: string, page: number, scale: number) =>
   call<ArrayBuffer>("pdf_render_page", { paper_key, page, scale })
+/** The same, without a byte when the page would have to be drawn. */
+export const pdfKeptPage = (paper_key: string, page: number, scale: number) =>
+  call<ArrayBuffer>("pdf_kept_page", { paper_key, page, scale })
 /** Answers when the picture was sent, which the event `sharedbufferreceived` brings with the same `id`. */
 export const pdfRenderPageShared = (paper_key: string, page: number, scale: number, id: number) =>
   call<void>("pdf_render_page_shared", { paper_key, page, scale, id })

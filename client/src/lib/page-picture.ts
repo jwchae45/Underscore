@@ -76,8 +76,9 @@ function unpack(qoi: ArrayBuffer): ImageData {
 }
 
 /**
- * Hands the pixels of a picture to `show`, which may not keep them, unless it is no longer wanted when they are there. They come in memory that the app and the page share
- * where that is possible, and packed elsewhere: an answer is copied on its way, which takes longer than drawing.
+ * Hands the pixels of a picture to `show`, which may not keep them, unless it is no longer wanted when they are there.
+ * They come in memory that the app and the page share where that is possible, and packed elsewhere: an answer is copied
+ * on its way, which takes longer than drawing.
  */
 async function receive(
   share: (id: number) => Promise<void>,
@@ -105,13 +106,26 @@ async function receive(
   if (isWanted()) show(unpack(picture))
 }
 
-export const showPagePicture = (paper_key: string, page: number, scale: number, show: Show, isWanted: () => boolean) =>
-  receive(
+let kept: { of: string; image: ImageData } | null = null
+const nameOf = (...of: [paper_key: string, page: number, scale: number]) => of.join(" ")
+
+/** Brings a page that does not have to be drawn for the next `showPagePicture`, which then shows it before the next frame. */
+export async function fetchKeptPicture(paper_key: string, page: number, scale: number) {
+  const picture = await api.pdfKeptPage(paper_key, page, scale)
+  kept = picture.byteLength > 0 ? { of: nameOf(paper_key, page, scale), image: unpack(picture) } : null
+}
+
+export async function showPagePicture(paper_key: string, page: number, scale: number, show: Show, isWanted: () => boolean) {
+  const fetched = kept
+  kept = null
+  if (fetched?.of === nameOf(paper_key, page, scale)) return isWanted() ? show(fetched.image) : undefined
+  await receive(
     (id) => api.pdfRenderPageShared(paper_key, page, scale, id),
     () => api.pdfRenderPage(paper_key, page, scale),
     show,
     isWanted,
   )
+}
 
 export const showRegionPicture = (paper_key: string, page: number, region: Bounds, scale: number, show: Show) =>
   receive(

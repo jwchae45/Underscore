@@ -179,6 +179,18 @@ impl Pdf<'_> {
         Ok(Vec::clone(&qoi))
     }
 
+    /// What [`Self::page_picture`] gives, `None` when the page would have to be drawn.
+    pub async fn kept_picture(
+        &self,
+        paper_key: &str,
+        page: i32,
+        scale: f64,
+    ) -> Result<Option<Vec<u8>>, CoreError> {
+        let (path, _stays) = self.held_path(paper_key).await?;
+        let kept = self.core.pictures().take(&Picture::of(&path, page, scale)?);
+        Ok(kept.map(|qoi| Vec::clone(&qoi)))
+    }
+
     /// Width and height in pixels of what [`Self::render_page_into`] draws.
     pub async fn picture_size(
         &self,

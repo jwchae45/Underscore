@@ -470,7 +470,7 @@ impl Machine {
     }
 }
 
-fn is_in_background() -> bool {
+pub(super) fn is_in_background() -> bool {
     IN_BACKGROUND.try_with(|_| ()).is_ok()
 }
 

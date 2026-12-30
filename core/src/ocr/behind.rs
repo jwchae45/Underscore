@@ -1,9 +1,30 @@
 //! Threads for the models that let everything else on the machine go first.
 
+use super::engine::failed;
+use super::resources::is_in_background;
+use crate::error::CoreError;
 use ort::environment::ThreadManager;
 use std::thread::JoinHandle;
+use tokio::sync::oneshot;
 
-/// One of the threads is that of the caller, which keeps its priority.
+/// Runs `work` on a thread of its own, behind everything else when nobody waits for it.
+pub(super) async fn run<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, CoreError> {
+    if !is_in_background() {
+        return tokio::task::spawn_blocking(work).await.map_err(failed);
+    }
+    let (tell, told) = oneshot::channel();
+    // Not one that tokio uses again: Linux lets no thread take its priority back.
+    let thread = std::thread::Builder::new().spawn(move || {
+        step_back();
+        let _ = tell.send(work());
+    });
+    thread.map_err(failed)?;
+    told.await.map_err(failed)
+}
+
+/// Makes the threads that a model has beside that of its caller.
 pub(super) struct Behind;
 
 impl ThreadManager for Behind {

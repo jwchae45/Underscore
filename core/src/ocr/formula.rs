@@ -1,5 +1,6 @@
 //! Finds the formulas and the figures in the pictures of pages and reads formulas as LaTeX.
 
+use super::behind;
 use super::engine::{environment, failed, open, Threads};
 use super::figure::{areas, FloatArea, Region, RegionKind};
 use super::model::{
@@ -422,7 +423,7 @@ impl Formulas<'_> {
             }
         };
         let folders = machine.folders.clone();
-        let done = tokio::task::spawn_blocking(move || {
+        let done = behind::run(move || {
             let work = || {
                 let loaded = match &mut *loaded {
                     Some(loaded) => loaded,
@@ -437,7 +438,7 @@ impl Formulas<'_> {
             };
             (work(), room)
         });
-        let (done, room) = done.await.map_err(failed)?;
+        let (done, room) = done.await?;
         machine.after_use(ModelKind::Formulas, room);
         done
     }

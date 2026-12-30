@@ -1,6 +1,6 @@
 import { create } from "zustand"
 import type { SetupStep } from "@/components/setup/setup-frame"
-import { hasRoomForTwo, usePaneStore, type Pane } from "./reader-store"
+import { hasRoomForTwo, readAhead, usePaneStore, type Pane } from "./reader-store"
 import { isKeptLeft, paneForNew } from "./tab-groups"
 import * as api from "@/lib/api"
 import i18n from "@/i18n"
@@ -276,6 +276,8 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   openProject: async (id) => {
     const { project, tabs } = await api.projectOpen(id)
+    const shown = tabs.find((tab) => tab.is_active)
+    if (shown) readAhead(shown)
     set({ project, tabs, openings: [] })
     await get().refreshProjects()
     // One that was just added is searched too from now on.
