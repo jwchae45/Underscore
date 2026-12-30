@@ -1,14 +1,13 @@
 import { useCallback, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { Plus, Trash2, X } from "lucide-react"
+import { Plus } from "lucide-react"
 import { Failure } from "@/components/failure"
-import { Button } from "@/components/ui/button"
-import { IconButton } from "@/components/ui/icon-button"
 import * as api from "@/lib/api"
 import { megabytes } from "@/lib/format"
 import type { LocalModel, ModelChoice } from "@/lib/types"
 import { useAppStore } from "@/stores/app-store"
 import { ChoiceGroup, ChoiceRow } from "./choice-row"
+import { ModelActions } from "./model-actions"
 import { ModelPicker } from "./model-picker"
 import { useFetching } from "./use-fetching"
 
@@ -69,19 +68,13 @@ export function LocalModels({ isUsed, onUse }: Props) {
               isDisabled={state !== "ready" || isFetching}
               onChoose={() => void use(isOwn)}
               actions={
-                state === "fetching" ? (
-                  <IconButton size="row" label={t("scans.stop")} onClick={() => void run(api.translationStopFetching)}>
-                    <X />
-                  </IconButton>
-                ) : state === "ready" ? (
-                  <IconButton size="row" isDestructive label={t("translator.remove")} disabled={isFetching} onClick={() => void run(() => api.modelRemove("translation", isOwn))}>
-                    <Trash2 />
-                  </IconButton>
-                ) : (
-                  <Button variant="outline" size="sm" disabled={isFetching} onClick={() => void download(isOwn)}>
-                    {t("translator.download")}
-                  </Button>
-                )
+                <ModelActions
+                  state={state}
+                  isDisabled={isFetching}
+                  onFetch={() => void download(isOwn)}
+                  onStop={() => void run(api.translationStopFetching)}
+                  onRemove={() => void run(() => api.modelRemove("translation", isOwn))}
+                />
               }
             />
           )

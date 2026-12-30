@@ -151,11 +151,11 @@ function TranslationModel() {
     <>
       {model && (
         <FetchedModel
-          id="translation-model"
           name={t("setup.translation")}
           details={[t("setup.about.translation")]}
           model={model}
-          onCheck={(on) => void run(on ? fetch : () => api.modelRemove("translation", false))}
+          onFetch={() => void run(fetch)}
+          onRemove={() => void run(() => api.modelRemove("translation", false))}
           onStop={() => void run(api.translationStopFetching)}
         />
       )}

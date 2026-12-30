@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next"
 import {
   Cpu,
   FileText,
+  Gauge,
   GraduationCap,
   HardDrive,
   Languages,
@@ -27,8 +28,7 @@ import { useStoredDraft, type DraftProps } from "./settings-draft"
 import { DeveloperSection } from "./sections/developer-section"
 import { GeneralSection } from "./sections/general-section"
 import { ModelsSection } from "./sections/models-section"
-import { PapersFolderSection } from "./sections/papers-folder-section"
-import { Part } from "./sections/part"
+import { PerformanceSection } from "./sections/performance-section"
 import { ReaderSection } from "./sections/reader-section"
 import { SidebarSection } from "./sections/sidebar-section"
 import { SourcesSection } from "./sections/sources-section"
@@ -48,6 +48,7 @@ const SECTIONS: { id: SettingsSection; icon: LucideIcon; isEager?: true }[] = [
   { id: "translation", icon: Languages, isEager: true },
   { id: "glossary", icon: TermsIcon },
   { id: "models", icon: Cpu, isEager: true },
+  { id: "performance", icon: Gauge, isEager: true },
   { id: "mcp", icon: Plug, isEager: true },
   { id: "developer", icon: Wrench },
 ]
@@ -88,16 +89,7 @@ export function SettingsView({ section }: { section: SettingsSection }) {
       case "sidebar":
         return <SidebarSection {...draftProps} />
       case "storage":
-        return (
-          <>
-            <Part title={t("settings.parts.papersFolder")}>
-              <PapersFolderSection onMoving={setMoving} />
-            </Part>
-            <Part title={t("settings.parts.places")}>
-              <StorageSection />
-            </Part>
-          </>
-        )
+        return <StorageSection onMoving={setMoving} />
       case "sources":
         return <SourcesSection {...draftProps} />
       case "translation":
@@ -105,7 +97,9 @@ export function SettingsView({ section }: { section: SettingsSection }) {
       case "glossary":
         return <GlossaryPanel />
       case "models":
-        return <ModelsSection {...draftProps} />
+        return <ModelsSection />
+      case "performance":
+        return <PerformanceSection {...draftProps} />
       case "mcp":
         return <McpPanel />
       case "developer":

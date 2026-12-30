@@ -8,9 +8,11 @@ export function GeneralSection(props: DraftProps) {
   const { t } = useTranslation()
   return (
     <>
-      <LanguageField />
-      <ThemeField {...props} />
-      <ZoomField {...props} />
+      <div className="space-y-3">
+        <LanguageField isBeside />
+        <ThemeField {...props} isBeside />
+        <ZoomField {...props} isBeside />
+      </div>
       <Part title={t("settings.parts.about")}>
         <AboutSection />
       </Part>

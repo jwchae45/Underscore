@@ -160,7 +160,7 @@
       "services": "API keys of the services that know about papers. They are kept only in the keychain of this computer.",
       "openalex": "Finds papers, and links references to the papers they name.",
       "semanticScholar": "Finds more of the references that OpenAlex does not.",
-      "models": "They run on this computer. What you check is downloaded at once, and the app can be used meanwhile.",
+      "models": "They run on this computer. The app can be used while they are downloaded.",
       "translation": "Translates the text you select without sending it anywhere.",
       "formulas": "Copies formulas of a paper as LaTeX.",
       "meaning": "Finds passages close in meaning, also in other words."
@@ -184,7 +184,6 @@
   },
   "resources": {
     "limit": "Memory limit for models",
-    "aboutLimit": "Models stay in memory together within the limit. Beyond it, the one not used for the longest leaves first. A model larger than the limit runs alone.",
     "defaultLimit": "Back to the default, {{limit}} GB",
     "memory": "Memory",
     "now": "Now",
@@ -439,6 +438,7 @@
       "translation": "Translation",
       "glossary": "Glossary",
       "models": "Local models",
+      "performance": "Performance",
       "mcp": "MCP",
       "developer": "Developer tools"
     },
@@ -491,9 +491,10 @@
     },
     "parts": {
       "about": "About",
-      "papersFolder": "Papers folder",
-      "places": "Where papers are kept",
-      "resources": "Memory and battery"
+      "view": "View",
+      "notes": "Notes and exports",
+      "scans": "Reading scanned papers",
+      "otherModels": "Formulas, search and translation"
     },
     "models": {
       "translation": "Translation models",
@@ -527,18 +528,18 @@
     "originalTitle": "Back to its own title"
   },
   "storage": {
-    "primary": "Where papers are kept",
-    "places": {
-      "computer": "This computer",
-      "notion": "Notion"
-    },
+    "computer": "This computer",
+    "papersHere": "Papers here",
+    "notion": "Notion",
+    "keepAll": "Keep all papers in Notion too",
+    "limit": "Limit the space used on this computer",
+    "papersThere": "Papers in Notion",
     "openDatabase": "Open in Notion",
     "otherDatabase": "Change the page",
     "papers_one": "{{count}} paper",
     "papers_other": "{{count}} papers",
     "papersAndSize_one": "{{count}} paper, {{size}}",
     "papersAndSize_other": "{{count}} papers, {{size}}",
-    "capacity": "Room for papers on this computer",
     "often": "Also keep those opened most often",
     "paperUnit": "",
     "onlyKept": "Only remove papers by itself that are in Notion",
@@ -556,9 +557,7 @@
     "onlyHere": "\"{{title}}\" is not in Notion.",
     "removeThis": "Remove this paper ({{size}})",
     "removeKept": "Remove \"{{title}}\", which is in Notion ({{size}})",
-    "alsoInNotion": "Keep in Notion too",
-    "notConnected": "Not connected",
-    "connected": "Connected"
+    "alsoInNotion": "Keep in Notion too"
   },
   "mcp": {
     "isOn": "Let AI apps use the library",

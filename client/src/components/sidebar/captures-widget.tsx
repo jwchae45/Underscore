@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent } from "react"
+import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Eye, EyeOff, Pencil, Trash2 } from "lucide-react"
 import { CropIcon } from "@/lib/icons"
@@ -11,12 +11,10 @@ import * as api from "@/lib/api"
 import { useReader, useReaderStore } from "@/stores/reader-store"
 import { cn } from "@/lib/utils"
 import type { Capture } from "@/lib/types"
-import { CapturePreview } from "./capture-preview"
-import { FOLD, rowUnder } from "./row-under"
+import { Fold } from "./fold"
+import { RegionPreview } from "./region-preview"
+import { useUnfolding } from "./use-unfolding"
 import { AddButton, EmptyWidget, ROW, TO_EDGE, WidgetFrame } from "./widget-frame"
-
-/** Shorter than this the pointer only passes over a row. */
-const UNFOLD_MS = 300
 
 export function CapturesWidget() {
   const { t } = useTranslation()
@@ -32,36 +30,10 @@ export function CapturesWidget() {
   const point = useReaderStore((s) => s.point)
   const pointedId = useReaderStore((s) => (s.pointed?.from === "paper" ? s.pointed.id : null))
   const [renamingId, setRenamingId] = useState<string | null>(null)
-  /** The one whose image is unfolded below its name. */
-  const [openId, setOpenId] = useState<string | null>(null)
-  const opening = useRef<ReturnType<typeof setTimeout>>(undefined)
-  /** The row the pointer is at, and how far the list was scrolled before one was unfolded. */
-  const over = useRef<{ id: string; scrollTop: number } | null>(null)
-  useEffect(() => () => clearTimeout(opening.current), [])
+  const { listProps, stateOf } = useUnfolding(captures.map(({ id }) => id), (id) => point("list", id))
   if (!paper || !projectId) return null
 
   const allVisible = captures.length > 0 && captures.every((c) => c.visible)
-
-  /** Beyond the last row that one stays unfolded. */
-  function follow({ currentTarget: list, clientY }: PointerEvent<HTMLDivElement>) {
-    // Scrolling to see the rest of an image is no way to the next one.
-    const scrollTop = openId !== null && over.current ? over.current.scrollTop : list.parentElement!.scrollTop
-    const at = rowUnder(list, clientY, scrollTop)
-    if (at === null || captures[at].id === over.current?.id) return
-    const { id } = captures[at]
-    over.current = { id, scrollTop }
-    point("list", id)
-    clearTimeout(opening.current)
-    if (openId !== null) setOpenId(id)
-    else opening.current = setTimeout(() => setOpenId(id), UNFOLD_MS)
-  }
-
-  function leave() {
-    over.current = null
-    point("list", null)
-    clearTimeout(opening.current)
-    setOpenId(null)
-  }
 
   function adjust(c: Capture) {
     jumpTo({ page: c.page, ...c.region, align: "center" })
@@ -92,7 +64,7 @@ export function CapturesWidget() {
     >
       {captures.length === 0 && <EmptyWidget>{t("captures.none")}</EmptyWidget>}
       {captures.length > 0 && (
-        <div className="min-h-full" onPointerMove={follow} onPointerLeave={leave}>
+        <div {...listProps} className="min-h-full">
           {captures.map((c) => (
             <div
               key={c.id}
@@ -131,15 +103,11 @@ export function CapturesWidget() {
                 <Trash2 />
               </IconButton>
               </div>
-              <div {...FOLD} className={cn("grid transition-[grid-template-rows] duration-200", openId === c.id ? "grid-rows-[1fr]" : "grid-rows-[0fr]")}>
-                <div className="min-h-0 overflow-hidden">
-                  {openId === c.id && (
-                    <div className="px-px pb-3 pt-px">
-                      <CapturePreview capture={c} />
-                    </div>
-                  )}
+              <Fold state={stateOf(c.id)}>
+                <div className="px-px pb-3 pt-px">
+                  <RegionPreview paperKey={c.paper_key} page={c.page} region={c.region} />
                 </div>
-              </div>
+              </Fold>
             </div>
           ))}
         </div>

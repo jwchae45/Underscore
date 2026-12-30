@@ -22,7 +22,8 @@ export function Checkbox({ label, checked, isPartial = false, className, ...prop
           type="checkbox"
           checked={checked}
           aria-label={label}
-          title={label}
+          // One with an id has its name written beside it.
+          title={props.id ? undefined : label}
           className="peer size-full appearance-none rounded-[5px] border border-foreground/25 outline-none transition-colors hover:border-foreground/60 checked:border-foreground checked:bg-foreground indeterminate:border-foreground indeterminate:bg-foreground focus-visible:ring-2 focus-visible:ring-ring"
           {...props}
         />

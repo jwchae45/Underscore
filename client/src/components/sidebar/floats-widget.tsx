@@ -1,46 +1,40 @@
-import { memo, useRef, useState, type PointerEvent, type RefObject } from "react"
+import { memo } from "react"
 import { useTranslation } from "react-i18next"
 import { Loader2, ScanSearch } from "lucide-react"
 import { Failure } from "@/components/failure"
-import { LinkPreview } from "@/components/reader/link-preview"
-import { isPaperInverted } from "@/lib/paper-rendering"
+import { shownFrom } from "@/components/reader/link-preview"
 import type { Float } from "@/lib/types"
-import { findFloatsAgain, useFloats, useFloatSearch } from "@/lib/use-float-areas"
-import { useAppStore, useSettings } from "@/stores/app-store"
+import { areaAt, findFloatsAgain, useFloatAreas, useFloats, useFloatSearch } from "@/lib/use-float-areas"
+import { useAppStore } from "@/stores/app-store"
 import { useReaderStore } from "@/stores/reader-store"
 import { IconButton } from "@/components/ui/icon-button"
 import { ExtractionNotice } from "./extraction-notice"
-import { rowUnder } from "./row-under"
+import { Fold } from "./fold"
+import { RegionPreview } from "./region-preview"
 import { useStartAtPage } from "./use-start-at-page"
+import { useUnfolding, type FoldState } from "./use-unfolding"
 import { EmptyWidget, ROW, WidgetFrame } from "./widget-frame"
+
+const keyOf = ({ label, target }: Float) => `${target.page} ${label}`
 
 /** The line as far as it goes, with a sign when the caption goes on in the next one. */
 const begun = (start: string) => (/[.!?]$/.test(start) ? start : `${start.replace(/-$/, "")}…`)
 
-/** Of its own, so that only the row under the pointer hears of the scale. */
-function FloatPreview({ float: { kind, label, target }, anchor }: { float: Float; anchor: RefObject<Element | null> }) {
+/** Of its own, so that only the row that is open asks for the areas of its page. */
+function FloatPreview({ float: { kind, label, target } }: { float: Float }) {
   const paper = useReaderStore((s) => s.paper)!
-  const scale = useReaderStore((s) => s.scale)
-  const invert = isPaperInverted(useSettings())
-  return (
-    <LinkPreview
-      paperKey={paper.paper_key}
-      link={{ kind, target, printed: label }}
-      page={paper.pages[target.page - 1]}
-      scale={scale}
-      invert={invert}
-      anchor={anchor}
-      side="left"
-    />
-  )
+  const floats = useFloats()
+  const areas = useFloatAreas(paper.paper_key, [target.page])
+  const page = paper.pages[target.page - 1]
+  const link = { kind, target, printed: label }
+  return areas && <RegionPreview paperKey={paper.paper_key} page={target.page} region={areaAt(link, floats, areas, page) ?? shownFrom(link, page)} />
 }
 
-const FloatRow = memo(function FloatRow({ float, isPointed }: { float: Float; isPointed: boolean }) {
+const FloatRow = memo(function FloatRow({ float, fold }: { float: Float; fold: FoldState }) {
   const { label, start, target } = float
   const jumpTo = useReaderStore((s) => s.jumpTo)
-  const row = useRef<HTMLDivElement>(null)
   return (
-    <div ref={row} className={ROW}>
+    <div className={ROW}>
       <button
         type="button"
         onClick={() => jumpTo(target)}
@@ -49,7 +43,11 @@ const FloatRow = memo(function FloatRow({ float, isPointed }: { float: Float; is
         <span className="block font-medium">{label}</span>
         {start && <span className="mt-0.5 line-clamp-2 text-label text-muted-foreground">{begun(start)}</span>}
       </button>
-      {isPointed && <FloatPreview float={float} anchor={row} />}
+      <Fold state={fold}>
+        <div className="px-px pb-3 pt-px">
+          <FloatPreview float={float} />
+        </div>
+      </Fold>
     </div>
   )
 })
@@ -91,14 +89,8 @@ export function FloatsWidget() {
   const pagesRead = useReaderStore((s) => s.formulas.size)
   const hasReadingFailed = useReaderStore((s) => s.formulaError !== null)
   const isReading = hasModel && !hasReadingFailed && pagesRead < (paper?.pages.length ?? 0)
-  const [pointed, setPointed] = useState<number | null>(null)
   const list = useStartAtPage(paper?.paper_key, floats.map(({ target }) => target.page))
-
-  /** Beyond the last row the preview of that one stays. */
-  function follow({ currentTarget: list, clientY }: PointerEvent<HTMLDivElement>) {
-    const at = rowUnder(list, clientY, list.parentElement!.scrollTop)
-    if (at !== null) setPointed(at)
-  }
+  const { listProps, stateOf } = useUnfolding(floats.map(keyOf), undefined, list)
 
   return (
     <WidgetFrame widget="floats" actions={<SearchAgain />}>
@@ -108,9 +100,9 @@ export function FloatsWidget() {
         <EmptyWidget>{isReading ? t("formulas.searched", { done: pagesRead, all: paper.pages.length }) : t("floats.none")}</EmptyWidget>
       )}
       {floats.length > 0 && (
-        <div ref={list} className="min-h-full" onPointerMove={follow} onPointerLeave={() => setPointed(null)}>
-          {floats.map((float, i) => (
-            <FloatRow key={`${float.target.page} ${float.label}`} float={float} isPointed={i === pointed} />
+        <div {...listProps} className="min-h-full">
+          {floats.map((float) => (
+            <FloatRow key={keyOf(float)} float={float} fold={stateOf(keyOf(float))} />
           ))}
         </div>
       )}

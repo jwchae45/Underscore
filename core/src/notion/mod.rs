@@ -93,9 +93,14 @@ pub enum Primary {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "StoredStorage")]
 pub struct Storage {
+    /// Every paper is kept in Notion too when it is [`Primary::Notion`].
     pub primary: Primary,
-    /// How much the PDFs on this computer may take when Notion is the primary storage.
+    /// Papers that Notion has too leave this computer when its PDFs take more than `capacity`.
+    /// Counts only while every paper is kept in Notion.
+    pub is_limited: bool,
+    /// How much the PDFs on this computer may take.
     pub capacity: u64,
     /// How many of the papers opened most often stay beside those opened lately.
     pub often: u32,
@@ -107,9 +112,34 @@ impl Default for Storage {
     fn default() -> Storage {
         Storage {
             primary: Primary::Computer,
+            is_limited: false,
             capacity: 1_000_000_000,
             often: 10,
             removes_only_kept: true,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct StoredStorage {
+    primary: Primary,
+    is_limited: Option<bool>,
+    capacity: u64,
+    often: u32,
+    removes_only_kept: bool,
+}
+
+impl From<StoredStorage> for Storage {
+    fn from(stored: StoredStorage) -> Storage {
+        Storage {
+            // A library without the field was always limited while Notion was its primary storage.
+            is_limited: stored
+                .is_limited
+                .unwrap_or(stored.primary == Primary::Notion),
+            primary: stored.primary,
+            capacity: stored.capacity,
+            often: stored.often,
+            removes_only_kept: stored.removes_only_kept,
         }
     }
 }
@@ -870,9 +900,12 @@ impl Notion<'_> {
     /// those opened most often.
     async fn make_room(&self, tell: &impl Fn(StorageEvent)) -> Result<(), CoreError> {
         let storage: Storage = self.stored(STORAGE).await?;
+        if storage.primary != Primary::Notion || !storage.is_limited {
+            return Ok(());
+        }
         let here = self.here().await?;
         let mut used: u64 = here.iter().map(|paper| paper.bytes).sum();
-        if storage.primary != Primary::Notion || used <= storage.capacity {
+        if used <= storage.capacity {
             return Ok(());
         }
         let library = self.core.library()?;

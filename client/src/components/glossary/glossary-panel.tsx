@@ -78,7 +78,11 @@ export function GlossaryPanel() {
           </div>
         </div>
       )}
-      {terms.length === 0 ? <p className="text-muted-foreground">{t("glossary.none")}</p> : <TermList terms={terms} className="not-last:border-b" endClassName="-mr-1.75" />}
+      {terms.length > 0 ? (
+        <TermList terms={terms} className="not-last:border-b" endClassName="-mr-1.75" />
+      ) : (
+        listed.length > 0 && <p className="text-muted-foreground">{t("glossary.none")}</p>
+      )}
       {isAdding && <WordDialog word={null} onSave={(word) => put(word, null)} onClose={() => setAdding(false)} />}
       {taken && (
         <WordConflictsDialog

@@ -18,6 +18,7 @@ export type SettingsSection =
   | "translation"
   | "glossary"
   | "models"
+  | "performance"
   | "mcp"
   | "developer"
 

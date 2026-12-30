@@ -1,5 +1,5 @@
 import type { ReactNode } from "react"
-import { CheckCircle2 } from "lucide-react"
+import { ReadyMark } from "./ready-mark"
 
 interface Props {
   /** All rows with one name are one choice. */
@@ -29,7 +29,7 @@ export function ChoiceRow({ group, name, detail, isChosen, isDisabled, ready, on
               <span className="truncate" title={name}>
                 {name}
               </span>
-              {ready && <CheckCircle2 role="img" aria-label={ready} className="size-icon shrink-0 text-emerald-600 dark:text-emerald-400" />}
+              {ready && <ReadyMark label={ready} />}
             </span>
             {detail && <span className="block truncate text-label text-muted-foreground">{detail}</span>}
           </span>

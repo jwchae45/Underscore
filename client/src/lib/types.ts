@@ -230,8 +230,11 @@ export interface ProjectReference {
 }
 export type PrimaryStorage = "computer" | "notion"
 export interface Storage {
+  /** Every paper is kept in Notion too when it is `notion`. */
   primary: PrimaryStorage
-  /** How many bytes the PDFs on this computer may take when Notion is the primary storage. */
+  /** Papers that Notion has too leave this computer beyond `capacity`. Counts only while every paper is kept in Notion. */
+  is_limited: boolean
+  /** How many bytes the PDFs on this computer may take. */
   capacity: number
   /** How many of the papers opened most often stay beside those opened lately. */
   often: number

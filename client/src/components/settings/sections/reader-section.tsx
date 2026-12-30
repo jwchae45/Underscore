@@ -8,6 +8,7 @@ import type { InstalledFont } from "@/lib/types"
 import type { DraftProps } from "../settings-draft"
 import { InvertField } from "./interface-fields"
 import { PaletteField } from "./palette-field"
+import { Part } from "./part"
 
 const NOTE_FONT_SIZES = [6, 7, 8, 9, 10, 11, 12, 14, 16, 18]
 
@@ -22,7 +23,7 @@ export function ReaderSection({ draft, edit }: DraftProps) {
 
   return (
     <>
-      <div className="space-y-3">
+      <Part title={t("settings.parts.view")}>
         <InvertField draft={draft} edit={edit} />
         <div className="flex items-center gap-3">
           <Checkbox
@@ -33,40 +34,44 @@ export function ReaderSection({ draft, edit }: DraftProps) {
           />
           <Label htmlFor="main-on-left">{t("settings.interface.mainOnLeft")}</Label>
         </div>
-      </div>
-      <PaletteField draft={draft} edit={edit} />
-      <div className="space-y-2">
-        <Label>{t("settings.interface.noteFontSize")}</Label>
-        <Dropdown
-          label={t("settings.interface.noteFontSize")}
-          className="h-target w-32 justify-between"
-          sections={[
-            NOTE_FONT_SIZES.map((size) => ({
-              label: `${size} pt`,
-              isChosen: size === draft.noteFontPt,
-              run: () => edit({ noteFontPt: size }),
-            })),
-          ]}
-        >
-          {draft.noteFontPt} pt
-        </Dropdown>
-      </div>
-      <div className="space-y-2">
-        <Label>{t("settings.interface.exportFont")}</Label>
-        <Dropdown
-          label={t("settings.interface.exportFont")}
-          className="h-target w-full justify-between"
-          sections={[
-            [{ id: "", name: t("settings.interface.exportFontDefault") }, ...fonts].map((font) => ({
-              label: font.name,
-              isChosen: font.id === draft.exportFont,
-              run: () => edit({ exportFont: font.id }),
-            })),
-          ]}
-        >
-          {fonts.find((font) => font.id === draft.exportFont)?.name ?? t("settings.interface.exportFontDefault")}
-        </Dropdown>
-      </div>
+      </Part>
+      <Part title={t("settings.palette.title")}>
+        <PaletteField draft={draft} edit={edit} isNamed={false} />
+      </Part>
+      <Part title={t("settings.parts.notes")}>
+        <div className="flex min-h-target items-center justify-between gap-4">
+          <Label>{t("settings.interface.noteFontSize")}</Label>
+          <Dropdown
+            label={t("settings.interface.noteFontSize")}
+            className="h-target w-32 justify-between"
+            sections={[
+              NOTE_FONT_SIZES.map((size) => ({
+                label: `${size} pt`,
+                isChosen: size === draft.noteFontPt,
+                run: () => edit({ noteFontPt: size }),
+              })),
+            ]}
+          >
+            {draft.noteFontPt} pt
+          </Dropdown>
+        </div>
+        <div className="flex min-h-target items-center justify-between gap-4">
+          <Label>{t("settings.interface.exportFont")}</Label>
+          <Dropdown
+            label={t("settings.interface.exportFont")}
+            className="h-target w-72 min-w-0 justify-between"
+            sections={[
+              [{ id: "", name: t("settings.interface.exportFontDefault") }, ...fonts].map((font) => ({
+                label: font.name,
+                isChosen: font.id === draft.exportFont,
+                run: () => edit({ exportFont: font.id }),
+              })),
+            ]}
+          >
+            {fonts.find((font) => font.id === draft.exportFont)?.name ?? t("settings.interface.exportFontDefault")}
+          </Dropdown>
+        </div>
+      </Part>
     </>
   )
 }

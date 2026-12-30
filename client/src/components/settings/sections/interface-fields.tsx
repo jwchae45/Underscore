@@ -13,12 +13,18 @@ import { applyTheme, type AppTheme } from "@/lib/theme"
 import { MAX_ZOOM_LEVEL, MIN_ZOOM_LEVEL, ZOOM_STEP, clampZoomLevel, roundZoomLevel } from "@/stores/zoom-store"
 import type { DraftProps } from "../settings-draft"
 
+/** `isBeside` puts the name before a short control, as in a list of settings, and not above it. */
+interface Placed {
+  isBeside?: boolean
+}
+const placed = (isBeside = false) => (isBeside ? "flex min-h-target items-center justify-between gap-4" : "space-y-2")
+
 const THEMES: AppTheme[] = ["light", "dark", "system"]
 
-export function LanguageField() {
+export function LanguageField({ isBeside }: Placed) {
   const { t, i18n } = useTranslation()
   return (
-    <div className="space-y-2">
+    <div className={placed(isBeside)}>
       <Label>{t("settings.interface.language")}</Label>
       <Segmented
         label={t("settings.interface.language")}
@@ -31,10 +37,10 @@ export function LanguageField() {
   )
 }
 
-export function ThemeField({ draft, edit }: DraftProps) {
+export function ThemeField({ draft, edit, isBeside }: DraftProps & Placed) {
   const { t } = useTranslation()
   return (
-    <div className="space-y-2">
+    <div className={placed(isBeside)}>
       <Label>{t("settings.interface.theme")}</Label>
       <Segmented
         label={t("settings.interface.theme")}
@@ -50,10 +56,10 @@ export function ThemeField({ draft, edit }: DraftProps) {
   )
 }
 
-export function ZoomField({ draft, edit }: DraftProps) {
+export function ZoomField({ draft, edit, isBeside }: DraftProps & Placed) {
   const { t } = useTranslation()
   return (
-    <div className="space-y-2">
+    <div className={placed(isBeside)}>
       <Label htmlFor="interface-zoom">{t("settings.interface.zoom")}</Label>
       <ZoomInput level={draft.zoomLevel} onChange={(zoomLevel) => edit({ zoomLevel })} />
     </div>

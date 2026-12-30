@@ -157,7 +157,7 @@
       "services": "논문 정보를 가져올 서비스의 API 키를 넣습니다. 키는 이 컴퓨터의 키체인에만 저장합니다.",
       "openalex": "논문을 찾고, 참고문헌을 실제 논문과 이어 줍니다.",
       "semanticScholar": "OpenAlex가 찾지 못한 참고문헌을 더 찾습니다.",
-      "models": "이 컴퓨터에서 도는 모델입니다. 고르면 바로 받고, 받는 동안 앱을 써도 됩니다.",
+      "models": "이 컴퓨터에서 도는 모델입니다. 받는 동안 앱을 써도 됩니다.",
       "translation": "고른 글을 인터넷으로 보내지 않고 번역합니다.",
       "formulas": "논문의 수식을 LaTeX로 복사할 수 있습니다.",
       "meaning": "같은 낱말이 없어도 뜻이 가까운 구절을 찾습니다."
@@ -181,7 +181,6 @@
   },
   "resources": {
     "limit": "모델이 쓸 메모리 한도",
-    "aboutLimit": "한도 안에서 모델을 메모리에 함께 둡니다. 넘으면 오래 쓰지 않은 모델부터 내립니다. 한도보다 큰 모델은 혼자 씁니다.",
     "defaultLimit": "기본값 {{limit}} GB로 되돌리기",
     "memory": "메모리",
     "now": "지금",
@@ -427,6 +426,7 @@
       "translation": "번역",
       "glossary": "용어집",
       "models": "AI 모델",
+      "performance": "성능",
       "mcp": "MCP",
       "developer": "개발자 도구"
     },
@@ -479,9 +479,10 @@
     },
     "parts": {
       "about": "정보",
-      "papersFolder": "papers 폴더",
-      "places": "논문을 보관하는 곳",
-      "resources": "메모리와 배터리"
+      "view": "보기",
+      "notes": "노트와 내보내기",
+      "scans": "스캔한 논문 읽기",
+      "otherModels": "수식, 검색, 번역"
     },
     "models": {
       "translation": "번역 모델",
@@ -515,16 +516,16 @@
     "originalTitle": "원래 제목으로"
   },
   "storage": {
-    "primary": "논문을 보관하는 곳",
-    "places": {
-      "computer": "이 컴퓨터",
-      "notion": "노션"
-    },
+    "computer": "이 컴퓨터",
+    "papersHere": "여기에 있는 논문",
+    "notion": "노션",
+    "keepAll": "모든 논문을 노션에도 보관",
+    "limit": "이 컴퓨터에 둘 용량 제한",
+    "papersThere": "노션에 있는 논문",
     "openDatabase": "노션에서 열기",
     "otherDatabase": "다른 페이지로 바꾸기",
     "papers": "{{count}}편",
     "papersAndSize": "{{count}}편, {{size}}",
-    "capacity": "이 컴퓨터에 둘 용량",
     "often": "자주 연 논문도 함께 두기",
     "paperUnit": "편",
     "onlyKept": "노션에 사본이 있을 때만 자동으로 지우기",
@@ -539,9 +540,7 @@
     "onlyHere": "\"{{title}}\"은 노션에 사본이 없습니다.",
     "removeThis": "이 논문을 지우기 ({{size}})",
     "removeKept": "노션에 사본이 있는 \"{{title}}\" 지우기 ({{size}})",
-    "alsoInNotion": "노션에도 보관",
-    "notConnected": "연결 안 됨",
-    "connected": "연결됨"
+    "alsoInNotion": "노션에도 보관"
   },
   "mcp": {
     "isOn": "AI 앱이 라이브러리를 쓸 수 있게 하기",

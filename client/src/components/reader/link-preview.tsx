@@ -30,10 +30,9 @@ interface Props {
   scale: number
   invert: boolean
   anchor: RefObject<Element | null>
-  side?: "bottom" | "left"
 }
 
-/** The figure, table or equation that a link or a row of a list leads to, next to it. */
+/** The figure, table or equation that a link leads to, below it. */
 export function LinkPreview(props: Props) {
   const { paperKey, link, page } = props
   const floats = useFloats()
@@ -41,7 +40,7 @@ export function LinkPreview(props: Props) {
   return areas && <RegionPreview {...props} region={areaAt(link, floats, areas, page) ?? shownFrom(link, page)} />
 }
 
-function RegionPreview({ paperKey, link, region, scale, invert, anchor, side = "bottom" }: Props & { region: Bounds }) {
+function RegionPreview({ paperKey, link, region, scale, invert, anchor }: Props & { region: Bounds }) {
   const pixelRatio = usePixelRatio()
   const width = Math.min(region.w * scale, MAX_WIDTH_PX, (innerHeight * MAX_SHARE_OF_WINDOW * region.w) / region.h)
 
@@ -55,7 +54,7 @@ function RegionPreview({ paperKey, link, region, scale, invert, anchor, side = "
   return (
     <Tooltip.Root open>
       <Tooltip.Portal>
-        <Tooltip.Positioner anchor={anchor} side={side} sideOffset={6} collisionPadding={8} className="pointer-events-none z-40">
+        <Tooltip.Positioner anchor={anchor} side="bottom" sideOffset={6} collisionPadding={8} className="pointer-events-none z-40">
           <Tooltip.Popup
             className={cn(invert ? "dark" : "light", "relative isolate overflow-hidden rounded-lg shadow-xl ring-1 ring-foreground/30", !isDrawn && "invisible")}
             style={{ width, aspectRatio: `${region.w} / ${region.h}`, background: "white" }}

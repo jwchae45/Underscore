@@ -16,6 +16,8 @@ import { COLOR_IDS, type Highlight, type ScannedPage } from "@/lib/types"
 import { useAppStore } from "@/stores/app-store"
 import { useReader, useReaderStore } from "@/stores/reader-store"
 import { cn } from "@/lib/utils"
+import { FoldedText } from "./fold"
+import { useUnfolding, type FoldState } from "./use-unfolding"
 import { EmptyWidget, ROW, TO_EDGE, WidgetFrame } from "./widget-frame"
 
 interface ReadWords {
@@ -69,19 +71,17 @@ interface RowProps {
   color: string
   isActive: boolean
   isRenaming: boolean
+  fold: FoldState
   /** The same for as long as the list is there, so that a row is only rendered again when something of it changes. */
   actions: HighlightActions
 }
 
-const HighlightRow = memo(function HighlightRow({ highlight: h, text, color, isActive, isRenaming, actions }: RowProps) {
+const HighlightRow = memo(function HighlightRow({ highlight: h, text, color, isActive, isRenaming, fold, actions }: RowProps) {
   const { t } = useTranslation()
-  const point = useReaderStore((s) => s.point)
   return (
     <div
-      onPointerEnter={() => point("list", h.id)}
-      onPointerLeave={() => point("list", null)}
       onContextMenu={(e) => !isTextInput(e.target) && actions.openMenu(e, h)}
-      className={cn(ROW, "group flex items-start gap-1 py-2", isActive && "bg-accent")}
+      className={cn(ROW, "flex items-start gap-1 py-2", isActive && "bg-accent")}
     >
       {isRenaming ? (
         <NameInput name={text} onDone={(name) => actions.rename(h.id, name)} className="h-row-target flex-1 text-body" />
@@ -94,10 +94,7 @@ const HighlightRow = memo(function HighlightRow({ highlight: h, text, color, isA
         >
           <span className="w-1 shrink-0 rounded-full" style={{ background: color }} />
           <span className="min-w-0 flex-1">
-            {/* What is cut opens downwards after a moment under the pointer. */}
-            <span className="block max-h-12 overflow-hidden [interpolate-size:allow-keywords] transition-[max-height] duration-200 group-hover:max-h-max group-hover:delay-300 group-focus-within:max-h-max">
-              <span className="line-clamp-2 group-focus-within:line-clamp-none group-hover:line-clamp-none">{text}</span>
-            </span>
+            <FoldedText state={fold} lines={2}>{text}</FoldedText>
             {h.note_text && <span className="mt-1 block text-label text-muted-foreground">{h.note_text}</span>}
           </span>
         </button>
@@ -136,6 +133,8 @@ export function HighlightsWidget() {
     () => [...highlights].sort((a, b) => a.page - b.page || a.created_at.localeCompare(b.created_at)),
     [highlights],
   )
+  const point = useReaderStore((s) => s.point)
+  const { listProps, stateOf } = useUnfolding(sorted.map(({ id }) => id), (id) => point("list", id))
   const actions = useSteady<HighlightActions>({
     show: (h) => {
       jumpTo({ page: h.page, ...shapeBounds(h) })
@@ -209,17 +208,20 @@ export function HighlightsWidget() {
         <p className="px-4 pb-2 text-label text-amber-700 dark:text-amber-400">{t("highlights.skipped", { count: skipped })}</p>
       )}
       {sorted.length === 0 && <EmptyWidget>{t("highlights.none")}</EmptyWidget>}
-      {sorted.map((h) => (
-        <HighlightRow
-          key={h.id}
-          highlight={h}
-          text={describe(h)}
-          color={palette[h.color_id]}
-          isActive={selectedId === h.id || pointedId === h.id}
-          isRenaming={renamingId === h.id}
-          actions={actions}
-        />
-      ))}
+      <div {...listProps}>
+        {sorted.map((h) => (
+          <HighlightRow
+            key={h.id}
+            highlight={h}
+            text={describe(h)}
+            color={palette[h.color_id]}
+            isActive={selectedId === h.id || pointedId === h.id}
+            isRenaming={renamingId === h.id}
+            fold={stateOf(h.id)}
+            actions={actions}
+          />
+        ))}
+      </div>
     </WidgetFrame>
   )
 }

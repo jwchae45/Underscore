@@ -9,10 +9,12 @@ interface Props {
   step: number
   value: number
   onStore: (value: number) => void
+  /** Off where the name is written before it already. */
+  isNamed?: boolean
 }
 
 /** Not negative. Stored when the focus leaves it or with `Enter`. */
-export function NumberField({ id, label, unit, step, value, onStore }: Props) {
+export function NumberField({ id, label, unit, step, value, onStore, isNamed = true }: Props) {
   const [typed, setTyped] = useState(String(value))
   useEffect(() => setTyped(String(value)), [value])
   function store() {
@@ -22,12 +24,15 @@ export function NumberField({ id, label, unit, step, value, onStore }: Props) {
   }
   return (
     <div className="flex items-center gap-3">
-      <Label htmlFor={id} className="flex-1">
-        {label}
-      </Label>
+      {isNamed && (
+        <Label htmlFor={id} className="flex-1">
+          {label}
+        </Label>
+      )}
       <Input
         id={id}
         type="number"
+        aria-label={label}
         min={0}
         step={step}
         value={typed}

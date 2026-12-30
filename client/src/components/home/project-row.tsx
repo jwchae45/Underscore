@@ -67,7 +67,7 @@ export const ProjectRow = memo(function ProjectRow({ project, chosenTags, isSele
   }
 
   // With Notion as the primary storage every paper goes there anyway.
-  const canGoToNotion = useStorageStore((s) => s.state?.connection != null && s.state.storage.primary === "computer")
+  const canGoToNotion = useStorageStore((s) => s.state?.connection != null && s.state.storage.primary !== "notion")
   async function sendToNotion() {
     await api.notionWant(project.root_paper_key)
     await api.storageBackUp()
