@@ -10,6 +10,7 @@ mod gpu;
 mod meaning;
 mod model;
 mod order;
+mod resize;
 mod resources;
 mod service;
 mod table;

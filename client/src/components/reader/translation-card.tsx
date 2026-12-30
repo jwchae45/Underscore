@@ -1,8 +1,9 @@
 import type { RefObject } from "react"
 import { useTranslation } from "react-i18next"
 import { openUrl } from "@tauri-apps/plugin-opener"
-import { Copy, Loader2, X } from "lucide-react"
+import { Loader2, X } from "lucide-react"
 import { Failure } from "@/components/failure"
+import { CopyButton } from "@/components/ui/copy-button"
 import { IconButton } from "@/components/ui/icon-button"
 import { useAppStore } from "@/stores/app-store"
 import { useTranslationStore } from "@/stores/translation-store"
@@ -41,9 +42,7 @@ export function TranslationCard({ paperKey, metrics, scale, scroller }: Props) {
         <div className="thin-scroll max-h-80 min-w-0 flex-1 overflow-y-auto py-1.5 leading-relaxed">
           {error !== null ? <Failure error={error} keySection="translation" /> : korean || <Loader2 className="size-icon animate-spin text-muted-foreground" />}
         </div>
-        <IconButton size="row" label={t("translation.copy")} disabled={!korean} onClick={() => void navigator.clipboard.writeText(korean)}>
-          <Copy />
-        </IconButton>
+        <CopyButton label={t("translation.copy")} text={korean} />
         <IconButton size="row" label={t("common.close")} onClick={close}>
           <X />
         </IconButton>

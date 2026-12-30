@@ -1,14 +1,11 @@
 import { useCallback, useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { Check, CheckCircle2, ChevronDown, Copy } from "lucide-react"
+import { CheckCircle2, ChevronDown } from "lucide-react"
 import { Failure } from "@/components/failure"
 import { Button } from "@/components/ui/button"
-import { IconButton } from "@/components/ui/icon-button"
+import { CopyButton } from "@/components/ui/copy-button"
 import * as api from "@/lib/api"
 import type { AiApp, AiApps } from "@/lib/types"
-
-/** How long a copy is acknowledged. */
-const ACKNOWLEDGED_MS = 1500
 
 /** How an AI app comes to the MCP server: with a button when its settings are known, and with what is to be copied for the others. */
 export function Connections() {
@@ -74,19 +71,11 @@ export function Connections() {
 
 function Copied({ label, text }: { label: string; text: string }) {
   const { t } = useTranslation()
-  const [isCopied, setCopied] = useState(false)
-  useEffect(() => {
-    if (!isCopied) return
-    const timer = setTimeout(() => setCopied(false), ACKNOWLEDGED_MS)
-    return () => clearTimeout(timer)
-  }, [isCopied])
   return (
     <div>
       <div className="flex items-center">
         <span className="flex-1 text-label text-muted-foreground">{label}</span>
-        <IconButton size="row" label={t("mcp.copy", { name: label })} onClick={() => void navigator.clipboard.writeText(text).then(() => setCopied(true))}>
-          {isCopied ? <Check /> : <Copy />}
-        </IconButton>
+        <CopyButton label={t("mcp.copy", { name: label })} text={text} />
       </div>
       <pre className="thin-scroll select-text overflow-x-auto rounded-md bg-muted px-3 py-2 font-code text-label">{text}</pre>
     </div>

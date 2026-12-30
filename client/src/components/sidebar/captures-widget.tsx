@@ -82,6 +82,7 @@ export function CapturesWidget() {
                     !c.visible && "text-muted-foreground",
                   )}
                   onClick={() => jumpTo({ page: c.page, ...c.region })}
+                  onDoubleClick={() => setRenamingId(c.id)}
                 >
                   {c.name}
                 </button>

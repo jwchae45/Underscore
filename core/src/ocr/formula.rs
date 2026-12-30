@@ -5,13 +5,14 @@ use super::figure::{areas, FloatArea, Region, RegionKind};
 use super::model::{
     Fetchable, Folders, FORMULA_PICTURE, FORMULA_PLACES, FORMULA_TEXT, FORMULA_TOKENS,
 };
+use super::resize::{resize, CATMULL_ROM, TRIANGLE};
 use super::{
     around, Machine, ModelKind, ModelState, Presence,
 };
 use crate::error::{io_at, CoreError};
 use crate::facade::Core;
 use crate::geometry::Bounds;
-use image::imageops::{crop_imm, resize, FilterType};
+use image::imageops::crop_imm;
 use image::{GrayImage, Luma};
 use imageproc::distance_transform::Norm;
 use imageproc::map::map_colors;
@@ -58,8 +59,11 @@ const END: usize = 2;
 /// The model knows no place of a token after these.
 const PLACES: usize = 1024;
 
-/// More are no faster, and the reader stays smooth beside them.
-pub(super) const THREADS: usize = 2;
+/// The other half of the cores is left to the reader, which stays smooth beside them.
+pub(super) fn threads() -> usize {
+    let cores = std::thread::available_parallelism().map_or(1, usize::from);
+    (cores / 2).max(2)
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Formula {
@@ -519,7 +523,7 @@ struct Reader {
 impl Reader {
     fn open(folders: &Folders) -> Result<Reader, CoreError> {
         let environment = environment(folders)?;
-        let open = |file| open(environment, &folders.find(file)?, None, Some(THREADS));
+        let open = |file| open(environment, &folders.find(file)?, None, Some(threads()));
         Ok(Reader {
             places: open(&FORMULA_PLACES)?,
             picture: open(&FORMULA_PICTURE)?,
@@ -534,7 +538,7 @@ impl Reader {
         scale: f64,
         run: &RunOptions,
     ) -> Result<(Vec<Formula>, Vec<Region>), CoreError> {
-        let small = resize(picture, PAGE_SIDE, PAGE_SIDE, FilterType::CatmullRom);
+        let small = resize(picture, PAGE_SIDE, PAGE_SIDE, &CATMULL_ROM);
         let plane: Vec<f32> = small.pixels().map(|p| p[0] as f32 / 255.0).collect();
         let side = PAGE_SIDE as usize;
         let shape = |length: u32| PAGE_SIDE as f32 / length as f32;
@@ -732,7 +736,7 @@ fn prepared(picture: &GrayImage) -> Option<(usize, usize, Vec<f32>)> {
         .max(LEAST_ROWS / h as f64)
         .min(MOST_COLUMNS / w as f64);
     let side = |length: u32| ((length as f64 * scale).round_ties_even() as u32).max(1);
-    let print = resize(&print, side(w), side(h), FilterType::Triangle);
+    let print = resize(&print, side(w), side(h), &TRIANGLE);
     let (columns, rows) = (
         print.width().next_multiple_of(STRIDE),
         print.height().next_multiple_of(STRIDE),

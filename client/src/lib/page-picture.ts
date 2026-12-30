@@ -29,42 +29,57 @@ host?.addEventListener("sharedbufferreceived", (event) => {
   }
 })
 
-/** The pixels of a PNG. */
-async function decode(data: ArrayBuffer): Promise<ImageData> {
-  if (!("ImageDecoder" in window)) {
-    // WebKit has no decoder to call.
-    const bitmap = await createImageBitmap(new Blob([data], { type: "image/png" }))
-    const { width, height } = bitmap
-    const canvas = new OffscreenCanvas(width, height)
-    try {
-      const context = canvas.getContext("2d", { willReadFrequently: true })!
-      context.drawImage(bitmap, 0, 0)
-      return context.getImageData(0, 0, width, height)
-    } finally {
-      // Both hold a whole page until they are collected, and a fast scroll makes many.
-      bitmap.close()
-      canvas.width = 0
-      canvas.height = 0
+/** The pixels of a QOI (qoiformat.org), which are never transparent. The browser takes four times as long for a PNG. */
+function unpack(qoi: ArrayBuffer): ImageData {
+  const head = new DataView(qoi)
+  const [width, height] = [head.getUint32(4), head.getUint32(8)]
+  const bytes = new Uint8Array(qoi)
+  const pixels = new Uint32Array(width * height)
+  const seen = new Uint32Array(64)
+  let [r, g, b] = [0, 0, 0]
+  let pixel = 0xff000000
+  let from = 14
+  for (let to = 0; to < pixels.length; ) {
+    const byte = bytes[from++]
+    if (byte >= 0xc0 && byte < 0xfe) {
+      const end = to + (byte & 0x3f) + 1
+      while (to < end) pixels[to++] = pixel
+      continue
     }
+    if (byte < 0x40) {
+      pixel = seen[byte]
+      r = pixel & 0xff
+      g = (pixel >> 8) & 0xff
+      b = (pixel >> 16) & 0xff
+    } else {
+      if (byte < 0x80) {
+        r = (r + ((byte >> 4) & 3) - 2) & 0xff
+        g = (g + ((byte >> 2) & 3) - 2) & 0xff
+        b = (b + (byte & 3) - 2) & 0xff
+      } else if (byte < 0xc0) {
+        const green = (byte & 0x3f) - 32
+        const others = bytes[from++]
+        r = (r + green - 8 + (others >> 4)) & 0xff
+        g = (g + green) & 0xff
+        b = (b + green - 8 + (others & 0xf)) & 0xff
+      } else {
+        r = bytes[from++]
+        g = bytes[from++]
+        b = bytes[from++]
+      }
+      pixel = 0xff000000 | (b << 16) | (g << 8) | r
+      seen[(r * 3 + g * 5 + b * 7 + 0xff * 11) & 63] = pixel
+    }
+    pixels[to++] = pixel
   }
-  const decoder = new ImageDecoder({ data, type: "image/png" })
-  try {
-    const { image } = await decoder.decode()
-    const { displayWidth: width, displayHeight: height } = image
-    const pixels = new Uint8ClampedArray(width * height * 4)
-    await image.copyTo(pixels, { format: "RGBA" })
-    image.close()
-    return new ImageData(pixels, width, height)
-  } finally {
-    decoder.close()
-  }
+  return new ImageData(new Uint8ClampedArray(pixels.buffer), width, height)
 }
 
 /**
  * Hands the pixels of a picture to `show`, which may not keep them. They come in memory that the app and the page share
- * where that is possible, and as a PNG elsewhere: an answer is copied on its way, which takes longer than drawing.
+ * where that is possible, and packed elsewhere: an answer is copied on its way, which takes longer than drawing.
  */
-async function receive(share: (id: number) => Promise<void>, png: () => Promise<ArrayBuffer>, show: Show) {
+async function receive(share: (id: number) => Promise<void>, packed: () => Promise<ArrayBuffer>, show: Show) {
   if (host) {
     const id = ++latestId
     const shown = new Promise<void>((resolve) =>
@@ -81,7 +96,7 @@ async function receive(share: (id: number) => Promise<void>, png: () => Promise<
       waiting.delete(id)
     }
   }
-  show(await decode(await png()))
+  show(unpack(await packed()))
 }
 
 export const showPagePicture = (paper_key: string, page: number, scale: number, show: Show) =>
@@ -94,7 +109,7 @@ export const showPagePicture = (paper_key: string, page: number, scale: number, 
 export const showRegionPicture = (paper_key: string, page: number, region: Bounds, scale: number, show: Show) =>
   receive(
     (id) => api.pdfRenderRegionShared(paper_key, page, region, scale, id),
-    async () => (await api.pdfRenderRegion(paper_key, page, region, scale)).arrayBuffer(),
+    () => api.pdfRegionPicture(paper_key, page, region, scale),
     show,
   )
 

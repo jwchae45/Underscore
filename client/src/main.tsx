@@ -2,7 +2,7 @@ import React from "react"
 import ReactDOM from "react-dom/client"
 import App from "./App"
 import "./index.css"
-import "@/i18n"
+import i18n from "@/i18n"
 import { loadAndApplyTheme, watchSystemTheme } from "@/lib/theme"
 import { AppDialogHost } from "@/components/app-dialog-host"
 import { getCurrentWindow } from "@tauri-apps/api/window"
@@ -32,10 +32,15 @@ if (printed) {
 } else {
   // The window closes when this is done, also when it fails.
   void getCurrentWindow().onCloseRequested(() => storeWhatIsWritten().catch(() => {}))
-  root.render(
-    <React.StrictMode>
-      <App />
-      <AppDialogHost />
-    </React.StrictMode>,
-  )
+  const render = () =>
+    root.render(
+      <React.StrictMode>
+        <App />
+        <AppDialogHost />
+      </React.StrictMode>,
+    )
+  // Text without its font is laid out with each of the fonts named after it, and WebKitGTK looks for every one of them
+  // again for each size and weight, which takes longer than this.
+  const { common, status, home } = i18n.getResourceBundle(i18n.language, "translation")
+  void document.fonts.load(`1em ${getComputedStyle(document.body).fontFamily}`, JSON.stringify([common, status, home])).then(render, render)
 }

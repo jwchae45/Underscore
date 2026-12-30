@@ -15,6 +15,7 @@ use std::sync::Arc;
 use std::time::SystemTime;
 use tokio::sync::OwnedRwLockReadGuard;
 
+use render::Drawn;
 pub use render::RenderedImage;
 pub use text::{Glyph, TextLine};
 
@@ -78,14 +79,14 @@ impl Picture {
 
 /// The pictures of pages used last, the newest first.
 #[derive(Default)]
-pub(crate) struct Pictures(VecDeque<(Picture, Arc<RenderedImage>)>);
+pub(crate) struct Pictures(VecDeque<(Picture, Arc<Vec<u8>>)>);
 
 impl Pictures {
     fn has(&self, picture: &Picture) -> bool {
         self.0.iter().any(|(kept, _)| kept == picture)
     }
 
-    fn take(&mut self, picture: &Picture) -> Option<Arc<RenderedImage>> {
+    fn take(&mut self, picture: &Picture) -> Option<Arc<Vec<u8>>> {
         let at = self.0.iter().position(|(kept, _)| kept == picture)?;
         let used = self.0.remove(at)?;
         let found = used.1.clone();
@@ -93,7 +94,7 @@ impl Pictures {
         Some(found)
     }
 
-    fn put(&mut self, picture: Picture, kept: Arc<RenderedImage>) {
+    fn put(&mut self, picture: Picture, kept: Arc<Vec<u8>>) {
         if !self.has(&picture) {
             self.0.truncate(KEPT_PICTURES - 1);
             self.0.push_front((picture, kept));
@@ -148,17 +149,34 @@ impl Pdf<'_> {
         scale: f64,
     ) -> Result<RenderedImage, CoreError> {
         let (path, _stays) = self.held_path(paper_key).await?;
+        let drawn = engine::with_document_at(path, scale, move |document| {
+            render::render_page(document, page, scale)
+        });
+        let drawn = drawn.await?;
+        on_thread(move || drawn.encode()).await
+    }
+
+    /// The same as a QOI. The last [`KEPT_PICTURES`] stay, so that a page is not drawn again when
+    /// it is scrolled back to.
+    pub async fn page_picture(
+        &self,
+        paper_key: &str,
+        page: i32,
+        scale: f64,
+    ) -> Result<Vec<u8>, CoreError> {
+        let (path, _stays) = self.held_path(paper_key).await?;
         let picture = Picture::of(&path, page, scale)?;
         let kept = self.core.pictures().take(&picture);
-        if let Some(image) = kept {
-            return Ok(RenderedImage::clone(&image));
+        if let Some(qoi) = kept {
+            return Ok(Vec::clone(&qoi));
         }
         let drawn = engine::with_document_at(path, scale, move |document| {
             render::render_page(document, page, scale)
         });
-        let image = drawn.await?.encode().await?;
-        self.core.pictures().put(picture, Arc::new(image.clone()));
-        Ok(image)
+        let drawn = drawn.await?;
+        let qoi = Arc::new(on_thread(move || drawn.pack()).await?);
+        self.core.pictures().put(picture, qoi.clone());
+        Ok(Vec::clone(&qoi))
     }
 
     /// Width and height in pixels of what [`Self::render_page_into`] draws.
@@ -190,11 +208,9 @@ impl Pdf<'_> {
     {
         let (path, _stays) = self.held_path(paper_key).await?;
         let kept = self.core.pictures().take(&Picture::of(&path, page, scale)?);
-        if let Some(image) = kept {
+        if let Some(qoi) = kept {
             return on_thread(move || {
-                let pixels = memory.as_mut();
-                render::require_size(pixels, image.width_px, image.height_px)?;
-                render::decode(&image.png, pixels)?;
+                render::unpack(&qoi, memory.as_mut())?;
                 Ok(memory)
             })
             .await;
@@ -223,8 +239,8 @@ impl Pdf<'_> {
             return Ok(());
         }
         let (width, height) = self.picture_size(paper_key, page, scale).await?;
-        let image = on_thread(move || render::encode(memory.as_ref(), width, height)).await?;
-        self.core.pictures().put(picture, Arc::new(image));
+        let qoi = on_thread(move || render::pack(memory.as_ref(), width, height)).await?;
+        self.core.pictures().put(picture, Arc::new(qoi));
         Ok(())
     }
 
@@ -236,12 +252,33 @@ impl Pdf<'_> {
         region: Bounds,
         scale: f64,
     ) -> Result<RenderedImage, CoreError> {
+        let drawn = self.drawn_region(paper_key, page, region, scale).await?;
+        on_thread(move || drawn.encode()).await
+    }
+
+    /// The same as a QOI.
+    pub async fn region_picture(
+        &self,
+        paper_key: &str,
+        page: i32,
+        region: Bounds,
+        scale: f64,
+    ) -> Result<Vec<u8>, CoreError> {
+        let drawn = self.drawn_region(paper_key, page, region, scale).await?;
+        on_thread(move || drawn.pack()).await
+    }
+
+    async fn drawn_region(
+        &self,
+        paper_key: &str,
+        page: i32,
+        region: Bounds,
+        scale: f64,
+    ) -> Result<Drawn, CoreError> {
         let (path, _stays) = self.held_path(paper_key).await?;
         engine::with_document_at(path, scale, move |document| {
             render::render_region(document, page, region, scale)
         })
-        .await?
-        .encode()
         .await
     }
 

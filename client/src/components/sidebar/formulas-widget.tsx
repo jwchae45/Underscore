@@ -1,9 +1,9 @@
 import { memo } from "react"
-import { Copy, Loader2 } from "lucide-react"
+import { Loader2 } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import { Failure } from "@/components/failure"
 import { Formula } from "@/components/formula"
-import { IconButton } from "@/components/ui/icon-button"
+import { CopyButton } from "@/components/ui/copy-button"
 import type { Formula as FoundFormula } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { useReaderStore } from "@/stores/reader-store"
@@ -43,9 +43,7 @@ const FormulaRow = memo(function FormulaRow({ page, formula: { bounds, latex } }
           <Formula latex={latex} isDisplay className="thin-scroll block overflow-x-auto overflow-y-hidden" />
         )}
       </button>
-      <IconButton size="row" label={t("formula.copy")} disabled={!latex} onClick={() => void navigator.clipboard.writeText(latex!)} className={TO_EDGE}>
-        <Copy />
-      </IconButton>
+      <CopyButton label={t("formula.copy")} text={latex} className={TO_EDGE} />
     </div>
   )
 })

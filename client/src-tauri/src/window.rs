@@ -30,6 +30,14 @@ pub fn open(app: &App, config_dir: &Path) -> tauri::Result<()> {
                 .background_color(Color(red, green, blue, u8::MAX))
                 .theme(look.theme);
         }
+        // WebKitGTK holds the app for half a second when it has to draw a window whose page process
+        // still starts, and that process waits for the app meanwhile.
+        #[cfg(target_os = "linux")]
+        {
+            window = window.visible(false).on_page_load(|window, _| {
+                let _ = window.show();
+            });
+        }
         window.build()?;
     }
     Ok(())

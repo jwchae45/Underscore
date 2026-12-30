@@ -76,7 +76,7 @@ interface Options {
   /** An area of a scanned page was drawn, to choose how it is read. */
   onCorrect: (e: MouseEvent, place: PageArea) => void
   /** The LaTeX of an area is wanted. */
-  onAskFormula: (place: PageArea) => void
+  onAskFormula: (place: PageArea | null) => void
   toDocument: (x: number, y: number) => Point
   scroller: RefObject<HTMLDivElement | null>
   column: RefObject<HTMLDivElement | null>
@@ -104,8 +104,10 @@ const onPage = (page: PageBox, { x, y }: Point): Point => ({ x: x - page.x, y: y
 const selectsText = (tool: Tool | null) => tool === null || tool === "text"
 
 /** The note that an event happened on. */
-const noteOf = ({ target }: { target: EventTarget }) =>
-  (target instanceof Element && target.closest<HTMLElement>("[data-note]")?.dataset.note) || null
+function markOf({ target }: { target: EventTarget }): string | null {
+  const mark = target instanceof Element ? target.closest<HTMLElement>("[data-note], [data-text-box]") : null
+  return mark?.dataset.note ?? mark?.dataset.textBox ?? null
+}
 
 /** Notes and toolbars lie over the pages, and what happens on them is not meant for the page below. */
 const isOverlay = ({ target }: { target: EventTarget }) =>
@@ -296,6 +298,7 @@ export function usePageGestures({
   function click(at: Point, count: number, opening: MouseEvent | null) {
     const { tool, selectHighlight, setFound } = reader.getState()
     setFound(null)
+    onAskFormula(null)
     const page = pageAt(metrics, at.y)
     const local = onPage(page, at)
     const cited = opening && citedAt(callouts, page.page, local)
@@ -328,9 +331,9 @@ export function usePageGestures({
     setCursor(cited || highlight ? "pointer" : isOverText ? "text" : undefined)
   }
 
-  function lookAway(note: string | null = null) {
+  function lookAway(mark: string | null = null) {
     pointer.current = null
-    reader.getState().point("paper", note)
+    reader.getState().point("paper", mark)
     setCited(null)
     setLink(null)
     setCursor(undefined)
@@ -409,7 +412,7 @@ export function usePageGestures({
 
   function onPointerMove(e: PointerEvent<HTMLDivElement>) {
     const current = drag.current
-    if (!current && isOverlay(e)) return lookAway(noteOf(e))
+    if (!current && isOverlay(e)) return lookAway(markOf(e))
     pointer.current = { x: e.clientX, y: e.clientY }
     if (current) {
       current.pointer = pointer.current

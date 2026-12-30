@@ -3,9 +3,9 @@
 use super::correction::{letter_of, likeliest, places, step_of, LetterModel, Step};
 use super::gpu::{self, Gpu};
 use super::model::{Folders, OcrModel};
+use super::resize::{resize, TRIANGLE};
 use crate::error::CoreError;
 use half::f16;
-use image::imageops::{resize, FilterType};
 use image::{GrayImage, Luma};
 use ort::environment::Environment;
 use ort::ep::CPU;
@@ -183,7 +183,12 @@ fn from_top_left(mut p: [Point; 4]) -> Corners {
 
 /// How dark a place between pixels is.
 fn shade(picture: &GrayImage, (x, y): Point) -> f32 {
-    let (left, top) = (x.floor(), y.floor());
+    // Without the call that `f32::floor` is on most processors.
+    let floor = |x: f32| {
+        let whole = x as i32 as f32;
+        whole - f32::from(u8::from(whole > x))
+    };
+    let (left, top) = (floor(x), floor(y));
     let (dx, dy) = (x - left, y - top);
     let at = |x: f32, y: f32| {
         let x = (x.max(0.0) as u32).min(picture.width() - 1);
@@ -284,7 +289,7 @@ impl Engine {
         let scale = (LOOKED_AT / width.max(height) as f32).min(1.0);
         let side = |length: u32| ((length as f32 * scale / STEP).round() * STEP).max(STEP) as u32;
         let (w, h) = (side(width), side(height));
-        let small = resize(picture, w, h, FilterType::Triangle);
+        let small = resize(picture, w, h, &TRIANGLE);
         let mut input = Vec::with_capacity(3 * small.len());
         for (mean, spread) in MEAN.into_iter().zip(SPREAD) {
             let shades = small
@@ -406,11 +411,8 @@ impl Seen {
         let mut centers: Vec<(char, f32, f32)> = Vec::new();
         let mut last = 0;
         for (at, row) in sure.chunks_exact(classes).enumerate() {
-            let best = |best: (usize, f32), (class, sure): (usize, &f32)| match *sure > best.1 {
-                true => (class, *sure),
-                false => best,
-            };
-            let (class, sure) = row.iter().enumerate().fold((0, f32::MIN), best);
+            let sure = largest(row);
+            let class = row.iter().position(|one| *one == sure).unwrap_or(0);
             if class != 0 && class != last {
                 centers.push((
                     letter_of(alphabet, class),
@@ -425,6 +427,19 @@ impl Seen {
         }
         self.letters = laid_out(&centers);
     }
+}
+
+/// In groups that the processor compares at once. There are thousands of classes at each step.
+fn largest(numbers: &[f32]) -> f32 {
+    let larger = |a: f32, b: f32| if b > a { b } else { a };
+    let (groups, rest) = numbers.as_chunks::<8>();
+    let mut most = [f32::MIN; 8];
+    for group in groups {
+        for (most, one) in most.iter_mut().zip(group) {
+            *most = larger(*most, *one);
+        }
+    }
+    most.iter().chain(rest).copied().fold(f32::MIN, larger)
 }
 
 /// Letters with their centers and how sure they are, each reaching half way to the next.

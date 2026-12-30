@@ -327,7 +327,7 @@ pub async fn project_close_tab(
 
 // ---- pdf ---------------------------------------------------------------------------------
 
-/// The page raster as raw PNG bytes (an `ArrayBuffer` on the JS side), so a page never
+/// The page raster as the bytes of a QOI (an `ArrayBuffer` on the JS side), so a page never
 /// crosses the bridge base64-encoded.
 #[tauri::command(rename_all = "snake_case")]
 pub async fn pdf_render_page(
@@ -336,12 +336,8 @@ pub async fn pdf_render_page(
     page: i32,
     scale: f64,
 ) -> Cmd<Response> {
-    let image = state
-        .core
-        .pdf()
-        .render_page(&paper_key, page, scale)
-        .await?;
-    Ok(Response::new(image.png))
+    let pdf = state.core.pdf();
+    Ok(Response::new(pdf.page_picture(&paper_key, page, scale).await?))
 }
 
 /// Draws a page into memory that the page of the window reads, and tells it by the event
@@ -386,7 +382,21 @@ pub async fn pdf_render_region(
     Ok(Response::new(image.png))
 }
 
-/// The same for a part of a page.
+/// As [`pdf_render_page`], for a part of a page.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn pdf_region_picture(
+    state: State<'_, AppState>,
+    paper_key: String,
+    page: i32,
+    region: Bounds,
+    scale: f64,
+) -> Cmd<Response> {
+    let pdf = state.core.pdf();
+    let picture = pdf.region_picture(&paper_key, page, region, scale);
+    Ok(Response::new(picture.await?))
+}
+
+/// As [`pdf_render_page_shared`], for a part of a page.
 #[cfg(windows)]
 #[tauri::command(rename_all = "snake_case")]
 pub async fn pdf_render_region_shared(
@@ -1508,6 +1518,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         #[cfg(windows)]
         pdf_render_region_shared,
         pdf_render_region,
+        pdf_region_picture,
         pdf_text_lines,
         read_texts,
         find_in_paper,

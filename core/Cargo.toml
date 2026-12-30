@@ -17,7 +17,7 @@ thiserror = "2"
 tokio = { version = "1", features = ["rt", "sync", "time", "macros", "io-util"] }
 sqlx = { version = "0.9", default-features = false, features = ["sqlite", "runtime-tokio"] }
 pdfium-render = { version = "=0.9.3", features = ["image_025", "thread_safe"] }
-image = { version = "0.25", default-features = false, features = ["png"] }
+image = { version = "0.25", default-features = false, features = ["png", "qoi"] }
 lopdf = { version = "=0.44.0", default-features = false }
 sha2 = "0.10"
 flate2 = "1"

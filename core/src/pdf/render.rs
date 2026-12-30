@@ -4,9 +4,11 @@ use super::engine::{page_of, pdf_err};
 use crate::error::CoreError;
 use crate::geometry::Bounds;
 use image::codecs::png::{CompressionType, FilterType, PngEncoder};
-use image::{DynamicImage, ExtendedColorType, GrayImage, ImageEncoder, ImageFormat, RgbaImage};
+use image::codecs::qoi::{QoiDecoder, QoiEncoder};
+use image::{ExtendedColorType, GrayImage, ImageDecoder, ImageEncoder, RgbaImage};
 use pdfium_render::prelude::*;
 use serde::{Deserialize, Serialize};
+use std::io::Cursor;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RenderedImage {
@@ -53,10 +55,12 @@ impl Drawn {
         })
     }
 
-    pub(crate) async fn encode(self) -> Result<RenderedImage, CoreError> {
-        tokio::task::spawn_blocking(move || encode(&self.pixels, self.width_px, self.height_px))
-            .await
-            .map_err(|e| CoreError::Pdf(format!("the PDF task failed: {e}")))?
+    pub(crate) fn encode(&self) -> Result<RenderedImage, CoreError> {
+        encode(&self.pixels, self.width_px, self.height_px)
+    }
+
+    pub(crate) fn pack(&self) -> Result<Vec<u8>, CoreError> {
+        pack(&self.pixels, self.width_px, self.height_px)
     }
 }
 
@@ -93,11 +97,7 @@ fn first_of_each<const BYTES: usize>(pixels: &[u8]) -> Vec<u8> {
 }
 
 /// A PNG of raw pixels, as they come from `draw`.
-pub(crate) fn encode(
-    pixels: &[u8],
-    width_px: u32,
-    height_px: u32,
-) -> Result<RenderedImage, CoreError> {
+fn encode(pixels: &[u8], width_px: u32, height_px: u32) -> Result<RenderedImage, CoreError> {
     // A page is drawn on white, so nothing of it shows through.
     // Without colour one byte says it all, and the picture gets to the screen in less time.
     let (pixels, color) = match has_color(pixels) {
@@ -115,21 +115,25 @@ pub(crate) fn encode(
     })
 }
 
-/// Fills `pixels` with what a PNG of [`encode`] holds.
-pub(crate) fn decode(png: &[u8], pixels: &mut [u8]) -> Result<(), CoreError> {
-    fn spread<const BYTES: usize>(from: &[u8], pixels: &mut [u8], color: fn(&[u8]) -> [u8; 3]) {
-        let pairs = pixels.chunks_exact_mut(PIXEL).zip(from.chunks_exact(BYTES));
-        pairs.for_each(|(pixel, from)| {
-            let [red, green, blue] = color(from);
-            pixel.copy_from_slice(&[red, green, blue, 255]);
-        });
-    }
-    let failed = |e: image::ImageError| CoreError::Pdf(e.to_string());
-    match image::load_from_memory_with_format(png, ImageFormat::Png).map_err(failed)? {
-        DynamicImage::ImageLuma8(gray) => spread::<1>(&gray, pixels, |p| [p[0]; 3]),
-        other => spread::<3>(&other.into_rgb8(), pixels, |p| [p[0], p[1], p[2]]),
-    }
-    Ok(())
+fn image_err(e: image::ImageError) -> CoreError {
+    CoreError::Pdf(e.to_string())
+}
+
+/// Raw pixels as a QOI, which is unpacked in a quarter of the time of a PNG and mostly smaller.
+pub(crate) fn pack(pixels: &[u8], width_px: u32, height_px: u32) -> Result<Vec<u8>, CoreError> {
+    let mut qoi = Vec::new();
+    QoiEncoder::new(&mut qoi)
+        .write_image(pixels, width_px, height_px, ExtendedColorType::Rgba8)
+        .map_err(image_err)?;
+    Ok(qoi)
+}
+
+/// Fills `pixels` with what [`pack`] was given. Fails with `InvalidInput` when they are not as many.
+pub(crate) fn unpack(qoi: &[u8], pixels: &mut [u8]) -> Result<(), CoreError> {
+    let decoder = QoiDecoder::new(Cursor::new(qoi)).map_err(image_err)?;
+    let (width, height) = decoder.dimensions();
+    require_size(pixels, width, height)?;
+    decoder.read_image(pixels).map_err(image_err)
 }
 
 /// Width and height in pixels of a page at `scale`, without reading the page.
@@ -145,7 +149,7 @@ pub(crate) fn picture_size(
     Ok((pixels(size.width()), pixels(size.height())))
 }
 
-pub(crate) fn require_size(pixels: &[u8], width: u32, height: u32) -> Result<(), CoreError> {
+fn require_size(pixels: &[u8], width: u32, height: u32) -> Result<(), CoreError> {
     if pixels.len() == width as usize * height as usize * PIXEL {
         return Ok(());
     }

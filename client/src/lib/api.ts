@@ -73,7 +73,7 @@ export const projectActivateTab = (project_id: string, tab_id: string) =>
 export const projectCloseTab = (project_id: string, tab_id: string) =>
   call<T.ProjectTab[]>("project_close_tab", { project_id, tab_id })
 
-/** A page as PNG. */
+/** A page as QOI. */
 export const pdfRenderPage = (paper_key: string, page: number, scale: number) =>
   call<ArrayBuffer>("pdf_render_page", { paper_key, page, scale })
 /** Answers when the picture was sent, which the event `sharedbufferreceived` brings with the same `id`. */
@@ -81,6 +81,10 @@ export const pdfRenderPageShared = (paper_key: string, page: number, scale: numb
   call<void>("pdf_render_page_shared", { paper_key, page, scale, id })
 export const pdfRenderRegionShared = (paper_key: string, page: number, region: T.Bounds, scale: number, id: number) =>
   call<void>("pdf_render_region_shared", { paper_key, page, region, scale, id })
+/** A part of a page as QOI. */
+export const pdfRegionPicture = (paper_key: string, page: number, region: T.Bounds, scale: number) =>
+  call<ArrayBuffer>("pdf_region_picture", { paper_key, page, region, scale })
+/** A part of a page as PNG. */
 export async function pdfRenderRegion(
   paper_key: string,
   page: number,

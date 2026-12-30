@@ -329,6 +329,7 @@ export function PdfViewer({ paper, place: left, onRest, palette, invert }: Props
     const view = scroller.current!
     const y = page.y + left.y
     view.scrollTop = y * scale - GUTTER
+    track()
     // Measuring the view may just have fitted the pages to it, which is drawn next and moves everything below the top.
     if (reader.getState().scale === scale) return
     const edge = view.getBoundingClientRect()
@@ -496,12 +497,14 @@ export function PdfViewer({ paper, place: left, onRest, palette, invert }: Props
   }
 
   const isTranslating = useTranslationStore((s) => s.isOn)
+  const isOnOverlay = ({ target }: PointerEvent) => target instanceof Element && target.closest("[data-overlay]") !== null
+  /** Text of a card can be selected to beyond its edge. */
+  const wasPressedOnOverlay = useRef(false)
   const onRelease = useRef((_: PointerEvent) => {})
   onRelease.current = (e) => {
     const { place, translate, close } = useTranslationStore.getState()
-    const isOnOverlay = e.target instanceof Element && e.target.closest("[data-overlay]")
     // While it is dragged, the pointer belongs to what scrolls and not to a page.
-    if (e.button !== 0 || isOnOverlay || !scroller.current?.contains(e.target as Node)) return
+    if (e.button !== 0 || isOnOverlay(e) || wasPressedOnOverlay.current || !scroller.current?.contains(e.target as Node)) return
     if (!selection) return place ? close() : undefined
     const printed = [...texts].sort(([a], [b]) => a - b).flatMap(([page, text]) => printedOn(page, text, selection).map((line) => ({ page, ...line })))
     if (printed.length === 0) return
@@ -518,8 +521,13 @@ export function PdfViewer({ paper, place: left, onRest, palette, invert }: Props
     if (!isTranslating) return
     // After the handlers of the page, which finish the selection.
     const release = (e: PointerEvent) => void setTimeout(() => onRelease.current(e))
+    const press = (e: PointerEvent) => void (wasPressedOnOverlay.current = isOnOverlay(e))
+    window.addEventListener("pointerdown", press, true)
     window.addEventListener("pointerup", release)
-    return () => window.removeEventListener("pointerup", release)
+    return () => {
+      window.removeEventListener("pointerdown", press, true)
+      window.removeEventListener("pointerup", release)
+    }
   }, [isTranslating])
 
   function copy(e: React.ClipboardEvent) {

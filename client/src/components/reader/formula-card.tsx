@@ -1,8 +1,9 @@
 import { useEffect, useState, type RefObject } from "react"
 import { useTranslation } from "react-i18next"
-import { Check, Copy, Loader2, X } from "lucide-react"
+import { Loader2, X } from "lucide-react"
 import { Failure } from "@/components/failure"
 import { Formula } from "@/components/formula"
+import { CopyButton, useCopy } from "@/components/ui/copy-button"
 import { IconButton } from "@/components/ui/icon-button"
 import type { PageArea } from "@/lib/types"
 import { useReaderStore } from "@/stores/reader-store"
@@ -27,13 +28,9 @@ export function FormulaCard({ asked: { page, area }, metrics, scale, scroller, o
   const { t } = useTranslation()
   const readFormula = useReaderStore((s) => s.readFormula)
   const [latex, setLatex] = useState<string | null>(null)
-  const [isCopied, setCopied] = useState(false)
+  const copier = useCopy()
+  const { isCopied, copy } = copier
   const [error, setError] = useState<unknown>(null)
-
-  async function copy(text: string) {
-    await navigator.clipboard.writeText(text)
-    setCopied(true)
-  }
 
   useEffect(() => {
     let isCurrent = true
@@ -47,7 +44,7 @@ export function FormulaCard({ asked: { page, area }, metrics, scale, scroller, o
     return () => {
       isCurrent = false
     }
-  }, [page, area, readFormula])
+  }, [page, area, readFormula, copy])
 
   const at = inColumn(metrics.pages[page - 1], area)
   return (
@@ -61,9 +58,7 @@ export function FormulaCard({ asked: { page, area }, metrics, scale, scroller, o
     >
       <div className="flex items-center gap-1">
         <span className="min-w-0 flex-1 font-medium">{isCopied ? t("formula.copied") : t("formula.title")}</span>
-        <IconButton size="row" label={t("formula.copy")} disabled={!latex} onClick={() => latex && void copy(latex)}>
-          {isCopied ? <Check /> : <Copy />}
-        </IconButton>
+        <CopyButton label={t("formula.copy")} text={latex} copier={copier} />
         <IconButton size="row" label={t("common.close")} onClick={onClose}>
           <X />
         </IconButton>

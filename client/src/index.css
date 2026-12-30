@@ -2,17 +2,11 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "katex/dist/katex.min.css";
+/* The browser looks in the faces declared last first. */
+@import "./assets/fonts/pretendard/whole.css";
+@import "./assets/fonts/pretendard/pretendardvariable-dynamic-subset.css";
 
 @custom-variant dark (&:is(.dark *));
-
-/* Pretendard Variable: Latin plus every composed Hangul syllable, one variable file. */
-@font-face {
-  font-family: "Pretendard Variable";
-  font-weight: 45 930;
-  font-style: normal;
-  font-display: swap;
-  src: url("./assets/fonts/pretendard/PretendardVariable.woff2") format("woff2");
-}
 
 /* A note is laid out in points, so nothing in it may follow the interface zoom. */
 .note-markdown :is(h1, h2, h3, h4, h5, h6) { margin: 0.3em 0 0.2em; font-weight: 600; line-height: 1.25; }
