@@ -22,6 +22,9 @@ export type ReferenceActions = {
 }
 
 interface Props {
+  index: number
+  /** Takes the element of the row, whose height the list needs. */
+  measure: (row: HTMLElement | null) => void
   reference: ProjectReference
   /** In how many places it is cited in what the list is about. */
   placeCount: number
@@ -33,12 +36,14 @@ interface Props {
   actions: ReferenceActions
 }
 
-export const ReferenceRow = memo(function ReferenceRow({ reference: ref, placeCount, foundAt, isPointed, links, actions }: Props) {
+export const ReferenceRow = memo(function ReferenceRow({ index, measure, reference: ref, placeCount, foundAt, isPointed, links, actions }: Props) {
   const { t } = useTranslation()
   const point = useReaderStore((s) => s.point)
   const kind = kindLabel(ref)
   return (
     <div
+      ref={measure}
+      data-index={index}
       onPointerEnter={() => point("list", ref.id)}
       onPointerLeave={() => point("list", null)}
       onContextMenu={(e) => openMenu(e, actions.menuOf(ref))}

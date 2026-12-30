@@ -1,4 +1,4 @@
-import type { ReactNode } from "react"
+import type { ReactNode, Ref } from "react"
 import { useTranslation } from "react-i18next"
 import { Plus } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -12,11 +12,13 @@ interface Props {
   add?: ReactNode
   /** What chooses a part of the list, below that. */
   filter?: ReactNode
+  /** What the list scrolls in. */
+  scroller?: Ref<HTMLDivElement>
   children: ReactNode
 }
 
 /** The title of a widget, which stays, above its list, which scrolls. */
-export function WidgetFrame({ widget, actions, add, filter, children }: Props) {
+export function WidgetFrame({ widget, actions, add, filter, scroller, children }: Props) {
   const { t } = useTranslation()
   return (
     <section className="flex h-full flex-col">
@@ -26,7 +28,7 @@ export function WidgetFrame({ widget, actions, add, filter, children }: Props) {
       </header>
       {add && <div className="shrink-0 px-4 pb-3">{add}</div>}
       {filter && <div className="shrink-0 px-4 pb-3">{filter}</div>}
-      <div className="thin-scroll min-h-0 flex-1 overflow-y-auto pb-4">{children}</div>
+      <div ref={scroller} className="thin-scroll min-h-0 flex-1 overflow-y-auto pb-4">{children}</div>
     </section>
   )
 }

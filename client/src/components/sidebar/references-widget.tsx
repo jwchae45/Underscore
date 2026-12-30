@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import { Copy, EyeOff, Eye, FileText, Pencil } from "lucide-react"
 import { OpenPaperIcon } from "@/lib/icons"
 import { SEPARATOR, type MenuEntry } from "@/stores/context-menu-store"
 import { IconButton } from "@/components/ui/icon-button"
+import { useLongList } from "@/hooks/use-long-list"
 import { useSteady } from "@/hooks/use-steady"
 import * as api from "@/lib/api"
 import type { CitationLocation, PaperLinks, ProjectReference } from "@/lib/types"
@@ -19,6 +20,28 @@ import { ReferenceRow, type ReferenceActions } from "./reference-row"
 import { AddButton, EmptyWidget, WidgetFrame } from "./widget-frame"
 
 const NO_PLACES: CitationLocation[] = []
+/** A row whose title takes two lines, until it is measured. */
+const USUAL_ROW_PX = 116
+
+interface ListProps {
+  scroller: HTMLElement | null
+  references: ProjectReference[]
+  children: (reference: ProjectReference, row: { index: number; measure: (row: HTMLElement | null) => void }) => ReactNode
+}
+
+function ReferenceList({ scroller, references, children }: ListProps) {
+  const { list, indexes, measure, style } = useLongList<HTMLDivElement>({
+    scroller,
+    count: references.length,
+    keyOf: (index) => references[index].id,
+    usualRow: USUAL_ROW_PX,
+  })
+  return (
+    <div ref={list} style={style}>
+      {indexes.map((index) => children(references[index], { index, measure }))}
+    </div>
+  )
+}
 
 export function ReferencesWidget() {
   const { t } = useTranslation()
@@ -40,6 +63,7 @@ export function ReferencesWidget() {
   const [editing, setEditing] = useState<ProjectReference | null | "new">(null)
   const [heldKeys, setHeldKeys] = useState<string[]>([])
   const [links, setLinks] = useState<Record<string, PaperLinks>>({})
+  const [scroller, setScroller] = useState<HTMLElement | null>(null)
 
   useEffect(() => {
     if (!paper || !projectId || paper.pages.length === 0) return
@@ -150,6 +174,7 @@ export function ReferencesWidget() {
   return (
     <WidgetFrame
       widget="references"
+      scroller={setScroller}
       add={<AddButton label={t("references.add")} isDisabled={!paper.extraction} onClick={() => setEditing("new")} />}
       actions={
         <>
@@ -175,17 +200,20 @@ export function ReferencesWidget() {
       ) : (
         shown.length === 0 && isRead && <EmptyWidget>{t(nothing)}</EmptyWidget>
       )}
-      {shown.map((ref) => (
-        <ReferenceRow
-          key={ref.id}
-          reference={ref}
-          placeCount={placesOf(ref).length}
-          foundAt={foundIn(ref, placesOf(ref))}
-          isPointed={pointedId === ref.id || found?.referenceId === ref.id}
-          links={links[ref.id]}
-          actions={actions}
-        />
-      ))}
+      <ReferenceList key={scope} scroller={scroller} references={shown}>
+        {(ref, row) => (
+          <ReferenceRow
+            key={ref.id}
+            {...row}
+            reference={ref}
+            placeCount={placesOf(ref).length}
+            foundAt={foundIn(ref, placesOf(ref))}
+            isPointed={pointedId === ref.id || found?.referenceId === ref.id}
+            links={links[ref.id]}
+            actions={actions}
+          />
+        )}
+      </ReferenceList>
       {editing && (
         <ReferenceEditDialog
           reference={editing === "new" ? null : editing}

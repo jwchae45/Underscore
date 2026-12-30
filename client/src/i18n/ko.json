@@ -282,7 +282,8 @@
     "zoomOut": "축소",
     "zoomLevel": "배율",
     "fitWidth": "폭 맞춤",
-    "invert": "논문 색상 반전"
+    "invert": "논문 색상 반전",
+    "scanProgress": "스캔 {{read}} / {{all}}쪽 읽는 중"
   },
   "tools": {
     "textbox": "텍스트 상자",

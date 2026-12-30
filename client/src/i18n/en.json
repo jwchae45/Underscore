@@ -293,7 +293,8 @@
     "zoomOut": "Zoom out",
     "zoomLevel": "Zoom",
     "fitWidth": "Fit width",
-    "invert": "Invert paper colors"
+    "invert": "Invert paper colors",
+    "scanProgress": "Reading the scan, {{read}} of {{all}} pages"
   },
   "tools": {
     "textbox": "Text box",

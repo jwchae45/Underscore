@@ -160,7 +160,7 @@ export function FindBar() {
     const jump = ++lastJump.current
     if (!paperKey || !place) return
     const bounds = isLatex ? [formulasOn(place.page)[place.nth].bounds] : (await api.findOnPage(paperKey, text, place.page))[place.nth]
-    if (jump === lastJump.current && bounds) reader.getState().jumpTo({ page: place.page, ...union(bounds), align: "center" })
+    if (jump === lastJump.current && bounds) reader.getState().jumpTo({ page: place.page, ...union(bounds), align: "center", isStep: true })
   }
 
   function showPassage(text: string, passages: Passage[], index: number) {
@@ -169,7 +169,7 @@ export function FindBar() {
     const counts = Array.from({ length: pageCount }, (_, i) => onPage(i + 1).length)
     const current = passage ? { page: passage.page, nth: onPage(passage.page).indexOf(passage) } : null
     setMatches({ text, counts, kind: "meaning", passages, current })
-    if (passage) reader.getState().jumpTo({ page: passage.page, ...union(passage.bounds), align: "center" })
+    if (passage) reader.getState().jumpTo({ page: passage.page, ...union(passage.bounds), align: "center", isStep: true })
   }
 
   function step(by: number) {

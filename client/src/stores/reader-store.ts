@@ -66,6 +66,8 @@ export interface JumpTarget {
   h?: number
   /** To the top of the view when it is absent. The nearest does not move what is seen already. */
   align?: "center" | "nearest"
+  /** One of many in a row, as when a search goes from one match to the next. */
+  isStep?: boolean
 }
 
 /** A height of a page, in points. */

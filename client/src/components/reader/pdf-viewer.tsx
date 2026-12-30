@@ -9,6 +9,7 @@ import type { CitationLocation, Highlight, PageArea, Palette, PaperView, Point, 
 import { highlightMenu } from "@/lib/mark-menus"
 import { outputsOf } from "@/lib/extraction"
 import { cn } from "@/lib/utils"
+import { keepPlace, takePlace } from "@/lib/way-back"
 import { useAppStore, type CitedAs } from "@/stores/app-store"
 import { openMenu, SEPARATOR, type MenuEntry } from "@/stores/context-menu-store"
 import { MAX_SCALE, MIN_SCALE, usePane, usePaneStore, useReader, useReaderStore, ZOOM_STEP, type JumpTarget, type Place } from "@/stores/reader-store"
@@ -60,6 +61,10 @@ const ZOOM_KEYS: Record<string, number | ((scale: number) => number)> = {
   "-": (scale) => scale / ZOOM_STEP,
   "0": 1,
 }
+/** With Alt held. */
+const WAY_KEYS: Record<string, "back" | "ahead"> = { ArrowLeft: "back", ArrowRight: "ahead" }
+/** The buttons at the side of a mouse. */
+const WAY_BUTTONS: Record<number, "back" | "ahead"> = { 3: "back", 4: "ahead" }
 const NO_HIGHLIGHTS: Highlight[] = []
 
 const citedAs = ({ cited, raw_string }: Reference): CitedAs => ({
@@ -358,7 +363,7 @@ export function PdfViewer({ paper, place: left, onRest, palette, invert }: Props
     }
   }, [reader, onRest])
 
-  function goTo({ page, x, y, w, h = 0, align }: JumpTarget) {
+  function goTo({ page, x, y, w, h = 0, align, isStep }: JumpTarget) {
     const view = scroller.current!
     const origin = page === undefined ? { x: 0, y: 0 } : metrics.pages[page - 1]
     const from = view.getBoundingClientRect()
@@ -375,11 +380,48 @@ export function PdfViewer({ paper, place: left, onRest, palette, invert }: Props
       const end = start + w * scale + 2 * GUTTER - view.clientWidth
       left = start < 0 ? start : Math.max(0, Math.min(start, end))
     }
+    const within = (by: number, at: number, most: number) => Math.max(-at, Math.min(by, most - at))
+    const down = within(top, view.scrollTop, view.scrollHeight - view.clientHeight)
+    const right = within(left, view.scrollLeft, view.scrollWidth - view.clientWidth)
+    if (Math.abs(down) < 1 && Math.abs(right) < 1) return
+    const before = placeOfView()
+    const now = toDocument(from.left, from.top)
+    landing.current = { x: now.x + right / scale, y: now.y + down / scale }
+    keepPlace(tabId, before, landing.current, isStep)
     view.scrollBy({ top, left, behavior: "smooth" })
   }
   useEffect(() => {
     if (jump) goTo(jump)
   }, [jump])
+
+  const tabId = useReaderStore((s) => s.tabId) ?? paper.paper_key
+  /** Where a jump that is still on its way will end. */
+  const landing = useRef<Point | null>(null)
+  function placeOfView(): Point {
+    const { left, top } = scroller.current!.getBoundingClientRect()
+    return landing.current ?? toDocument(left, top)
+  }
+  const goAlong = useRef((_: "back" | "ahead") => {})
+  goAlong.current = (direction) => {
+    const to = takePlace(tabId, direction, placeOfView())
+    if (!to) return
+    landing.current = null
+    const view = scroller.current!
+    const { left, top } = view.getBoundingClientRect()
+    const now = toDocument(left, top)
+    // WebKitGTK cuts the fraction off, which would move the place by a pixel each time.
+    const by = { left: Math.round((to.x - now.x) * scale), top: Math.round((to.y - now.y) * scale) }
+    view.scrollBy({ ...by, behavior: "instant" })
+  }
+  useEffect(() => {
+    const view = scroller.current!
+    const arrive = () => {
+      landing.current = null
+    }
+    const events = ["scrollend", "wheel", "pointerdown", "keydown"]
+    events.forEach((event) => view.addEventListener(event, arrive, { passive: true }))
+    return () => events.forEach((event) => view.removeEventListener(event, arrive))
+  }, [])
 
   const selected = [...highlights.values()].flat().find((h) => h.id === selectedId) ?? null
   // Also one of a color that is hidden.
@@ -425,6 +467,28 @@ export function PdfViewer({ paper, place: left, onRest, palette, invert }: Props
     window.addEventListener("keydown", onKeyDown)
     return () => window.removeEventListener("keydown", onKeyDown)
   }, [selected, isFocused])
+  useEffect(() => {
+    if (!isFocused) return
+    const isAway = () => document.querySelector("[role=dialog]") || scroller.current?.closest("[inert]")
+    function onKeyDown(e: KeyboardEvent) {
+      const direction = WAY_KEYS[e.key]
+      if (!direction || !e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || isTextInput(e.target) || isAway()) return
+      e.preventDefault()
+      goAlong.current(direction)
+    }
+    function onMouseUp(e: MouseEvent) {
+      const direction = WAY_BUTTONS[e.button]
+      if (!direction || isAway()) return
+      e.preventDefault()
+      goAlong.current(direction)
+    }
+    window.addEventListener("keydown", onKeyDown)
+    window.addEventListener("mouseup", onMouseUp)
+    return () => {
+      window.removeEventListener("keydown", onKeyDown)
+      window.removeEventListener("mouseup", onMouseUp)
+    }
+  }, [isFocused])
 
   function textOf(range: TextRange): string {
     const printed = [...texts].sort(([a], [b]) => a - b).flatMap(([page, text]) => printedOn(page, text, range))

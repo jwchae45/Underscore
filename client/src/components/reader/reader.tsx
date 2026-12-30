@@ -12,6 +12,7 @@ import { PaneProvider, usePaneStore, useReaderStore, type Pane, type Place } fro
 import { DropPlaces } from "./drop-places"
 import { FindBar } from "./find-bar"
 import { PdfViewer } from "./pdf-viewer"
+import { ScanProgress } from "./scan-progress"
 
 /** One paper, or two next to each other. */
 export function Reader({ project }: { project: Project }) {
@@ -120,14 +121,17 @@ function Paper({ project, tab }: { project: Project; tab: ProjectTab | undefined
   return (
     <div className="relative h-full">
       {paper ? (
-        <PdfViewer
-          key={shownTabId}
-          paper={paper}
-          place={tab?.place ?? null}
-          onRest={onRest}
-          palette={settings.palette}
-          invert={isPaperInverted(settings)}
-        />
+        <>
+          <PdfViewer
+            key={shownTabId}
+            paper={paper}
+            place={tab?.place ?? null}
+            onRest={onRest}
+            palette={settings.palette}
+            invert={isPaperInverted(settings)}
+          />
+          <ScanProgress />
+        </>
       ) : loadError === null ? (
         <div className="flex h-full items-center justify-center gap-2 text-body text-muted-foreground">
           <Loader2 className="size-icon animate-spin" />
