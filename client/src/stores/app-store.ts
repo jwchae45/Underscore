@@ -1,4 +1,5 @@
 import { create } from "zustand"
+import type { SetupStep } from "@/components/setup/setup-frame"
 import { hasRoomForTwo, usePaneStore, type Pane } from "./reader-store"
 import { isKeptLeft, paneForNew } from "./tab-groups"
 import * as api from "@/lib/api"
@@ -61,7 +62,8 @@ interface AppState {
   keysStored: number
   contentsOpen: boolean
   rightPanel: WidgetId | null
-  setupOpen: boolean
+  /** The step that the setup opens with; null while it is closed. */
+  setupFrom: SetupStep | null
   settingsSection: SettingsSection | null
   ingestOpen: boolean
   exportOpen: boolean
@@ -115,7 +117,8 @@ interface AppState {
   dismiss: (opening: Opening) => void
   setContentsOpen: (open: boolean) => void
   setRightPanel: (panel: WidgetId | null) => void
-  setSetupOpen: (open: boolean) => void
+  openSetup: (from: SetupStep) => void
+  closeSetup: () => void
   openSettings: (section?: SettingsSection) => void
   closeSettings: () => void
   setIngestOpen: (open: boolean) => void
@@ -162,7 +165,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   keysStored: 0,
   contentsOpen: prefs.contentsOpen,
   rightPanel: prefs.rightPanel,
-  setupOpen: false,
+  setupFrom: null,
   settingsSection: null,
   ingestOpen: false,
   exportOpen: false,
@@ -362,7 +365,8 @@ export const useAppStore = create<AppState>((set, get) => ({
     savePrefs({ rightPanel })
     set({ rightPanel })
   },
-  setSetupOpen: (setupOpen) => set({ setupOpen }),
+  openSetup: (setupFrom) => set({ setupFrom }),
+  closeSetup: () => set({ setupFrom: null }),
   openSettings: (section = "general") => {
     if (get().settings) set({ settingsSection: section, ingestOpen: false, exportOpen: false })
   },

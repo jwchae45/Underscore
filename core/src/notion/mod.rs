@@ -27,7 +27,8 @@ const STORAGE: &str = "storage";
 const WORKSPACES: &str = "notion_workspaces";
 /// The most of a name or a title that Notion takes.
 const LONGEST_TEXT: usize = 2000;
-const LONGEST_OPTION: usize = 100;
+/// The same for an option and a file.
+const LONGEST_NAME: usize = 100;
 /// What Notion calls the states of a new status, but for `Done`, which the app has too.
 const OF_NOTION: [&str; 2] = ["Not started", "In progress"];
 
@@ -248,7 +249,7 @@ fn cut(text: &str, longest: usize) -> String {
 
 /// Notion takes no comma in an option.
 fn option(name: &str) -> Value {
-    json!({ "name": cut(&name.replace(',', " "), LONGEST_OPTION) })
+    json!({ "name": cut(&name.replace(',', " "), LONGEST_NAME) })
 }
 
 impl Notion<'_> {
@@ -678,7 +679,8 @@ impl Notion<'_> {
                     .await
                     .map_err(|e| CoreError::Io(e.to_string()))??
                 };
-                let name = format!("{}.pdf", cut(&file_name(&paper.title), LONGEST_OPTION));
+                let longest = LONGEST_NAME - ".pdf".len();
+                let name = format!("{}.pdf", cut(&file_name(&paper.title), longest));
                 let upload = api.upload(&name, &bytes, report).await?;
                 written[&connection.columns[&Field::File]] = json!({ "files": [
                     { "type": "file_upload", "file_upload": { "id": upload }, "name": name }

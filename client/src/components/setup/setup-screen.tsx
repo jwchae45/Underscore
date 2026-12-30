@@ -6,6 +6,7 @@ import { draftOf, storeDraft, type DraftProps } from "@/components/settings/sett
 import { InvertField, ThemeField, ZoomField } from "@/components/settings/sections/interface-fields"
 import { PaletteField } from "@/components/settings/sections/palette-field"
 import { FetchedModel, ScanModels, TaskModels } from "@/components/settings/sections/scans-section"
+import { PapersFolderSection } from "@/components/settings/sections/papers-folder-section"
 import { useFetching } from "@/components/settings/sections/use-fetching"
 import { Button } from "@/components/ui/button"
 import * as api from "@/lib/api"
@@ -23,14 +24,15 @@ const KEY_PAGES = {
 }
 
 /** What the user may set before the first paper, one thing after the other. Every step can be left as it is. */
-export function SetupScreen() {
+export function SetupScreen({ from }: { from: SetupStep }) {
   const { t } = useTranslation()
   const settings = useSettings()
   const setSettings = useAppStore((s) => s.setSettings)
-  const setSetupOpen = useAppStore((s) => s.setSetupOpen)
-  const [step, setStep] = useState<SetupStep>("look")
+  const closeSetup = useAppStore((s) => s.closeSetup)
+  const [step, setStep] = useState<SetupStep>(from)
   const [draft, setDraft] = useState(() => draftOf(settings))
   const [error, setError] = useState<unknown>(null)
+  const [isMoving, setMoving] = useState(false)
   const at = SETUP_STEPS.indexOf(step)
   const isLast = at === SETUP_STEPS.length - 1
 
@@ -47,7 +49,7 @@ export function SetupScreen() {
     setError(null)
     try {
       setSettings(await storeDraft(draft))
-      if (next === null) setSetupOpen(false)
+      if (next === null) closeSetup()
       else setStep(next)
     } catch (err) {
       setError(err)
@@ -55,50 +57,57 @@ export function SetupScreen() {
   }
 
   return (
-    <SetupFrame
-      step={step}
-      onOpen={(step) => void leaveTo(step)}
-      title={t(STEP_NAMES[step])}
-      about={step === "services" || step === "models" ? t(`setup.about.${step}`) : undefined}
-      footer={
-        <>
-          {step !== "look" && (
-            <Button variant="outline" onClick={() => void leaveTo(SETUP_STEPS[at - 1])}>
-              {t("setup.back")}
-            </Button>
-          )}
-          <div className="flex-1" />
-          {!isLast && (
-            <Button variant="ghost" onClick={() => void leaveTo(null)}>
-              {t("setup.skip")}
-            </Button>
-          )}
-          <Button onClick={() => void leaveTo(isLast ? null : SETUP_STEPS[at + 1])}>{isLast ? t("setup.start") : t("setup.next")}</Button>
-        </>
-      }
-    >
-      {step === "look" && (
-        <div className="space-y-6">
-          <div className="flex flex-wrap items-end gap-x-10 gap-y-6">
-            <ThemeField {...draftProps} />
-            <ZoomField {...draftProps} />
-            <div className="flex h-target items-center">
-              <InvertField {...draftProps} />
-            </div>
+    <div className="h-full" inert={isMoving}>
+      <SetupFrame
+        step={step}
+        onOpen={(step) => void leaveTo(step)}
+        title={t(step === "folder" ? "folder.title" : STEP_NAMES[step])}
+        about={step === "folder" ? t("folder.description") : step === "services" || step === "models" ? t(`setup.about.${step}`) : undefined}
+        footer={
+          <>
+            {at > 0 && (
+              <Button variant="outline" onClick={() => void leaveTo(SETUP_STEPS[at - 1])}>
+                {t("setup.back")}
+              </Button>
+            )}
+            <div className="flex-1" />
+            {!isLast && (
+              <Button variant="ghost" onClick={() => void leaveTo(null)}>
+                {t("setup.skip")}
+              </Button>
+            )}
+            <Button onClick={() => void leaveTo(isLast ? null : SETUP_STEPS[at + 1])}>{isLast ? t("setup.start") : t("setup.next")}</Button>
+          </>
+        }
+      >
+        {step === "folder" && (
+          <div className="space-y-6">
+            <PapersFolderSection onMoving={setMoving} />
           </div>
-          <LookPreview theme={resolvedTheme(draft.theme)} isInverted={draft.paperInverted} />
-        </div>
-      )}
-      {step === "palette" && (
-        <div className="space-y-6">
-          <PaletteField {...draftProps} isNamed={false} />
-          <PalettePreview palette={draft.palette} />
-        </div>
-      )}
-      {step === "services" && <Services />}
-      {step === "models" && <Models />}
-      {error !== null && <Failure error={error} className="mt-6 text-body" />}
-    </SetupFrame>
+        )}
+        {step === "look" && (
+          <div className="space-y-6">
+            <div className="flex flex-wrap items-end gap-x-10 gap-y-6">
+              <ThemeField {...draftProps} />
+              <ZoomField {...draftProps} />
+              <div className="flex h-target items-center">
+                <InvertField {...draftProps} />
+              </div>
+            </div>
+            <LookPreview theme={resolvedTheme(draft.theme)} isInverted={draft.paperInverted} />
+          </div>
+        )}
+        {step === "palette" && (
+          <div className="space-y-6">
+            <PaletteField {...draftProps} isNamed={false} />
+            <PalettePreview palette={draft.palette} />
+          </div>
+        )}
+        {step === "services" && <Services />}
+        {step === "models" && <Models />}
+        {error !== null && <Failure error={error} className="mt-6 text-body" />}
+      </SetupFrame>
+    </div>
   )
 }
 

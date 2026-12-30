@@ -44,10 +44,10 @@ function applyDocumentZoom(level: number) {
 
 function Screen() {
   const project = useAppStore((s) => s.project)
-  const setupOpen = useAppStore((s) => s.setupOpen)
+  const setupFrom = useAppStore((s) => s.setupFrom)
   const isHeadless = useAppStore((s) => s.isHeadless)
   if (isHeadless) return <McpScreen />
-  if (setupOpen) return <SetupScreen />
+  if (setupFrom) return <SetupScreen from={setupFrom} />
   return project ? <OpenedProject project={project} /> : <HomeScreen />
 }
 

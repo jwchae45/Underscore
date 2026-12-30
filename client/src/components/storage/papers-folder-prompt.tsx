@@ -12,7 +12,7 @@ import { FolderPicker } from "./folder-picker"
 export function PapersFolderPrompt({ location }: { location: Exclude<Location, { state: "ready" }> }) {
   const { t } = useTranslation()
   const refreshLocation = useAppStore((s) => s.refreshLocation)
-  const setSetupOpen = useAppStore((s) => s.setSetupOpen)
+  const openSetup = useAppStore((s) => s.openSetup)
   const [error, setError] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
 
@@ -31,7 +31,7 @@ export function PapersFolderPrompt({ location }: { location: Exclude<Location, {
 
   async function useFolder(path: string) {
     await api.choosePapersFolder(path)
-    setSetupOpen(true)
+    openSetup("look")
     await refreshLocation()
   }
 

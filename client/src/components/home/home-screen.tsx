@@ -58,6 +58,7 @@ export function HomeScreen() {
   const isModelStale = useAppStore(isFormulaModelStale)
   const adding = useAddingStore((s) => s.adding)
   const failed = adding.filter(({ state }) => state === "failed").length
+  const isAdding = adding.some(isPending)
   const openSettings = useAppStore((s) => s.openSettings)
   const [tagIds, setTagIds] = useState(loadPrefs().tagIds)
   const [order, setOrder] = useState(loadPrefs().projectOrder)
@@ -191,10 +192,10 @@ export function HomeScreen() {
               {t("scans.fetchAgain")}
             </Button>
           )}
-          {adding.length > 0 && (
+          {(isAdding || failed > 0) && (
             <Button variant="outline" onClick={() => setIngestOpen(true)}>
-              {adding.some(isPending) ? <Loader2 className="animate-spin" /> : <CircleAlert className="text-destructive" />}
-              {adding.some(isPending)
+              {isAdding ? <Loader2 className="animate-spin" /> : <CircleAlert className="text-destructive" />}
+              {isAdding
                 ? t("ingest.adding", { done: adding.filter((one) => !isPending(one)).length, all: adding.length })
                 : t("ingest.notAdded", { count: failed })}
             </Button>

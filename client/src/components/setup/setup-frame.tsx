@@ -43,8 +43,7 @@ export function SetupFrame({ step, onOpen, title, about, children, footer }: Pro
               <button
                 type="button"
                 aria-current={name === step ? "step" : undefined}
-                // The folder is chosen by then, and moved in the settings.
-                disabled={!onOpen || name === "folder"}
+                disabled={!onOpen}
                 onClick={() => onOpen?.(name)}
                 className={cn(
                   "flex h-target w-full items-center gap-3 rounded-md px-3 text-left text-body outline-none focus-visible:ring-2 focus-visible:ring-ring",

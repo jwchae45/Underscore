@@ -5,13 +5,13 @@ import { useAppStore } from "@/stores/app-store"
 export function DeveloperSection() {
   const { t } = useTranslation()
   const closeSettings = useAppStore((s) => s.closeSettings)
-  const setSetupOpen = useAppStore((s) => s.setSetupOpen)
+  const openSetup = useAppStore((s) => s.openSetup)
   return (
     <Button
       variant="outline"
       onClick={() => {
         closeSettings()
-        setSetupOpen(true)
+        openSetup("folder")
       }}
     >
       {t("settings.developer.showSetup")}
