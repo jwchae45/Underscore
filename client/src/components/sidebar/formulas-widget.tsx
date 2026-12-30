@@ -1,14 +1,18 @@
-import { memo } from "react"
+import { memo, useState } from "react"
 import { Loader2 } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import { Failure } from "@/components/failure"
 import { Formula } from "@/components/formula"
 import { CopyButton } from "@/components/ui/copy-button"
+import { useLongList } from "@/hooks/use-long-list"
 import type { Formula as FoundFormula } from "@/lib/types"
 import { cn } from "@/lib/utils"
-import { useReaderStore } from "@/stores/reader-store"
-import { useStartAtPage } from "./use-start-at-page"
+import { useReader, useReaderStore } from "@/stores/reader-store"
+import { firstFrom } from "./use-start-at-page"
 import { EmptyWidget, ROW, TO_EDGE, WidgetFrame } from "./widget-frame"
+
+/** One line of a formula with its page, until it is measured. */
+const USUAL_ROW_PX = 110
 
 /** Down each column, and the columns from the left. Formulas above each other are in one column. */
 function inReadingOrder(formulas: FoundFormula[]): FoundFormula[] {
@@ -26,11 +30,19 @@ function inReadingOrder(formulas: FoundFormula[]): FoundFormula[] {
   return columns.flatMap((column) => column.formulas.sort((a, b) => a.bounds.y - b.bounds.y))
 }
 
-const FormulaRow = memo(function FormulaRow({ page, formula: { bounds, latex } }: { page: number; formula: FoundFormula }) {
+interface RowProps {
+  index: number
+  /** Takes the element of the row, whose height the list needs. */
+  measure: (row: HTMLElement | null) => void
+  page: number
+  formula: FoundFormula
+}
+
+const FormulaRow = memo(function FormulaRow({ index, measure, page, formula: { bounds, latex } }: RowProps) {
   const { t } = useTranslation()
   const jumpTo = useReaderStore((s) => s.jumpTo)
   return (
-    <div className={cn(ROW, "flex items-center gap-1")}>
+    <div ref={measure} data-index={index} className={cn(ROW, "flex items-center gap-1")}>
       <button
         type="button"
         onClick={() => jumpTo({ page, y: bounds.y })}
@@ -48,6 +60,8 @@ const FormulaRow = memo(function FormulaRow({ page, formula: { bounds, latex } }
   )
 })
 
+const keyOf = ({ page, formula: { bounds } }: { page: number; formula: FoundFormula }) => `${page} ${bounds.x} ${bounds.y}`
+
 /** The formulas of the paper that stand on a line of their own, in its order. */
 export function FormulasWidget() {
   const { t } = useTranslation()
@@ -59,17 +73,25 @@ export function FormulasWidget() {
     .flatMap(([page, found]) => inReadingOrder(found.filter((formula) => formula.is_display)).map((formula) => ({ page, formula })))
   const isSearched = formulas.size >= pages
   const paperKey = useReaderStore((s) => s.paper?.paper_key)
-  const list = useStartAtPage(paperKey, rows.map(({ page }) => page))
+  const reader = useReader()
+  const [scroller, setScroller] = useState<HTMLElement | null>(null)
+  const { list, indexes, measure, style } = useLongList<HTMLDivElement>({
+    scroller,
+    count: rows.length,
+    keyOf: (index) => keyOf(rows[index]),
+    usualRow: USUAL_ROW_PX,
+    start: { of: paperKey, index: firstFrom(rows.map(({ page }) => page), reader.getState().currentPage) },
+  })
   return (
-    <WidgetFrame widget="formulas">
+    <WidgetFrame widget="formulas" scroller={setScroller}>
       {error !== null && <Failure error={error} className="px-4 py-2" />}
       {pages > 0 && !isSearched && error === null && (
         <p role="status" className="px-4 py-2 text-body tabular-nums text-muted-foreground">{t("formulas.searched", { done: formulas.size, all: pages })}</p>
       )}
       {pages > 0 && isSearched && rows.length === 0 && <EmptyWidget>{t("formulas.none")}</EmptyWidget>}
-      <div ref={list}>
-        {rows.map(({ page, formula }) => (
-          <FormulaRow key={`${page} ${formula.bounds.x} ${formula.bounds.y}`} page={page} formula={formula} />
+      <div ref={list} style={style}>
+        {indexes.map((index) => (
+          <FormulaRow key={keyOf(rows[index])} index={index} measure={measure} {...rows[index]} />
         ))}
       </div>
     </WidgetFrame>

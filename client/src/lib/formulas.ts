@@ -1,9 +1,9 @@
 import katex from "katex"
 
-/** Null for LaTeX that cannot be drawn. */
+/** Null for LaTeX that cannot be drawn. Without the MathML that nobody sees, whose layout takes as long as that of the rest. */
 export function drawFormula(latex: string, displayMode: boolean): string | null {
   try {
-    return katex.renderToString(latex, { displayMode })
+    return katex.renderToString(latex, { displayMode, output: "html" })
   } catch {
     return null
   }

@@ -2,11 +2,15 @@ import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Pencil, Star } from "lucide-react"
 import { IconButton } from "@/components/ui/icon-button"
+import { useLongList } from "@/hooks/use-long-list"
 import type { Word } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { readKorean } from "@/lib/words"
 import { ownOf, useGlossaryStore } from "@/stores/glossary-store"
 import { WordDialog } from "./word-dialog"
+
+/** A term on one line, until it is measured. */
+const USUAL_ROW_PX = 49
 
 interface Props {
   terms: Word[]
@@ -22,15 +26,19 @@ export function TermList({ terms, className, endClassName }: Props) {
   const words = useGlossaryStore((s) => s.vocabulary.words)
   const { run, put, remove } = useGlossaryStore()
   const [edited, setEdited] = useState<Word | null>(null)
+  const [scroller, setScroller] = useState<HTMLElement | null>(null)
+  const keyOf = (index: number) => `${index} ${terms[index].english}`
+  const { list, indexes, measure, style } = useLongList<HTMLUListElement>({ scroller, count: terms.length, keyOf, usualRow: USUAL_ROW_PX })
   return (
-    <>
-      <ul>
-        {terms.map((term, i) => {
+    <div ref={(own) => setScroller(own?.closest<HTMLElement>(".overflow-y-auto") ?? null)}>
+      <ul ref={list} style={style}>
+        {indexes.map((index) => {
+          const term = terms[index]
           const own = ownOf(term, words)
           const word = own ?? term
           const isStarred = own?.is_starred ?? false
           return (
-            <li key={`${i} ${term.english}`} className={cn("flex items-start gap-1 py-1.5 text-body", className)}>
+            <li key={keyOf(index)} ref={measure} data-index={index} className={cn("flex items-start gap-1 py-1.5 text-body", className)}>
               <IconButton
                 size="row"
                 className="-ml-1.75 aria-pressed:bg-transparent"
@@ -52,6 +60,6 @@ export function TermList({ terms, className, endClassName }: Props) {
       {edited && (
         <WordDialog word={edited} onSave={(word) => put(word, edited)} onDelete={ownOf(edited, words) ? () => remove(edited) : undefined} onClose={() => setEdited(null)} />
       )}
-    </>
+    </div>
   )
 }

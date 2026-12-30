@@ -70,7 +70,11 @@ export function useUnfolding(ids: string[], onPoint?: (id: string | null) => voi
     timer.current = setTimeout(() => setUnfolded(NOTHING), FOLD_MS)
   }
 
+  /** The fields make their row higher, and whoever writes there does not look for another one. */
+  const isWriting = () => list.current!.querySelector("input, textarea") !== null
+
   function onPointerMove({ clientY }: PointerEvent) {
+    if (isWriting()) return
     if (unfolded.id === null || folded.current?.ends.length !== ids.length) {
       // One that is still closing is higher than a folded one.
       if (unfolded.closing !== null) return
@@ -84,7 +88,7 @@ export function useUnfolding(ids: string[], onPoint?: (id: string | null) => voi
 
   /** Scrolling shows the rest of what is open. Only when that is out from under the pointer another one opens. */
   function onScroll(pointerY: number) {
-    if (unfolded.id === null || !folded.current) return
+    if (unfolded.id === null || !folded.current || isWriting()) return
     const rows = [...list.current!.children]
     const at = rows.findIndex((row) => pointerY < row.getBoundingClientRect().bottom)
     if (at < 0 || ids[at] === unfolded.id) return

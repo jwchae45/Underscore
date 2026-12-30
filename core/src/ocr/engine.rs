@@ -7,6 +7,7 @@ use super::model::{Folders, OcrModel};
 use super::resize::{resize, TRIANGLE};
 use crate::error::CoreError;
 use half::f16;
+use half::slice::HalfFloatSliceExt;
 use image::{GrayImage, Luma};
 use ort::environment::Environment;
 use ort::ep::CPU;
@@ -165,7 +166,8 @@ pub(super) fn numbers_of(value: &DynValue) -> Result<Vec<f32>, CoreError> {
         return Ok(numbers.to_vec());
     }
     let (_, numbers) = value.try_extract_tensor::<f16>().map_err(failed)?;
-    Ok(numbers.iter().map(|number| number.to_f32()).collect())
+    // One by one each asks again what the processor can do.
+    Ok(numbers.to_f32_vec())
 }
 
 pub(super) fn library_name(name: &str) -> String {

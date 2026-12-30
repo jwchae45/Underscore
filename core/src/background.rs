@@ -304,15 +304,18 @@ impl Background<'_> {
         Ok(left)
     }
 
-    /// One kind after the other, and near pages before far ones.
+    /// All of the page the user looks at, then one kind after the other, and near pages before far
+    /// ones.
     fn nearest(&self, paper_key: &str, left: &[(Reading, i32)]) -> Option<(Reading, i32)> {
         let known = self.core.background_queue().known();
         let looked_at = known
             .looked_at
             .as_ref()
-            .filter(|(paper, _)| paper == paper_key);
-        let here = looked_at.map_or(1, |(_, page)| *page);
-        let distance = |(kind, page): &&(Reading, i32)| (*kind, (page - here).abs());
+            .filter(|(paper, _)| paper == paper_key)
+            .map(|(_, page)| *page);
+        let here = looked_at.unwrap_or(1);
+        let distance =
+            |(kind, page): &&(Reading, i32)| (looked_at != Some(*page), *kind, (page - here).abs());
         left.iter().min_by_key(distance).copied()
     }
 

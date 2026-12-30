@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { memo, useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 import {
   Cpu,
@@ -17,6 +17,7 @@ import {
 import { GlossaryPanel } from "@/components/glossary/glossary-panel"
 import { McpPanel } from "@/components/mcp/mcp-panel"
 import { Button } from "@/components/ui/button"
+import { useSteady } from "@/hooks/use-steady"
 import * as api from "@/lib/api"
 import { TermsIcon } from "@/lib/icons"
 import { isImeComposing, isTextInput } from "@/lib/keyboard"
@@ -53,12 +54,46 @@ const SECTIONS: { id: SettingsSection; icon: LucideIcon; isEager?: true }[] = [
   { id: "developer", icon: Wrench },
 ]
 
+interface ContentProps extends DraftProps {
+  id: SettingsSection
+  onMoving: (isMoving: boolean) => void
+}
+
+/** Only drawn again for itself, or going to another section would draw all that were seen, with every term. */
+const Content = memo(function Content({ id, draft, edit, onMoving }: ContentProps) {
+  switch (id) {
+    case "general":
+      return <GeneralSection draft={draft} edit={edit} />
+    case "reader":
+      return <ReaderSection draft={draft} edit={edit} />
+    case "sidebar":
+      return <SidebarSection draft={draft} edit={edit} />
+    case "storage":
+      return <StorageSection onMoving={onMoving} />
+    case "sources":
+      return <SourcesSection draft={draft} edit={edit} />
+    case "translation":
+      return <TranslationSection />
+    case "glossary":
+      return <GlossaryPanel />
+    case "models":
+      return <ModelsSection />
+    case "performance":
+      return <PerformanceSection draft={draft} edit={edit} />
+    case "mcp":
+      return <McpPanel />
+    case "developer":
+      return <DeveloperSection />
+  }
+})
+
 export function SettingsView({ section }: { section: SettingsSection }) {
   const { t } = useTranslation()
   const settings = useSettings()
   const openSettings = useAppStore((s) => s.openSettings)
   const closeSettings = useAppStore((s) => s.closeSettings)
-  const { draft, edit, error } = useStoredDraft(settings)
+  const { draft, error, ...stored } = useStoredDraft(settings)
+  const { edit } = useSteady({ edit: stored.edit })
   const [seen, setSeen] = useState<ReadonlySet<SettingsSection>>(new Set())
   useEffect(() => setSeen((s) => new Set(s).add(section)), [section])
   // No library is open while its files move, so there is nothing to go back to.
@@ -77,35 +112,6 @@ export function SettingsView({ section }: { section: SettingsSection }) {
     window.addEventListener("keydown", onKeyDown)
     return () => window.removeEventListener("keydown", onKeyDown)
   }, [closeSettings, openSettings, isMoving])
-
-  const draftProps: DraftProps = { draft, edit }
-
-  function contentOf(id: SettingsSection) {
-    switch (id) {
-      case "general":
-        return <GeneralSection {...draftProps} />
-      case "reader":
-        return <ReaderSection {...draftProps} />
-      case "sidebar":
-        return <SidebarSection {...draftProps} />
-      case "storage":
-        return <StorageSection onMoving={setMoving} />
-      case "sources":
-        return <SourcesSection {...draftProps} />
-      case "translation":
-        return <TranslationSection />
-      case "glossary":
-        return <GlossaryPanel />
-      case "models":
-        return <ModelsSection />
-      case "performance":
-        return <PerformanceSection {...draftProps} />
-      case "mcp":
-        return <McpPanel />
-      case "developer":
-        return <DeveloperSection />
-    }
-  }
 
   return (
     <div
@@ -160,7 +166,7 @@ export function SettingsView({ section }: { section: SettingsSection }) {
                     <X />
                   </Button>
                 </div>
-                <div className="space-y-6">{contentOf(id)}</div>
+                <div className="space-y-6"><Content id={id} draft={draft} edit={edit} onMoving={setMoving} /></div>
               </div>
             </div>
           ))}
