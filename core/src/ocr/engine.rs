@@ -1,5 +1,6 @@
 //! Finds the printed lines in the picture of a page and reads their letters, as PP-OCR does.
 
+use super::behind::Behind;
 use super::correction::{letter_of, likeliest, places, step_of, LetterModel, Step};
 use super::gpu::{self, Gpu};
 use super::model::{Folders, OcrModel};
@@ -74,15 +75,29 @@ pub(super) fn environment(folders: &Folders) -> Result<&'static Environment, Cor
     ENVIRONMENT.get_or_init(start).as_ref().map_err(failed)
 }
 
-/// Works on `threads` of the processor, or on as many as it has cores.
+pub(super) enum Threads {
+    /// As many as there are cores.
+    All,
+    Some(usize),
+    /// On half of the cores, and on these only while nothing else needs them.
+    Behind,
+}
+
 pub(super) fn open(
     environment: &Environment,
     model: &Path,
     gpu: Option<&Gpu>,
-    threads: Option<usize>,
+    threads: Threads,
 ) -> Result<Session, CoreError> {
     // The pool of the runtime keeps more than twice the memory for a tenth of the time.
     let processor = CPU::default().with_arena_allocator(false).build();
+    let count = match threads {
+        Threads::All => 0,
+        Threads::Some(count) => count,
+        Threads::Behind => std::thread::available_parallelism()
+            .map_or(1, usize::from)
+            .div_ceil(2),
+    };
     let builder = Session::builder(environment)
         .map_err(failed)?
         // Left to itself it takes CoreML on macOS, which keeps gigabytes and fails on some models.
@@ -92,10 +107,14 @@ pub(super) fn open(
         .map_err(failed)?
         .with_intra_op_spinning(false)
         .map_err(failed)?
-        .with_intra_threads(threads.unwrap_or(0))
+        .with_intra_threads(count)
         .map_err(failed)?
         .with_execution_providers([processor])
         .map_err(failed)?;
+    let builder = match threads {
+        Threads::Behind => builder.with_thread_manager(Behind).map_err(failed)?,
+        _ => builder,
+    };
     let mut builder = match gpu {
         Some(gpu) => gpu::put_on(builder, environment, gpu)?,
         None => builder,
@@ -233,8 +252,18 @@ impl Engine {
             _ => None,
         };
         Ok(Engine {
-            lines: open(environment, &folders.find(model.lines())?, gpu, None)?,
-            letters: open(environment, &folders.find(model.letters())?, gpu, None)?,
+            lines: open(
+                environment,
+                &folders.find(model.lines())?,
+                gpu,
+                Threads::All,
+            )?,
+            letters: open(
+                environment,
+                &folders.find(model.letters())?,
+                gpu,
+                Threads::All,
+            )?,
             alphabet: model.alphabet().chars().collect(),
             usual: model.is_corrected().then(LetterModel::open).transpose()?,
         })

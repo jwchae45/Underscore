@@ -48,6 +48,7 @@ import {
 
 /** How far beyond the edges of the view pages are drawn ahead, in heights of the view. */
 const PRERENDER = 2
+/** How long the scale has to stand still until pages that are not on the screen are drawn with it. */
 const SETTLE_MS = 220
 /** How long the view has to stand still to count as the place that is read. */
 const REST_MS = 1000
@@ -100,15 +101,6 @@ function useControlKey() {
   return isDown
 }
 
-function useSettled(value: number): number {
-  const [settled, setSettled] = useState(value)
-  useEffect(() => {
-    const timer = setTimeout(() => setSettled(value), SETTLE_MS)
-    return () => clearTimeout(timer)
-  }, [value])
-  return settled
-}
-
 interface Props {
   paper: PaperView
   /** Where it was left the last time. */
@@ -158,7 +150,6 @@ export function PdfViewer({ paper, place: left, onRest, palette, invert }: Props
   const [queue] = useState(() => new PageQueue())
   const [texts] = useState(() => new Map<number, PageText>())
   const [near, setNear] = useState<PageRange>(queue.visible)
-  const isSettled = useSettled(scale) === scale
   const pixelRatio = usePixelRatio()
 
   const metrics = useMemo(() => buildMetrics(paper.pages, paper.page_gap), [paper.pages, paper.page_gap])
@@ -285,13 +276,14 @@ export function PdfViewer({ paper, place: left, onRest, palette, invert }: Props
   useLayoutEffect(
     () =>
       reader.subscribe((now, before) => {
-        if (now.scale === before.scale && now.notes === before.notes) return
+        if (now.scale !== before.scale) queue.holdBack(SETTLE_MS)
+        else if (now.notes === before.notes) return
         const view = scroller.current!
         const { left, top } = view.getBoundingClientRect()
         const screen = zoomedAt.current ?? { x: left + view.clientWidth / 2, y: top + view.clientHeight / 2 }
         held.current = { screen, document: toDocument(screen.x, screen.y) }
       }),
-    [toDocument, reader],
+    [toDocument, reader, queue],
   )
   useLayoutEffect(() => {
     if (!held.current) return
@@ -635,7 +627,7 @@ export function PdfViewer({ paper, place: left, onRest, palette, invert }: Props
                 paperKey={paper.paper_key}
                 box={box}
                 scale={scale}
-                renderScale={isSettled ? scale * pixelRatio : null}
+                renderScale={scale * pixelRatio}
                 invert={invert}
                 queue={queue}
                 scan={scans.get(page) ?? null}

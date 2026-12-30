@@ -1,7 +1,7 @@
 //! Translates English text of a paper into Korean, with the words of a list for its terms.
 
 use super::chosen::{require_known, How, Purpose};
-use super::engine::{environment, failed, nothing_kept, numbers_of, open, PAST};
+use super::engine::{environment, failed, nothing_kept, numbers_of, open, Threads, PAST};
 use super::model::{Fetchable, Folders, TRANSLATION, TRANSLATION_TOKENS, TRANSLATION_WEIGHTS};
 use super::service::TranslationChoice;
 use super::table::Table;
@@ -174,7 +174,10 @@ impl Translations<'_> {
         let lines = page.into_iter().flat_map(|page| page.split('\n'));
         let lines = lines.map(str::to_owned).collect();
         let text = self.core.find().running_text(paper_key, lines).await?;
-        Ok(terms_of(&places_in(&text, &self.core.vocabulary().words()?)))
+        Ok(terms_of(&places_in(
+            &text,
+            &self.core.vocabulary().words()?,
+        )))
     }
 
     pub async fn choice(&self) -> Result<TranslationChoice, CoreError> {
@@ -274,7 +277,7 @@ impl Translator {
         };
         let table = takes_vectors.then(|| Table::open(&model)).transpose()?;
         let cores = std::thread::available_parallelism().map_or(1, usize::from);
-        let threads = Some(cores.min(MOST_THREADS));
+        let threads = Threads::Some(cores.min(MOST_THREADS));
         let model = open(environment(folders)?, &model, None, threads)?;
         let inputs: Vec<&str> = model.inputs().iter().map(|input| input.name()).collect();
         let known = [

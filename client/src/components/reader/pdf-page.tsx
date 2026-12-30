@@ -15,8 +15,8 @@ interface Props {
   paperKey: string
   box: PageBox
   scale: number
-  /** Device pixels per point to draw the page with. Null while the scale changes. */
-  renderScale: number | null
+  /** Device pixels per point to draw the page with. */
+  renderScale: number
   invert: boolean
   queue: PageQueue
   /** A page without letters of its own. Its text is read again for every new object. */

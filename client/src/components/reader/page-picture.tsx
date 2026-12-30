@@ -7,8 +7,8 @@ const IMAGE_RANK = 0
 interface Props {
   paperKey: string
   page: number
-  /** Device pixels per point to draw the page with. Null while the scale changes. */
-  renderScale: number | null
+  /** Device pixels per point to draw the page with. */
+  renderScale: number
   queue: PageQueue
 }
 
@@ -22,15 +22,12 @@ export function PagePicture({ paperKey, page, renderScale, queue }: Props) {
   const [isDrawn, setIsDrawn] = useState(false)
 
   useLayoutEffect(() => {
-    if (renderScale === null) return
     let isCurrent = true
-    const draw = () =>
-      showPagePicture(paperKey, page, renderScale, (image) => {
-        const canvas = ref.current
-        if (!isCurrent || !canvas) return
-        putOn(canvas, image)
-        setIsDrawn(true)
-      })
+    const show = (image: ImageData) => {
+      putOn(ref.current!, image)
+      setIsDrawn(true)
+    }
+    const draw = () => showPagePicture(paperKey, page, renderScale, show, () => isCurrent)
     const takeBack = queue.add(page, IMAGE_RANK, draw, () => {})
     return () => {
       isCurrent = false

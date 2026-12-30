@@ -12,6 +12,32 @@ export class PageQueue {
   visible: PageRange = { first: 1, last: 1 }
   private readonly waiting = new Set<Task>()
   private isRunning = false
+  /** How far from the screen a page may be to get its turn. */
+  private reach = Infinity
+  private frame = 0
+  private timer: ReturnType<typeof setTimeout> | undefined
+
+  /**
+   * Holds back all pages until a frame goes by without another call, and those that are not on the screen until none came
+   * for so long. What is drawn between two calls is of no use, and takes from the smoothness of what makes them.
+   */
+  holdBack(ms: number) {
+    this.reach = -1
+    cancelAnimationFrame(this.frame)
+    clearTimeout(this.timer)
+    this.frame = requestAnimationFrame(() => {
+      this.frame = requestAnimationFrame(() => this.reachTo(0))
+    })
+    this.timer = setTimeout(() => {
+      cancelAnimationFrame(this.frame)
+      this.reachTo(Infinity)
+    }, ms)
+  }
+
+  private reachTo(distance: number) {
+    this.reach = distance
+    void this.run()
+  }
 
   /**
    * Hands the result of `work` to `done`, unless the returned function takes the task back first. Of the tasks for
@@ -40,8 +66,10 @@ export class PageQueue {
     this.isRunning = true
     // Pages that appear together all have their tasks in before the first one is chosen.
     await null
-    while (this.waiting.size > 0) {
-      const next = [...this.waiting].reduce((a, b) => (this.isBefore(b, a) ? b : a))
+    for (;;) {
+      const waiting = [...this.waiting].filter((task) => this.distance(task) <= this.reach)
+      if (waiting.length === 0) break
+      const next = waiting.reduce((a, b) => (this.isBefore(b, a) ? b : a))
       this.waiting.delete(next)
       // A page that cannot be read stays blank, and the others still get their turn.
       await next.run().catch(() => {})

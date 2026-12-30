@@ -5,6 +5,8 @@ use crate::geometry::Bounds;
 use lopdf::content::Content;
 use lopdf::{Dictionary, Object, Stream};
 use serde::{Deserialize, Serialize};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::thread::ScopedJoinHandle;
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Figure {
@@ -292,41 +294,65 @@ impl<'d> Walk<'_, 'd> {
 /// Every image, and every group of graphics placed as one form. A figure drawn line by line
 /// on the page itself has no box of its own in the file and is not found.
 pub(super) fn read(reader: &Reader<'_>) -> Vec<Figure> {
-    let mut out = Vec::new();
-    for (index, (id, frame)) in reader.pages.iter().zip(&reader.frames).enumerate() {
-        let page = Rect {
-            left: frame.left,
-            bottom: frame.bottom,
-            right: frame.right,
-            top: frame.top,
+    let cores = std::thread::available_parallelism().map_or(1, usize::from);
+    let next = AtomicUsize::new(0);
+    // Pages differ a thousandfold in what is drawn on them, so each thread takes the next one.
+    let read_some = || {
+        std::iter::repeat_with(|| next.fetch_add(1, Ordering::Relaxed))
+            .take_while(|index| *index < reader.pages.len())
+            .map(|index| (index, on_page(reader, index)))
+            .collect::<Vec<_>>()
+    };
+    let mut pages = std::thread::scope(|scope| {
+        let threads: Vec<_> = (0..cores.div_ceil(2))
+            .map(|_| scope.spawn(read_some))
+            .collect();
+        let read = |thread: ScopedJoinHandle<'_, Vec<_>>| match thread.join() {
+            Ok(pages) => pages,
+            Err(panic) => std::panic::resume_unwind(panic),
         };
-        let mut walk = Walk {
-            reader,
-            page,
-            figures: Vec::new(),
-            page_is_an_image: false,
-            shows_text: false,
-        };
-        let Ok(content) = Content::decode(&reader.doc.get_page_content(*id)) else {
-            continue;
-        };
-        let state = State {
-            matrix: Matrix::IDENTITY,
-            clip: page,
-            text_is_invisible: false,
-        };
-        let resources = reader
-            .inherited(*id, b"Resources")
-            .and_then(|o| o.as_dict().ok());
-        walk.draw(&content.operations, state, resources, 0);
-        // A scan: every image on it is a piece of the page.
-        if walk.page_is_an_image && !walk.shows_text {
-            continue;
-        }
-        out.extend(walk.figures.into_iter().map(|r| Figure {
-            page: index as i32 + 1,
-            bounds: frame.bounds([r.left, r.bottom, r.right, r.top]),
-        }));
+        threads.into_iter().flat_map(read).collect::<Vec<_>>()
+    });
+    pages.sort_by_key(|(index, _)| *index);
+    pages.into_iter().flat_map(|(_, figures)| figures).collect()
+}
+
+fn on_page(reader: &Reader<'_>, index: usize) -> Vec<Figure> {
+    let (Some(id), Some(frame)) = (reader.pages.get(index), reader.frames.get(index)) else {
+        return Vec::new();
+    };
+    let page = Rect {
+        left: frame.left,
+        bottom: frame.bottom,
+        right: frame.right,
+        top: frame.top,
+    };
+    let mut walk = Walk {
+        reader,
+        page,
+        figures: Vec::new(),
+        page_is_an_image: false,
+        shows_text: false,
+    };
+    let Ok(content) = Content::decode(&reader.doc.get_page_content(*id)) else {
+        return Vec::new();
+    };
+    let state = State {
+        matrix: Matrix::IDENTITY,
+        clip: page,
+        text_is_invisible: false,
+    };
+    let resources = reader
+        .inherited(*id, b"Resources")
+        .and_then(|o| o.as_dict().ok());
+    walk.draw(&content.operations, state, resources, 0);
+    // A scan: every image on it is a piece of the page.
+    if walk.page_is_an_image && !walk.shows_text {
+        return Vec::new();
     }
-    out
+    let figure = |r: Rect| Figure {
+        page: index as i32 + 1,
+        bounds: frame.bounds([r.left, r.bottom, r.right, r.top]),
+    };
+    walk.figures.into_iter().map(figure).collect()
 }

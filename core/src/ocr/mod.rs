@@ -1,5 +1,6 @@
 //! Reads the pages of a PDF that have no letters, such as those of a scan.
 
+mod behind;
 mod chosen;
 mod correction;
 mod difference;

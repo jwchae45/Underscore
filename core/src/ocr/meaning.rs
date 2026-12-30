@@ -1,8 +1,7 @@
 //! Finds passages of the papers by what they mean.
 
 use super::chosen::{require_known, How, Pooling, Purpose};
-use super::engine::{environment, failed, nothing_kept, numbers_of, open, PAST};
-use super::formula::threads;
+use super::engine::{environment, failed, nothing_kept, numbers_of, open, Threads, PAST};
 use super::model::{Fetchable, Folders, MEANING, MEANING_TOKENS, MEANING_WEIGHTS};
 use super::{ModelKind, Presence};
 use crate::error::CoreError;
@@ -359,7 +358,7 @@ impl Reader {
             }) => (pooling, question, answer),
             _ => (None, QUESTION.to_owned(), ANSWER.to_owned()),
         };
-        let model = open(environment(folders)?, &model, None, Some(threads()))?;
+        let model = open(environment(folders)?, &model, None, Threads::Behind)?;
         let inputs: Vec<&str> = model.inputs().iter().map(|input| input.name()).collect();
         let known = [
             "input_ids",

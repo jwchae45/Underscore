@@ -1,6 +1,6 @@
 //! Finds the formulas and the figures in the pictures of pages and reads formulas as LaTeX.
 
-use super::engine::{environment, failed, open};
+use super::engine::{environment, failed, open, Threads};
 use super::figure::{areas, FloatArea, Region, RegionKind};
 use super::model::{
     Fetchable, Folders, FORMULA_PICTURE, FORMULA_PLACES, FORMULA_TEXT, FORMULA_TOKENS,
@@ -58,12 +58,6 @@ const BEGIN: usize = 1;
 const END: usize = 2;
 /// The model knows no place of a token after these.
 const PLACES: usize = 1024;
-
-/// The other half of the cores is left to the reader, which stays smooth beside them.
-pub(super) fn threads() -> usize {
-    let cores = std::thread::available_parallelism().map_or(1, usize::from);
-    (cores / 2).max(2)
-}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Formula {
@@ -523,7 +517,7 @@ struct Reader {
 impl Reader {
     fn open(folders: &Folders) -> Result<Reader, CoreError> {
         let environment = environment(folders)?;
-        let open = |file| open(environment, &folders.find(file)?, None, Some(threads()));
+        let open = |file| open(environment, &folders.find(file)?, None, Threads::Behind);
         Ok(Reader {
             places: open(&FORMULA_PLACES)?,
             picture: open(&FORMULA_PICTURE)?,

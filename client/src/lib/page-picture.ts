@@ -76,15 +76,20 @@ function unpack(qoi: ArrayBuffer): ImageData {
 }
 
 /**
- * Hands the pixels of a picture to `show`, which may not keep them. They come in memory that the app and the page share
+ * Hands the pixels of a picture to `show`, which may not keep them, unless it is no longer wanted when they are there. They come in memory that the app and the page share
  * where that is possible, and packed elsewhere: an answer is copied on its way, which takes longer than drawing.
  */
-async function receive(share: (id: number) => Promise<void>, packed: () => Promise<ArrayBuffer>, show: Show) {
+async function receive(
+  share: (id: number) => Promise<void>,
+  packed: () => Promise<ArrayBuffer>,
+  show: Show,
+  isWanted = () => true,
+) {
   if (host) {
     const id = ++latestId
     const shown = new Promise<void>((resolve) =>
       waiting.set(id, (image) => {
-        show(image)
+        if (isWanted()) show(image)
         resolve()
       }),
     )
@@ -96,14 +101,16 @@ async function receive(share: (id: number) => Promise<void>, packed: () => Promi
       waiting.delete(id)
     }
   }
-  show(unpack(await packed()))
+  const picture = await packed()
+  if (isWanted()) show(unpack(picture))
 }
 
-export const showPagePicture = (paper_key: string, page: number, scale: number, show: Show) =>
+export const showPagePicture = (paper_key: string, page: number, scale: number, show: Show, isWanted: () => boolean) =>
   receive(
     (id) => api.pdfRenderPageShared(paper_key, page, scale, id),
     () => api.pdfRenderPage(paper_key, page, scale),
     show,
+    isWanted,
   )
 
 export const showRegionPicture = (paper_key: string, page: number, region: Bounds, scale: number, show: Show) =>
