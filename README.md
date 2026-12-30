@@ -2,6 +2,7 @@
   <img src="client/src-tauri/icons/128x128@2x.png" alt="Underscore" width="96">
   <h1>Underscore</h1>
   <p>A desktop reader for research papers.</p>
+  <p><a href="https://github.com/jwchae45/Underscore/releases/latest"><img src="https://img.shields.io/github/v/release/jwchae45/Underscore?label=latest" alt="Latest release"></a></p>
   <img src="client/src/assets/setup/light.webp" alt="A paper open in Underscore" width="800">
 </div>
 
@@ -16,10 +17,10 @@
 
 ## Installation
 
-Download the file for your system from [Releases](https://github.com/jwchae45/Underscore/releases).
+Download the file for your system from the [latest release](https://github.com/jwchae45/Underscore/releases/latest).
 
 - Windows: run the `.exe`. Windows may warn before it runs. Choose "More info", then "Run anyway".
-- macOS 14+ on Apple Silicon, in some versions: open the `.dmg` and drag Underscore to Applications. macOS blocks the first start. Choose "Open Anyway" in System Settings, Privacy & Security.
+- macOS 14+ on Apple Silicon: not every version has a file for it, the newest that does is [beta.11](https://github.com/jwchae45/Underscore/releases/tag/v1.0.0-beta.11). Open the `.dmg` and drag Underscore to Applications. macOS blocks the first start. Choose "Open Anyway" in System Settings, Privacy & Security.
 - Ubuntu 22.04+ and Debian 12+: `sudo apt install ./Underscore_*_amd64.deb`
 
 ## Build from Source
