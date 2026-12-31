@@ -20,7 +20,7 @@
 Download the file for your system from the [latest release](https://github.com/jwchae45/Underscore/releases/latest).
 
 - Windows: run the `.exe`. Windows may warn before it runs. Choose "More info", then "Run anyway".
-- macOS 14+ on Apple Silicon: not every version has a file for it, the newest that does is [beta.12](https://github.com/jwchae45/Underscore/releases/tag/v1.0.0-beta.12). Open the `.dmg` and drag Underscore to Applications. macOS blocks the first start. Choose "Open Anyway" in System Settings, Privacy & Security.
+- macOS 14+ on Apple Silicon: not every version has a file for it, the newest that does is [beta.14](https://github.com/jwchae45/Underscore/releases/tag/v1.0.0-beta.14). Open the `.dmg` and drag Underscore to Applications. macOS blocks the first start. Choose "Open Anyway" in System Settings, Privacy & Security.
 - Ubuntu 22.04+ and Debian 12+: `sudo apt install ./Underscore_*_amd64.deb`
 
 ## Build from Source
