@@ -293,7 +293,9 @@ impl ModelChoices<'_> {
     pub async fn use_own(&self, purpose: Purpose, is_own: bool) -> Result<(), CoreError> {
         self.unload(purpose).await;
         let folders = &self.core.ocr_machine().folders;
-        folders.set_aside(purpose.fetchable(), !is_own)
+        folders.set_aside(purpose.fetchable(), !is_own)?;
+        self.core.background_queue().wake();
+        Ok(())
     }
 
     /// Takes the files of one of the two off this machine. The other is used then, if this one was.
