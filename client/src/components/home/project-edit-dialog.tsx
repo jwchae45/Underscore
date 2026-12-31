@@ -97,8 +97,8 @@ function EditWindow({ project, onClose }: { project: Project; onClose: () => voi
       const known = await api.projectDetect(project.id, found.work.openalex_id)
       if (known) show(known)
     } else {
-      const { title, authors, year, doi, arxiv_id } = found.paper
-      setDraft((now) => now && { ...now, title: title ?? now.title, authors: authors.map(personName).join("\n"), year: year === null ? "" : String(year), doi: doi ?? "", arxivId: arxiv_id })
+      // Nothing of the paper that it was taken for before, its link above all.
+      show({ ...found.paper, title: found.paper.title ?? project.name, openalex_id: null })
     }
     setAnswer("found")
   }

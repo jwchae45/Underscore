@@ -22,6 +22,8 @@ export interface Adding {
   state: "waiting" | "working" | "done" | "failed"
   /** The paper that was asked for, as soon as it is found. */
   work: Known | null
+  /** That of a paper that only arXiv knows, as soon as it is found. */
+  title: string | null
   error: unknown
   projectId: string | null
 }
@@ -39,7 +41,7 @@ interface AddingStore {
 export const isPending = ({ state }: Adding) => state === "waiting" || state === "working"
 
 /** Brings the PDF of a paper into the folder and gives the key of the paper. */
-export async function hold(wanted: Wanted, onStep: (step: Step) => void, onFound: (work: Known) => void): Promise<string> {
+export async function hold(wanted: Wanted, onStep: (step: Step) => void, onFound: (found: Partial<Pick<Adding, "work" | "title">>) => void): Promise<string> {
   if (wanted.kind === "file") {
     onStep("import")
     const { path, work } = wanted
@@ -49,11 +51,12 @@ export async function hold(wanted: Wanted, onStep: (step: Step) => void, onFound
   if (wanted.kind === "address") onStep("find")
   const found = wanted.kind === "work" ? wanted : await api.paperAt(wanted.address)
   if (found.kind === "arxiv") {
+    onFound({ title: found.paper.title })
     onStep("fetch")
     return (await api.arxivFetch(found.paper.arxiv_id)).paper_key
   }
   const { work } = found
-  onFound(work)
+  onFound({ work })
   onStep("fetch")
   await fetchPdf(work.openalex_id)
   return work.openalex_id
@@ -76,7 +79,7 @@ export const useAddingStore = create<AddingStore>()((set, get) => {
       const { id, wanted } = next
       change(id, { state: "working" })
       try {
-        const paperKey = await hold(wanted, () => {}, (work) => change(id, { work }))
+        const paperKey = await hold(wanted, () => {}, (found) => change(id, found))
         const project = await api.projectStart(paperKey)
         change(id, { state: "done", projectId: project.id })
         if (!isWorkId(paperKey)) lookups = lookups.then(() => identify(paperKey, Promise.resolve()))
@@ -102,6 +105,7 @@ export const useAddingStore = create<AddingStore>()((set, get) => {
         wanted: one,
         state: "waiting",
         work: one.kind === "address" ? null : one.work,
+        title: null,
         error: null,
         projectId: null,
       }))

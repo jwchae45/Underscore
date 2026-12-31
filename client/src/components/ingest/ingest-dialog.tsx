@@ -73,7 +73,7 @@ export function IngestDialog() {
       const paperKey = await hold(
         one,
         (step) => setProgress({ kind: "working", step }),
-        (found) => (work = found),
+        (found) => (work = found.work ?? null),
       )
       await start(paperKey)
     } catch (error) {

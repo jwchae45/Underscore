@@ -5,8 +5,9 @@ import { Button } from "@/components/ui/button"
 import { fileName, pickPdf } from "@/lib/pdf-files"
 import { useAddingStore, type Adding } from "@/stores/adding-store"
 
-function nameOf({ wanted, work }: Adding): string {
+function nameOf({ wanted, work, title }: Adding): string {
   if (work) return work.title ?? work.openalex_id
+  if (title) return title
   if (wanted.kind === "address") return wanted.address
   return wanted.kind === "file" ? fileName(wanted.path) : wanted.work.openalex_id
 }
