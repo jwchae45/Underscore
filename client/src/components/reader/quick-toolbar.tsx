@@ -6,17 +6,23 @@ import {
   Maximize,
   PenLine,
   Redo2,
+  Search,
   SpellCheck,
   Square,
   Undo2,
 } from "lucide-react"
 import { CaptureIcon, ContentsIcon, CropIcon, FormulaBoxIcon, FormulasIcon, HighlightIcon, NoteIcon, TextBoxIcon, ZoomInIcon, ZoomOutIcon } from "@/lib/icons"
+import { ModelButton } from "@/components/model-button"
+import { FormulaModel } from "@/components/settings/sections/scans-section"
+import { TranslationModel } from "@/components/settings/sections/translation-model"
+import { Button } from "@/components/ui/button"
 import { IconButton } from "@/components/ui/icon-button"
 import { Swatch } from "@/components/ui/swatch"
 import { sidebarTools, type WidgetId } from "@/lib/sidebar"
 import { useReaderStore, type Tool, MAX_SCALE, MIN_SCALE, PEN_WEIGHTS, ZOOM_STEP } from "@/stores/reader-store"
 import { useTranslationStore } from "@/stores/translation-store"
 import { isFormulaModelStale, useAppStore, useCanTranslate, useSettings } from "@/stores/app-store"
+import { useIsTranslationOffered } from "@/hooks/use-is-translation-offered"
 import { isImeComposing } from "@/lib/keyboard"
 import { isPaperInverted } from "@/lib/paper-rendering"
 import { COLOR_IDS, type Palette, type PageSize } from "@/lib/types"
@@ -124,6 +130,7 @@ function ZoomField() {
         disabled={scale <= MIN_SCALE}
         onClick={() => zoom((s) => s / ZOOM_STEP)}
         label={t("reader.zoomOut")}
+        shortcut="zoomOut"
       >
         <ZoomOutIcon />
       </IconButton>
@@ -140,6 +147,7 @@ function ZoomField() {
         disabled={scale >= MAX_SCALE}
         onClick={() => zoom((s) => s * ZOOM_STEP)}
         label={t("reader.zoomIn")}
+        shortcut="zoomIn"
       >
         <ZoomInIcon />
       </IconButton>
@@ -159,11 +167,13 @@ export function QuickToolbar({ palette }: { palette: Palette }) {
   const isScan = useReaderStore((s) => s.scanned.length > 0)
   const canReadFormulas = useAppStore((s) => s.formulaModel?.state === "ready")
   const canTranslate = useCanTranslate()
+  const isTranslationOffered = useIsTranslationOffered()
   const isTranslating = useTranslationStore((s) => s.isOn)
   const toggleTranslation = useTranslationStore((s) => s.toggle)
   const isModelStale = useAppStore(isFormulaModelStale)
   const openSettings = useAppStore((s) => s.openSettings)
   const fitWidth = useReaderStore((s) => s.fitWidth)
+  const askToFind = useReaderStore((s) => s.askToFind)
   const canUndo = useReaderStore((s) => s.done.length > 0)
   const canRedo = useReaderStore((s) => s.undone.length > 0)
   const undo = useReaderStore((s) => s.undo)
@@ -226,10 +236,10 @@ export function QuickToolbar({ palette }: { palette: Palette }) {
       </div>
       <Divider />
       <div role="group" className="flex items-center gap-0.5">
-        <IconButton disabled={!canUndo} onClick={() => void undo()} label={t("tools.undo")}>
+        <IconButton disabled={!canUndo} onClick={() => void undo()} label={t("tools.undo")} shortcut="undo">
           <Undo2 />
         </IconButton>
-        <IconButton disabled={!canRedo} onClick={() => void redo()} label={t("tools.redo")}>
+        <IconButton disabled={!canRedo} onClick={() => void redo()} label={t("tools.redo")} shortcut="redo">
           <Redo2 />
         </IconButton>
       </div>
@@ -256,28 +266,43 @@ export function QuickToolbar({ palette }: { palette: Palette }) {
       )}
       {hasPaper && (
         <div className="ml-auto flex items-center gap-1">
+          <IconButton onClick={askToFind} label={t("find.kinds.text")} shortcut="find">
+            <Search />
+          </IconButton>
           <PageField />
           <Divider />
           <ZoomField />
           <IconButton onClick={fitWidth} label={t("reader.fitWidth")}>
             <Maximize />
           </IconButton>
-          {(canTranslate || canReadFormulas || isModelStale || isScan || invert) && <Divider />}
-          {canTranslate && (
-            <IconButton aria-pressed={isTranslating} onClick={() => void toggleTranslation()} label={t("translation.toggle")}>
+          <Divider />
+          {(canTranslate || isTranslationOffered) && (
+            <ModelButton
+              label={t("translation.toggle")}
+              isPressed={isTranslating}
+              canUse={canTranslate}
+              onUse={() => void toggleTranslation()}
+              model={
+                <>
+                  <TranslationModel />
+                  <Button variant="ghost" size="sm" className="mt-1" onClick={() => openSettings("translation")}>
+                    {t("settings.models.toTranslation")}
+                  </Button>
+                </>
+              }
+            >
               <Languages />
-            </IconButton>
+            </ModelButton>
           )}
-          {canReadFormulas && (
-            <IconButton aria-pressed={tool === "formula"} onClick={() => setTool("formula")} label={t("tools.formula")}>
-              <FormulasIcon />
-            </IconButton>
-          )}
-          {isModelStale && (
-            <IconButton onClick={() => openSettings("models")} label={t("scans.fetchAgain")}>
-              <FormulasIcon className="text-destructive" />
-            </IconButton>
-          )}
+          <ModelButton
+            label={t(isModelStale ? "scans.fetchAgain" : "tools.formula")}
+            isPressed={tool === "formula"}
+            canUse={canReadFormulas}
+            onUse={() => setTool("formula")}
+            model={<FormulaModel isIntroduced />}
+          >
+            <FormulasIcon className={isModelStale ? "text-destructive" : undefined} />
+          </ModelButton>
           {isScan && (
             <IconButton aria-pressed={tool === "correction"} onClick={() => setTool("correction")} label={t("tools.correction")}>
               <SpellCheck />

@@ -1,31 +1,22 @@
 //! Where the code and the site of a paper on arXiv are, as far as its authors say so.
 
+use crate::arxiv::{arxiv_id, entries, PAPERS_A_REQUEST};
 use crate::error::CoreError;
 use crate::facade::Core;
-use crate::identifiers::{identifier_from, Identifier};
+use crate::identifiers::identifier_from;
 use crate::util::now;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use sqlx::Row;
 use std::collections::{BTreeSet, HashMap};
 use std::io::Read;
-use std::time::Duration;
-use tokio::sync::Mutex;
 use url::Url;
 
 /// An arXiv id and a repository on GitHub on each line, see `repositories-LICENSE.txt`. It ends in
 /// July 2025, when Papers with Code did.
 const REPOSITORIES: &[u8] = include_bytes!("../assets/repositories.txt.z");
 
-const ARXIV: &str = "https://export.arxiv.org/api/query";
-/// arXiv asks for no more than one request in three seconds.
-const BETWEEN_REQUESTS: Duration = Duration::from_secs(3);
-const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
-const PAPERS_A_REQUEST: usize = 100;
 /// Authors add their code later. Then a paper is asked for again.
 const KEPT_DAYS: i64 = 30;
-
-/// Held while arXiv is asked and for the pause after it.
-static TURN: Mutex<()> = Mutex::const_new(());
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct PaperLinks {
@@ -38,21 +29,6 @@ impl PaperLinks {
     fn is_empty(&self) -> bool {
         self.repository.is_none() && self.site.is_none()
     }
-}
-
-#[derive(Deserialize)]
-struct Feed {
-    #[serde(default, rename = "entry")]
-    entries: Vec<Entry>,
-}
-
-#[derive(Deserialize)]
-struct Entry {
-    id: String,
-    #[serde(default)]
-    summary: String,
-    #[serde(default)]
-    comment: String,
 }
 
 pub struct Links<'a> {
@@ -178,13 +154,6 @@ impl Links<'_> {
     }
 }
 
-fn arxiv_id(identifier: Identifier) -> Option<String> {
-    match identifier {
-        Identifier::ArxivId(id) => Some(id),
-        Identifier::Doi(_) => None,
-    }
-}
-
 fn official_repositories(ids: &BTreeSet<String>) -> HashMap<String, String> {
     let mut lines = String::new();
     if flate2::read::ZlibDecoder::new(REPOSITORIES)
@@ -203,38 +172,12 @@ fn official_repositories(ids: &BTreeSet<String>) -> HashMap<String, String> {
 
 /// What the abstracts and the comments of papers name, by the arXiv ids.
 async fn ask_arxiv(ids: &[String]) -> Result<HashMap<String, PaperLinks>, CoreError> {
-    let unreachable = |e: reqwest::Error| {
-        CoreError::Network(format!("arXiv did not answer: {}", e.without_url()))
-    };
-    let turn = TURN.lock().await;
-    let most = PAPERS_A_REQUEST.to_string();
-    let url = Url::parse_with_params(ARXIV, [("id_list", ids.join(",")), ("max_results", most)])
-        .map_err(|e| CoreError::Network(e.to_string()))?;
-    let client = reqwest::Client::builder()
-        .timeout(REQUEST_TIMEOUT)
-        .build()
-        .map_err(unreachable)?;
-    let answer = client.get(url).send().await;
-    tokio::spawn(async move {
-        tokio::time::sleep(BETWEEN_REQUESTS).await;
-        drop(turn);
+    let entries = entries(ids).await?.into_iter();
+    let named = entries.map(|(id, entry)| {
+        let links = named_in(&format!("{} {}", entry.summary, entry.comment));
+        (id, links)
     });
-    let answer = answer.and_then(|answer| answer.error_for_status());
-    let feed = answer
-        .map_err(unreachable)?
-        .text()
-        .await
-        .map_err(unreachable)?;
-    let feed: Feed = quick_xml::de::from_str(&feed)
-        .map_err(|e| CoreError::Network(format!("arXiv answered something else: {e}")))?;
-    let named = |entry: Entry| {
-        let id = identifier_from(&entry.id).and_then(arxiv_id)?;
-        Some((
-            id,
-            named_in(&format!("{} {}", entry.summary, entry.comment)),
-        ))
-    };
-    Ok(feed.entries.into_iter().filter_map(named).collect())
+    Ok(named.collect())
 }
 
 /// The one repository and the one other address in a text. Of several nothing says which is meant.

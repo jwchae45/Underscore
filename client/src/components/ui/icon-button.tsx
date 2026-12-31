@@ -1,9 +1,12 @@
 import type { ComponentProps } from "react"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { keysOf, type Shortcut } from "@/lib/shortcuts"
 import { cn } from "@/lib/utils"
 
 interface Props extends Omit<ComponentProps<typeof TooltipTrigger>, "children"> {
   label: string
+  /** Its keys stand beside the label. */
+  shortcut?: Shortcut
   /** `bar` for a toolbar, `row` for an item of a list. */
   size?: "bar" | "row"
   isDestructive?: boolean
@@ -12,7 +15,7 @@ interface Props extends Omit<ComponentProps<typeof TooltipTrigger>, "children"> 
 }
 
 /** A button that shows only an icon. Its label is read out and shown next to it. */
-export function IconButton({ label, size = "bar", isDestructive, side = "bottom", className, onClick, disabled, children, ...props }: Props) {
+export function IconButton({ label, shortcut, size = "bar", isDestructive, side = "bottom", className, onClick, disabled, children, ...props }: Props) {
   return (
     <Tooltip>
       <TooltipTrigger
@@ -35,7 +38,10 @@ export function IconButton({ label, size = "bar", isDestructive, side = "bottom"
       >
         {children}
       </TooltipTrigger>
-      <TooltipContent side={side}>{label}</TooltipContent>
+      <TooltipContent side={side}>
+        {label}
+        {shortcut && <span className="opacity-60">{keysOf(shortcut)}</span>}
+      </TooltipContent>
     </Tooltip>
   )
 }

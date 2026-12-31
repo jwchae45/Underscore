@@ -151,6 +151,25 @@ impl Core {
 }
 
 impl ModelChoices<'_> {
+    /// The repositories on Hugging Face that have a text in their name and models in this format,
+    /// the most fetched first.
+    pub async fn repositories(&self, text: &str) -> Result<Vec<String>, CoreError> {
+        #[derive(Deserialize)]
+        struct Found {
+            id: String,
+        }
+        let asked = [
+            ("search", text.trim()),
+            ("filter", "onnx"),
+            ("sort", "downloads"),
+            ("limit", "20"),
+        ];
+        let url = reqwest::Url::parse_with_params(&format!("{HUB}/api/models"), asked)
+            .map_err(|e| CoreError::InvalidInput(e.to_string()))?;
+        let found: Vec<Found> = serde_json::from_str(&text_of(text, url.as_str()).await?)?;
+        Ok(found.into_iter().map(|found| found.id).collect())
+    }
+
     /// The models of a repository, named as `owner/name` or by the address of its page. Fails with
     /// `UnknownRepository` when it is not public, with `NoOnnxModel` when it has none in this format.
     pub async fn offers(&self, repository: &str) -> Result<Offers, CoreError> {

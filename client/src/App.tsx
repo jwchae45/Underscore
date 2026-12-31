@@ -6,6 +6,7 @@ import { useAppStore } from "@/stores/app-store"
 import { useUpdateStore } from "@/stores/update-store"
 import { BASE_FONT_SIZE_PX, useZoomStore } from "@/stores/zoom-store"
 import { isImeComposing } from "@/lib/keyboard"
+import { shortcutOf } from "@/lib/shortcuts"
 import { watchMemory } from "@/lib/memory-history"
 import { loadPrefs } from "@/lib/prefs"
 import { ContextMenu } from "@/components/context-menu"
@@ -83,9 +84,7 @@ export default function App() {
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
-      const isMac = document.documentElement.classList.contains("platform-macos")
-      const isHeld = isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey
-      if (e.key !== "," || !isHeld || e.altKey || isImeComposing(e)) return
+      if (shortcutOf(e) !== "settings" || isImeComposing(e)) return
       e.preventDefault()
       // Settings that are open stay at their section, which may be moving the library.
       if (useAppStore.getState().settingsSection === null) openSettings()

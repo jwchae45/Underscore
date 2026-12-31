@@ -25,6 +25,9 @@ const GROUPS = [
 ] as const satisfies { title: string; services: TranslationService[] }[]
 const KEYS = Object.values(SERVICES).flatMap(({ keys }) => keys)
 
+/** Where Ollama and LM Studio answer unless they are told otherwise. */
+const USUAL_SERVERS = ["http://localhost:11434/v1", "http://localhost:1234/v1"]
+
 /** Who translates: a model on this computer, a company with the user's key, or a server of the user. */
 export function TranslationSection() {
   const { t } = useTranslation()
@@ -64,10 +67,10 @@ export function TranslationSection() {
     return (
       <>
         {option === "endpoint" && (
-          <KeptField id="translator-endpoint" label={t("translator.address")} value={endpoint} placeholder="http://localhost:11434/v1" onKeep={(value) => change({ endpoint: value })} />
+          <KeptField id="translator-endpoint" label={t("translator.address")} value={endpoint} placeholder={USUAL_SERVERS[0]} offers={async () => USUAL_SERVERS} onKeep={(value) => change({ endpoint: value })} />
         )}
         {option === "endpoint" && (
-          <KeptField id="translator-model" label={t("translator.model")} value={model ?? ""} onKeep={(value) => change({ models: { ...models, [option]: value } })} />
+          <KeptField id="translator-model" label={t("translator.model")} value={model ?? ""} offers={() => api.modelsAt(endpoint)} onKeep={(value) => change({ models: { ...models, [option]: value } })} />
         )}
         {keys.map((key) => (
           <KeyField

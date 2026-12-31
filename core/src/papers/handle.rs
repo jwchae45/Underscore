@@ -301,6 +301,33 @@ impl Papers<'_> {
         self.require(paper_key).await
     }
 
+    /// Adds a PDF of a paper that OpenAlex has not told the work of.
+    pub(crate) async fn keep_fetched(
+        &self,
+        pdf: Vec<u8>,
+        sha256: &str,
+        identity: &PaperIdentity,
+    ) -> Result<LocalPaper, CoreError> {
+        let (layout, paper_key) = (self.layout()?, paper_key::provisional(sha256));
+        let key = paper_key.clone();
+        on_disk(move || layout.write_pdf(&key, &pdf)).await?;
+        self.record(&paper_key, false, sha256, identity).await?;
+        self.require(&paper_key).await
+    }
+
+    /// Makes a paper known by what was found of it, with the edits of the user over it.
+    pub(crate) async fn describe(
+        &self,
+        paper_key: &str,
+        identity: &PaperIdentity,
+    ) -> Result<(), CoreError> {
+        let library = self.core.library()?;
+        let mut tx = library.store.begin().await?;
+        let edits = edits_of(&mut tx, paper_key).await?;
+        write_identity(&mut tx, paper_key, identity, &edits).await?;
+        Ok(tx.commit().await?)
+    }
+
     pub(crate) async fn require(&self, paper_key: &str) -> Result<LocalPaper, CoreError> {
         self.get(paper_key)
             .await?

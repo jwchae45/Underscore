@@ -13,7 +13,7 @@ import { useReader } from "@/stores/reader-store"
 import { useStorageStore } from "@/stores/storage-store"
 import * as api from "@/lib/api"
 import type { Project, ProjectStatus, Tag } from "@/lib/types"
-import { authorLine, localTime, shortKey, sinceThen } from "@/lib/format"
+import { authorLine, localTime, sinceThen } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { ProjectTags } from "./project-tags"
 
@@ -94,7 +94,7 @@ export const ProjectRow = memo(function ProjectRow({ project, chosenTags, isSele
 
   const subtitle = (
     <div className="mt-0.5 flex gap-1 text-label text-muted-foreground">
-      <span className="truncate">{authorLine(project.authors) || (!project.year && shortKey(project.root_paper_key))}</span>
+      <span className="truncate">{authorLine(project.authors)}</span>
       {project.year && <span>({project.year})</span>}
     </div>
   )

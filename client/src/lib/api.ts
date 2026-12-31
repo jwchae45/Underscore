@@ -27,6 +27,8 @@ export const updateFetch = () => call<string | null>("update_fetch")
 export const updateInstall = () => call<void>("update_install")
 export const windowLookKeep = (look: { background: number[]; theme: "light" | "dark" | null }) => call<void>("window_look_keep", { look })
 export const location = () => call<T.Location>("location")
+/** One that need not be there yet, or null when all that come into question are synchronized. */
+export const suggestedFolder = () => call<string | null>("suggested_folder")
 export const inspectFolder = (path: string) => call<T.FolderInspection>("inspect_folder", { path })
 export const choosePapersFolder = (path: string) => call<T.FolderChoice>("choose_papers_folder", { path })
 export const reopenPapersFolder = () => call<T.Location>("reopen_papers_folder")
@@ -302,7 +304,13 @@ export const openalexSetKey = (key: string) => call<void>("openalex_set_key", { 
 export const openalexClearKey = () => call<void>("openalex_clear_key")
 export const openalexCheckKey = (key: string) => call<void>("openalex_check_key", { key })
 export const searchWorks = (query: T.WorkQuery) => call<T.WorkSearch>("search_works", { query })
-export const openalexFind = (address: string) => call<T.WorkSummary>("openalex_find", { address })
+export const venuesCalled = (typed: string) => call<T.FoundVenue[]>("venues_called", { typed })
+export const paperAt = (address: string) => call<T.FoundPaper>("paper_at", { address })
+export const isAddress = (text: string) => call<boolean>("is_address", { text })
+export const worksTitledSo = (typed: string) => call<T.CalledWork[]>("works_titled_so", { typed })
+export const modelsAt = (endpoint: string) => call<string[]>("models_at", { endpoint })
+export const modelRepositories = (text: string) => call<string[]>("model_repositories", { text })
+export const arxivFetch = (arxiv_id: string) => call<T.LocalPaper>("arxiv_fetch", { arxiv_id })
 export const openalexResolveReferences = (paper_key: string) =>
   call<T.ExtractionView>("openalex_resolve_references", { paper_key })
 export const openalexResolveHeldPaper = (paper_key: string) =>

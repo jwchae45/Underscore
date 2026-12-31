@@ -3,10 +3,12 @@ import { Loader2 } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import { Failure } from "@/components/failure"
 import { Formula } from "@/components/formula"
+import { FormulaModel } from "@/components/settings/sections/scans-section"
 import { CopyButton } from "@/components/ui/copy-button"
 import { useLongList } from "@/hooks/use-long-list"
 import type { Formula as FoundFormula } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { useAppStore } from "@/stores/app-store"
 import { useReader, useReaderStore } from "@/stores/reader-store"
 import { firstFrom } from "./use-start-at-page"
 import { EmptyWidget, ROW, TO_EDGE, WidgetFrame } from "./widget-frame"
@@ -72,6 +74,7 @@ export function FormulasWidget() {
     .sort(([a], [b]) => a - b)
     .flatMap(([page, found]) => inReadingOrder(found.filter((formula) => formula.is_display)).map((formula) => ({ page, formula })))
   const isSearched = formulas.size >= pages
+  const isModelMissing = useAppStore((s) => s.formulaModel !== null && s.formulaModel.state !== "ready") && formulas.size === 0
   const paperKey = useReaderStore((s) => s.paper?.paper_key)
   const reader = useReader()
   const [scroller, setScroller] = useState<HTMLElement | null>(null)
@@ -85,7 +88,12 @@ export function FormulasWidget() {
   return (
     <WidgetFrame widget="formulas" scroller={setScroller}>
       {error !== null && <Failure error={error} className="px-4 py-2" />}
-      {pages > 0 && !isSearched && error === null && (
+      {isModelMissing && (
+        <div className="px-4 py-2">
+          <FormulaModel isIntroduced />
+        </div>
+      )}
+      {pages > 0 && !isSearched && !isModelMissing && error === null && (
         <p role="status" className="px-4 py-2 text-body tabular-nums text-muted-foreground">{t("formulas.searched", { done: formulas.size, all: pages })}</p>
       )}
       {pages > 0 && isSearched && rows.length === 0 && <EmptyWidget>{t("formulas.none")}</EmptyWidget>}

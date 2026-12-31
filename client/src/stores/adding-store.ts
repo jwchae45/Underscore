@@ -47,7 +47,12 @@ export async function hold(wanted: Wanted, onStep: (step: Step) => void, onFound
     return paper.paper_key
   }
   if (wanted.kind === "address") onStep("find")
-  const work = wanted.kind === "work" ? wanted.work : await api.openalexFind(wanted.address)
+  const found = wanted.kind === "work" ? wanted : await api.paperAt(wanted.address)
+  if (found.kind === "arxiv") {
+    onStep("fetch")
+    return (await api.arxivFetch(found.paper.arxiv_id)).paper_key
+  }
+  const { work } = found
   onFound(work)
   onStep("fetch")
   await fetchPdf(work.openalex_id)

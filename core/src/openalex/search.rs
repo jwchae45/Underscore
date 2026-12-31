@@ -18,9 +18,13 @@ pub struct WorkQuery {
     /// One name.
     #[serde(default)]
     pub author: Option<String>,
-    /// Words of the full name of a conference or journal. OpenAlex knows few by a short name.
+    /// The short name of a conference or journal or words of its whole one. A year may follow,
+    /// it counts when no other is given.
     #[serde(default)]
     pub venue: Option<String>,
+    /// The venue itself, from [`OpenAlex::venues_called`]. Then `venue` counts only for its year.
+    #[serde(default)]
+    pub venue_id: Option<String>,
     #[serde(default)]
     pub year_from: Option<i32>,
     #[serde(default)]
@@ -48,6 +52,23 @@ pub struct WorkSearch {
     pub venues: Vec<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FoundVenue {
+    /// None for one that is found by its short name.
+    pub id: Option<String>,
+    /// None when only the short name is known.
+    pub name: Option<String>,
+    pub short: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CalledWork {
+    pub openalex_id: String,
+    pub title: String,
+    /// The first ones, as one text.
+    pub authors: Option<String>,
+}
+
 /// The words of a text, without the signs and capitals that OpenAlex reads as operators.
 fn words(text: &Option<String>) -> Option<String> {
     let words: Vec<String> = text
@@ -60,10 +81,9 @@ fn words(text: &Option<String>) -> Option<String> {
     (!words.is_empty()).then(|| words.join(" "))
 }
 
-fn years(query: &WorkQuery) -> Option<String> {
+fn years(from: Option<i32>, to: Option<i32>) -> Option<String> {
     let year = |year: Option<i32>| year.map_or(String::new(), |year| year.to_string());
-    (query.year_from.is_some() || query.year_to.is_some())
-        .then(|| format!("{}-{}", year(query.year_from), year(query.year_to)))
+    (from.is_some() || to.is_some()).then(|| format!("{}-{}", year(from), year(to)))
 }
 
 impl OpenAlex<'_> {
@@ -78,8 +98,12 @@ impl OpenAlex<'_> {
             words(&query.author).map(|name| format!("raw_author_name.search:\"{name}\"~2")),
         );
         let is_search = !filters.is_empty();
-        filters.extend(years(query).map(|years| format!("publication_year:{years}")));
-        let venue = words(&query.venue);
+        let (venue, year) = venues::without_year(query.venue.as_deref().unwrap_or_default());
+        let year = year.filter(|_| query.year_from.is_none() && query.year_to.is_none());
+        let years = years(query.year_from.or(year), query.year_to.or(year));
+        filters.extend(years.map(|years| format!("publication_year:{years}")));
+        let known = venues::names_of(venue);
+        let venue = words(&Some(venue.to_owned()));
         if filters.is_empty() && venue.is_none() {
             return Err(CoreError::InvalidInput(
                 "A search needs a title, an author, a venue or a year.".to_owned(),
@@ -87,8 +111,22 @@ impl OpenAlex<'_> {
         }
         let client = self.client().await?;
         let mut venues = Vec::new();
-        if let Some(name) = venue {
-            let sources = self.ask(&client, client.sources_called(&name)).await?;
+        if let Some(id) = &query.venue_id {
+            filters.push(format!("locations.source.id:{id}"));
+        } else if let Some(name) = venue {
+            let mut sources = Vec::new();
+            if let Some((short, names)) = known {
+                let names: Vec<_> = names.iter().map(|name| format!("\"{name}\"")).collect();
+                sources = self
+                    .ask(&client, client.sources_called(&names.join(" OR ")))
+                    .await?;
+                sources.retain(|source| {
+                    venues::short_name(&source.display_name).as_deref() == Some(short)
+                });
+            }
+            if sources.is_empty() {
+                sources = self.ask(&client, client.sources_called(&name)).await?;
+            }
             if sources.is_empty() {
                 return Ok(WorkSearch {
                     works: Vec::new(),
@@ -126,5 +164,51 @@ impl OpenAlex<'_> {
             })
             .collect::<Result<_, CoreError>>()?;
         Ok(WorkSearch { works, venues })
+    }
+
+    /// The works whose title begins as a text that is still being typed. OpenAlex asks nothing for
+    /// this.
+    pub async fn works_titled_so(&self, typed: &str) -> Result<Vec<CalledWork>, CoreError> {
+        let typed = typed.trim();
+        if typed.is_empty() {
+            return Ok(Vec::new());
+        }
+        let client = self.client().await?;
+        let works = self.ask(&client, client.works_completing(typed)).await?;
+        let called = works.into_iter().filter_map(|work| {
+            Some(CalledWork {
+                openalex_id: work.openalex_id(),
+                title: work.display_name?,
+                authors: work.hint,
+            })
+        });
+        Ok(called.collect())
+    }
+
+    /// What a text that is still being typed may stand for, venues known by a short name first.
+    /// OpenAlex asks nothing for this.
+    pub async fn venues_called(&self, typed: &str) -> Result<Vec<FoundVenue>, CoreError> {
+        let (typed, _) = venues::without_year(typed);
+        if typed.is_empty() {
+            return Ok(Vec::new());
+        }
+        let by_short = |short: &str| FoundVenue {
+            id: None,
+            name: None,
+            short: Some(short.to_owned()),
+        };
+        let mut found: Vec<_> = venues::short_names(typed).map(by_short).collect();
+        let client = self.client().await?;
+        for source in self.ask(&client, client.sources_completing(typed)).await? {
+            let short = venues::short_name(&source.display_name);
+            if short.is_none() || found.iter().all(|venue| venue.short != short) {
+                found.push(FoundVenue {
+                    id: Some(strip_openalex_prefix(&source.id).to_owned()),
+                    name: Some(source.display_name),
+                    short,
+                });
+            }
+        }
+        Ok(found)
     }
 }

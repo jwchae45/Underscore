@@ -2,10 +2,13 @@ import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { ChevronDown, ChevronUp, Lightbulb, Search, Sigma, X } from "lucide-react"
 import { Failure } from "@/components/failure"
+import { ModelButton } from "@/components/model-button"
+import { MeaningModel } from "@/components/settings/sections/scans-section"
 import { IconButton } from "@/components/ui/icon-button"
 import * as api from "@/lib/api"
 import { hasLatex } from "@/lib/formulas"
 import { isImeComposing } from "@/lib/keyboard"
+import { shortcutOf } from "@/lib/shortcuts"
 import type { Passage } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { useAppStore } from "@/stores/app-store"
@@ -34,7 +37,7 @@ function placeOf(counts: number[], index: number) {
   return page < 0 ? null : { page: page + 1, nth }
 }
 
-/** Finds text in the paper of its pane. `Ctrl+F` opens it, or goes back into its field. */
+/** Finds text in the paper of its pane. Asked for again it goes back into its field. */
 export function FindBar() {
   const { t } = useTranslation()
   const reader = useReader()
@@ -64,6 +67,9 @@ export function FindBar() {
   const pagesRead = [...formulas.values()].filter((found) => found.every(({ latex }) => latex !== null)).length
   const isReadingFormulas = canReadFormulas && formulaError === null && pagesRead < pageCount
   const field = useRef<HTMLInputElement>(null)
+  const askToFind = useReaderStore((s) => s.askToFind)
+  const findAsked = useReaderStore((s) => s.findAsked)
+  const seen = useRef(findAsked)
   const lastJump = useRef(0)
   const counts = matches?.counts ?? []
   const total = sum(counts)
@@ -80,15 +86,21 @@ export function FindBar() {
   useEffect(() => {
     if (!isFocused) return
     function onKeyDown(e: KeyboardEvent) {
-      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.key.toLowerCase() !== "f") return
+      if (shortcutOf(e) !== "find") return
       if (e.target instanceof Element && e.target.closest("[role=dialog]")) return
       e.preventDefault()
-      setIsOpen(true)
-      field.current?.select()
+      askToFind()
     }
     window.addEventListener("keydown", onKeyDown)
     return () => window.removeEventListener("keydown", onKeyDown)
   }, [isFocused])
+
+  useEffect(() => {
+    if (findAsked === seen.current) return
+    seen.current = findAsked
+    setIsOpen(true)
+    field.current?.select()
+  }, [findAsked])
 
   useEffect(() => {
     // What fails here fails in the search too, which shows it.
@@ -204,11 +216,16 @@ export function FindBar() {
             {total === 0 ? t("find.none") : `${current + 1} / ${total}`}
           </span>
         )}
-        {(canAsk || isMeaning) && (
-          <IconButton size="row" label={t("find.kinds.meaning")} aria-pressed={isMeaning} onClick={() => setKind(isMeaning ? "text" : "meaning")}>
-            <Lightbulb />
-          </IconButton>
-        )}
+        <ModelButton
+          size="row"
+          label={t("find.kinds.meaning")}
+          isPressed={isMeaning}
+          canUse={canAsk || isMeaning}
+          onUse={() => setKind(isMeaning ? "text" : "meaning")}
+          model={<MeaningModel isIntroduced />}
+        >
+          <Lightbulb />
+        </ModelButton>
         {(formulas.size > 0 || isLatex) && (
           <IconButton size="row" label={t("find.inFormulas")} aria-pressed={isLatex} onClick={() => setKind(isLatex ? "text" : "latex")}>
             <Sigma />

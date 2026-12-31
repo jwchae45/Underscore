@@ -20,6 +20,7 @@ export type SettingsSection =
   | "models"
   | "performance"
   | "mcp"
+  | "shortcuts"
   | "developer"
 
 /** A cited work on its way to a tab of its own. */
@@ -133,7 +134,7 @@ const prefs = loadPrefs()
 
 const openedAt = (projects: Project[], tab: ProjectTab) => projects.find((p) => p.id === tab.project_id)?.opened_at ?? ""
 
-const isPromoted = (outcome: PromotionOutcome) => outcome.kind === "promoted"
+const isNews = ({ kind }: PromotionOutcome) => kind === "promoted" || kind === "described"
 
 /** The papers have other keys and titles now, those of the open project too. */
 async function showPromoted(get: () => AppState, set: (state: Partial<AppState>) => void) {
@@ -221,7 +222,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   identifyPending: async () => {
-    if ((await api.openalexPromotePending()).some(isPromoted)) await showPromoted(get, set)
+    if ((await api.openalexPromotePending()).some(isNews)) await showPromoted(get, set)
   },
 
   identify: async (paperKey, opening) => {
@@ -229,11 +230,11 @@ export const useAppStore = create<AppState>((set, get) => ({
     try {
       await opening
       const outcome = await api.openalexResolveHeldPaper(paperKey)
-      if (outcome.kind !== "promoted") return
+      if (!isNews(outcome)) return
       const wasOpen = get().project
       await showPromoted(get, set)
       // The work had a project already, and the one just made is gone.
-      if (wasOpen && !get().project) await get().openProject((await api.projectStart(outcome.to)).id)
+      if (outcome.kind === "promoted" && wasOpen && !get().project) await get().openProject((await api.projectStart(outcome.to)).id)
     } catch {
       // It is asked again when a key is stored and when the app starts.
     } finally {

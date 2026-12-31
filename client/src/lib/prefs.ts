@@ -9,7 +9,8 @@ export type ProjectOrder = "opened" | "added" | "name" | "year"
 export interface Prefs {
   theme: AppTheme
   zoomLevel: number
-  language: string
+  /** Null until the user chooses one. */
+  language: string | null
   contentsWidth: number
   rightWidth: number
   contentsOpen: boolean
@@ -30,7 +31,7 @@ export const DEFAULT_ZOOM_LEVEL = 1
 const DEFAULTS: Prefs = {
   theme: "system",
   zoomLevel: DEFAULT_ZOOM_LEVEL,
-  language: "en",
+  language: null,
   contentsWidth: 320,
   rightWidth: 380,
   contentsOpen: true,

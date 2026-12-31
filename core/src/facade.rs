@@ -4,7 +4,7 @@ use crate::find::SearchedPaper;
 use crate::papers::cloud_sync::SyncEnvironment;
 use crate::papers::inspect::FolderInspection;
 use crate::papers::keys::Keys;
-use crate::papers::{inspect, mover, pointer, Layout};
+use crate::papers::{cloud_sync, inspect, mover, pointer, Layout};
 use crate::pdf::Pictures;
 use crate::store::Store;
 use serde::Serialize;
@@ -421,6 +421,17 @@ impl Core {
                 false
             }
         }
+    }
+
+    /// A folder of its own among those of the user, which need not be there yet. None when all that
+    /// come into question are synchronized.
+    pub fn suggested_folder(&self) -> Option<PathBuf> {
+        let parents = [dirs::document_dir(), dirs::home_dir()];
+        let mut folders = parents
+            .into_iter()
+            .flatten()
+            .map(|dir| dir.join("Underscore"));
+        folders.find(|dir| cloud_sync::detect(dir, &self.inner.sync_env).is_none())
     }
 
     pub fn inspect_folder(&self, path: &Path) -> FolderInspection {

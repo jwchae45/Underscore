@@ -21,6 +21,9 @@ const LOOK: Duration = Duration::from_millis(100);
 /// With what a model thinks.
 const MOST_TOKENS: u32 = 16_000;
 
+/// A list needs no model to be loaded.
+const MODELS_PATIENCE: Duration = Duration::from_secs(5);
+
 const COMPLETIONS: &str = "/chat/completions";
 
 const INSTRUCTION: &str = "\
@@ -188,6 +191,36 @@ impl TranslationChoice {
 }
 
 impl Core {
+    /// The models that a server of the user has, by its address as in
+    /// [`TranslationChoice::endpoint`]. Fails when it does not list them.
+    pub async fn models_at(&self, endpoint: &str) -> Result<Vec<String>, CoreError> {
+        let service = Service::Endpoint;
+        let endpoint = endpoint.trim().trim_end_matches('/');
+        let endpoint = endpoint.strip_suffix(COMPLETIONS).unwrap_or(endpoint);
+        let http = reqwest::Client::builder()
+            .timeout(MODELS_PATIENCE)
+            .build()
+            .map_err(|e| service.unreachable(e))?;
+        let mut request = http.get(format!("{endpoint}/models"));
+        // The key was given for the address that is kept, not for any other.
+        if endpoint == self.translation_choice().await?.endpoint {
+            if let Some(key) = self.credential_store().get(ServiceKey::Endpoint.account())? {
+                request = request.bearer_auth(key.expose());
+            }
+        }
+        let answer = request.send().await.map_err(|e| service.unreachable(e))?;
+        let status = answer.status();
+        let body = answer.text().await.map_err(|e| service.unreachable(e))?;
+        if !status.is_success() {
+            return Err(service.refused(status, &body));
+        }
+        let listed: Value =
+            serde_json::from_str(&body).map_err(|e| service.failed(e.to_string()))?;
+        let models = listed["data"].as_array().into_iter().flatten();
+        let names = models.filter_map(|model| model["id"].as_str().map(str::to_owned));
+        Ok(names.collect())
+    }
+
     pub(super) async fn translation_choice(&self) -> Result<TranslationChoice, CoreError> {
         let library = self.library()?;
         let stored: Option<String> = sqlx::query_scalar("SELECT value FROM settings WHERE key = ?")

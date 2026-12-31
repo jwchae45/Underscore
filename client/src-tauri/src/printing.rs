@@ -68,7 +68,7 @@ pub async fn print_notes(app: &AppHandle, paper_key: &str) -> Result<PrintedNote
     let (tell, drawn) = oneshot::channel();
     *printer.waiting() = Some(tell);
     let page = WebviewUrl::App(format!("index.html?notes={paper_key}").into());
-    let window = WebviewWindowBuilder::new(app, WINDOW, page)
+    let window = crate::window::guarded(app, WebviewWindowBuilder::new(app, WINDOW, page))
         .visible(false)
         .focused(false)
         .skip_taskbar(true)

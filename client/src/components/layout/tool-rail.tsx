@@ -3,6 +3,7 @@ import { SunMoon } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import { PaperLinkButtons } from "@/components/paper-links"
 import { IconButton } from "@/components/ui/icon-button"
+import { useIsTranslationOffered } from "@/hooks/use-is-translation-offered"
 import * as api from "@/lib/api"
 import { isPaperInverted, paperRenderingSetting } from "@/lib/paper-rendering"
 import { sidebarTools, type WidgetId } from "@/lib/sidebar"
@@ -59,9 +60,8 @@ function InvertButton() {
 export function ToolRail() {
   const { t } = useTranslation()
   const canTranslate = useCanTranslate()
-  const canReadFormulas = useAppStore((s) => s.formulaModel?.state === "ready")
-  const hasFormulas = useReaderStore((s) => s.formulas.size > 0)
-  const canShow: Partial<Record<WidgetId, boolean>> = { translation: canTranslate, formulas: canReadFormulas || hasFormulas }
+  const isTranslationOffered = useIsTranslationOffered()
+  const canShow: Partial<Record<WidgetId, boolean>> = { translation: canTranslate || isTranslationOffered }
   const tools = sidebarTools(useSettings()).filter(({ id, isHidden }) => !isHidden && (canShow[id] ?? true))
   const shown = useAppStore((s) => s.rightPanel)
   const show = useAppStore((s) => s.setRightPanel)

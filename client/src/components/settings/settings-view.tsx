@@ -6,6 +6,7 @@ import {
   Gauge,
   GraduationCap,
   HardDrive,
+  Keyboard,
   Languages,
   PanelRight,
   Plug,
@@ -31,6 +32,7 @@ import { GeneralSection } from "./sections/general-section"
 import { ModelsSection } from "./sections/models-section"
 import { PerformanceSection } from "./sections/performance-section"
 import { ReaderSection } from "./sections/reader-section"
+import { ShortcutsSection } from "./sections/shortcuts-section"
 import { SidebarSection } from "./sections/sidebar-section"
 import { SourcesSection } from "./sections/sources-section"
 import { StorageSection } from "./sections/storage-section"
@@ -51,6 +53,7 @@ const SECTIONS: { id: SettingsSection; icon: LucideIcon; isEager?: true }[] = [
   { id: "models", icon: Cpu, isEager: true },
   { id: "performance", icon: Gauge, isEager: true },
   { id: "mcp", icon: Plug, isEager: true },
+  { id: "shortcuts", icon: Keyboard, isEager: true },
   { id: "developer", icon: Wrench },
 ]
 
@@ -80,6 +83,8 @@ const Content = memo(function Content({ id, draft, edit, onMoving }: ContentProp
       return <ModelsSection />
     case "performance":
       return <PerformanceSection draft={draft} edit={edit} />
+    case "shortcuts":
+      return <ShortcutsSection />
     case "mcp":
       return <McpPanel />
     case "developer":

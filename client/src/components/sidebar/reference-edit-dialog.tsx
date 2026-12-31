@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { Trash2 } from "lucide-react"
+import { Trash2, X } from "lucide-react"
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { FillIn } from "@/components/ingest/fill-in"
 import { Button } from "@/components/ui/button"
+import { IconButton } from "@/components/ui/icon-button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { TextArea } from "@/components/ui/text-area"
@@ -25,7 +27,8 @@ export function ReferenceEditDialog({ reference, projectId, paperKey, pageCount,
   const [authors, setAuthors] = useState(reference?.authors.map(({ name }) => personName(name)).join("\n") ?? "")
   const [year, setYear] = useState(reference?.year ? String(reference.year) : "")
   const [doi, setDoi] = useState(reference?.doi ?? "")
-  const [openalexId, setOpenalexId] = useState(reference?.openalex_id ?? "")
+  /** The paper that it is linked to. */
+  const [openalexId, setOpenalexId] = useState(reference?.openalex_id ?? null)
   const [notation, setNotation] = useState(reference?.page_notation ?? "")
   const [check, setCheck] = useState<NotationCheck | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -60,7 +63,7 @@ export function ReferenceEditDialog({ reference, projectId, paperKey, pageCount,
         authors: parsedAuthors(),
         year: yearValue,
         doi: doi.trim() || null,
-        openalex_id: openalexId.trim() || null,
+        openalex_id: openalexId,
       }
       if (reference) {
         await api.referenceEdit(reference.id, shared)
@@ -97,6 +100,16 @@ export function ReferenceEditDialog({ reference, projectId, paperKey, pageCount,
         <DialogHeader>
           <DialogTitle>{reference ? t("references.editTitle") : t("references.addTitle")}</DialogTitle>
         </DialogHeader>
+        <FillIn
+          onFound={(found) => {
+            const known = found.kind === "work" ? found.work : found.paper
+            setTitle(known.title ?? "")
+            setAuthors(known.authors.map((author) => personName(typeof author === "string" ? author : author.name)).join("\n"))
+            setYear(known.year === null ? "" : String(known.year))
+            setDoi(known.doi ?? "")
+            setOpenalexId(found.kind === "work" ? found.work.openalex_id : null)
+          }}
+        />
         <div className="grid gap-3">
           <div className="grid gap-1.5">
             <Label htmlFor="ref-title">{t("references.fieldTitle")}</Label>
@@ -125,16 +138,18 @@ export function ReferenceEditDialog({ reference, projectId, paperKey, pageCount,
           {yearBad && <p className="text-label text-destructive">{t("references.badYear")}</p>}
           {check && !check.ok && <p className="text-label text-destructive">{check.message ?? t("references.badNotation")}</p>}
           {check?.ok && check.display && notation.trim() && check.display !== notation.trim() && <p className="text-label text-muted-foreground">{t("references.pagesDisplay", { display: check.display })}</p>}
-          <div className="grid grid-cols-2 gap-3">
-            <div className="grid gap-1.5">
-              <Label htmlFor="ref-doi">DOI</Label>
-              <Input id="ref-doi" value={doi} onChange={(e) => setDoi(e.target.value)} />
-            </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor="ref-oa">OpenAlex ID</Label>
-              <Input id="ref-oa" value={openalexId} onChange={(e) => setOpenalexId(e.target.value)} placeholder="W…" />
-            </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="ref-doi">DOI</Label>
+            <Input id="ref-doi" value={doi} onChange={(e) => setDoi(e.target.value)} />
           </div>
+          {openalexId && (
+            <div className="flex items-center gap-1 text-label text-muted-foreground">
+              {t("references.linked", { id: openalexId })}
+              <IconButton size="row" label={t("references.unlink")} onClick={() => setOpenalexId(null)}>
+                <X />
+              </IconButton>
+            </div>
+          )}
           {error && <p className="text-label text-destructive">{error}</p>}
         </div>
         <DialogFooter>

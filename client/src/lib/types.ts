@@ -61,6 +61,8 @@ export interface Project {
   name: string
   authors: string[]
   year: number | null
+  venue: string | null
+  venue_short: string | null
   status: ProjectStatus
   /** In the order the tags were made. */
   tag_ids: string[]
@@ -373,8 +375,22 @@ export interface WorkQuery {
   title: string | null
   author: string | null
   venue: string | null
+  venue_id: string | null
   year_from: number | null
   year_to: number | null
+}
+export type FoundPaper = { kind: "work"; work: WorkSummary } | { kind: "arxiv"; paper: PaperIdentity & { arxiv_id: string } }
+/** `authors` are the first ones, as one text. */
+export interface CalledWork {
+  openalex_id: string
+  title: string
+  authors: string | null
+}
+/** One without an id is found by its short name. */
+export interface FoundVenue {
+  id: string | null
+  name: string | null
+  short: string | null
 }
 export interface FoundWork {
   openalex_id: string
@@ -405,6 +421,7 @@ export type PromotionOutcome =
   | { kind: "promoted"; from: string; to: string; work: WorkSummary }
   | { kind: "already_resolved"; paper_key: string }
   | { kind: "no_identity"; paper_key: string }
+  | { kind: "described"; paper_key: string }
   | { kind: "not_found"; paper_key: string }
 
 export type JobStatus = "done" | "no_oa" | "error"

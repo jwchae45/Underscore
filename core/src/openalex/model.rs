@@ -85,6 +85,9 @@ pub struct SourcesPage {
 #[derive(Debug, Clone, Deserialize)]
 pub struct NamedWork {
     id: String,
+    pub display_name: Option<String>,
+    /// The first authors.
+    pub hint: Option<String>,
 }
 
 impl NamedWork {

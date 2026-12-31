@@ -59,6 +59,13 @@ fn set_icons(window: &tauri::WebviewWindow) -> tauri::Result<()> {
 }
 
 pub fn run() {
+    // glibc gives every thread a pool of its own, up to eight for each core, and each keeps what was
+    // freed in it. Only the pools made after this count.
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    // SAFETY: it takes no pointer.
+    unsafe {
+        libc::mallopt(libc::M_ARENA_MAX, 3);
+    }
     tauri::Builder::default()
         // First, so that a second start ends before the other plugins and the core run.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {

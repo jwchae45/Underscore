@@ -1,7 +1,8 @@
 //! Every capability of Underscore behind one interface, with no knowledge of the UI or of Tauri.
 
-pub(crate) mod address;
+pub mod address;
 pub mod ai_apps;
+pub mod arxiv;
 pub mod background;
 pub mod credentials;
 pub mod details;

@@ -10,11 +10,13 @@ import type { FolderInspection } from "@/lib/types"
 interface Props {
   pickLabel: string
   useLabel: string
+  /** One to take without looking for another. */
+  suggested?: string | null
   /** Takes the chosen folder. What it throws is shown under it. */
   onUse: (path: string) => Promise<void>
 }
 
-export function FolderPicker({ pickLabel, useLabel, onUse }: Props) {
+export function FolderPicker({ pickLabel, useLabel, suggested, onUse }: Props) {
   const { t } = useTranslation()
   const [inspection, setInspection] = useState<FolderInspection | null>(null)
   const [error, setError] = useState<unknown>(null)
@@ -42,6 +44,14 @@ export function FolderPicker({ pickLabel, useLabel, onUse }: Props) {
 
   return (
     <div className="space-y-3 text-body">
+      {suggested && !inspection && (
+        <div className="flex items-center gap-3 rounded-md border bg-muted/40 p-3">
+          <p className="min-w-0 flex-1 break-all">{suggested}</p>
+          <Button onClick={() => void use(suggested)} disabled={busy}>
+            {useLabel}
+          </Button>
+        </div>
+      )}
       <Button variant="outline" onClick={() => void pick()} disabled={busy}>
         <FolderOpen />
         {pickLabel}

@@ -17,6 +17,15 @@ pub(crate) enum Named {
     Paper(Identifier),
 }
 
+/// Whether a text is an address or an identifier and not words of a title.
+pub fn is_address(text: &str) -> bool {
+    let text = text.trim();
+    let is_web = |url: Url| matches!(url.scheme(), "http" | "https");
+    work_id_from(text).is_some()
+        || identifier_from(text).is_some()
+        || Url::parse(text).is_ok_and(is_web)
+}
+
 /// Reads the page at the address when the address itself does not say.
 pub(crate) async fn identify(address: &str) -> Result<Named, CoreError> {
     let address = address.trim();

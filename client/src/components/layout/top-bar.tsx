@@ -47,7 +47,7 @@ export function TopBar({ project }: { project: Project }) {
         <Download />
       </IconButton>
       <UpdateButton />
-      <IconButton onClick={() => openSettings()} label={t("nav.settings")}>
+      <IconButton label={t("nav.settings")} shortcut="settings" onClick={() => openSettings()}>
         <Settings />
       </IconButton>
     </header>

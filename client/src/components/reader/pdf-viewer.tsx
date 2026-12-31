@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button"
 import { NoteIcon, OpenPaperIcon, ZoomInIcon, ZoomOutIcon } from "@/lib/icons"
 import { snap, usePixelRatio } from "@/lib/device-pixels"
 import { isImeComposing, isTextInput } from "@/lib/keyboard"
+import { shortcutOf, type Shortcut } from "@/lib/shortcuts"
 import type { CitationLocation, Highlight, PageArea, Palette, PaperView, Point, Reference } from "@/lib/types"
 import { highlightMenu } from "@/lib/mark-menus"
 import { outputsOf } from "@/lib/extraction"
@@ -55,15 +56,11 @@ const REST_MS = 1000
 /** With Ctrl held, two fingers scrolling on a touchpad send steps smaller than the notch of a wheel. */
 const NOTCH_PX = 30
 const zoomIn = (scale: number) => scale * ZOOM_STEP
-/** With Ctrl held. The plus needs Shift on some keyboards and has a key of its own on others. */
-const ZOOM_KEYS: Record<string, number | ((scale: number) => number)> = {
-  "=": zoomIn,
-  "+": zoomIn,
-  "-": (scale) => scale / ZOOM_STEP,
-  "0": 1,
+const ZOOMS: Partial<Record<Shortcut, number | ((scale: number) => number)>> = {
+  zoomIn,
+  zoomOut: (scale) => scale / ZOOM_STEP,
+  zoomReset: 1,
 }
-/** With Alt held. */
-const WAY_KEYS: Record<string, "back" | "ahead"> = { ArrowLeft: "back", ArrowRight: "ahead" }
 /** The buttons at the side of a mouse. */
 const WAY_BUTTONS: Record<number, "back" | "ahead"> = { 3: "back", 4: "ahead" }
 const NO_HIGHLIGHTS: Highlight[] = []
@@ -436,18 +433,18 @@ export function PdfViewer({ paper, place: left, onRest, palette, invert }: Props
         (e.target instanceof Element && e.target.closest("[role=dialog]")) ||
         scroller.current?.closest("[inert]")
       if (isElsewhere || e.defaultPrevented || isImeComposing(e)) return
-      const isHeld = (e.ctrlKey || e.metaKey) && !e.altKey
-      const key = e.key.toLowerCase()
-      if (isHeld && (key === "z" || key === "y")) {
+      const shortcut = shortcutOf(e)
+      if (shortcut === "undo" || shortcut === "redo") {
         e.preventDefault()
-        void (key === "y" || e.shiftKey ? redo() : undo())
+        void (shortcut === "undo" ? undo() : redo())
       }
-      if (isHeld && e.key in ZOOM_KEYS) {
+      const zoom = shortcut && ZOOMS[shortcut]
+      if (zoom !== undefined) {
         e.preventDefault()
         setFitWanted(false)
-        setScale(ZOOM_KEYS[e.key])
+        setScale(zoom)
       }
-      if (e.key === "Escape") {
+      if (shortcut === "drop") {
         cancel()
         setAsked(null)
         useTranslationStore.getState().close()
@@ -464,8 +461,8 @@ export function PdfViewer({ paper, place: left, onRest, palette, invert }: Props
     if (!isFocused) return
     const isAway = () => document.querySelector("[role=dialog]") || scroller.current?.closest("[inert]")
     function onKeyDown(e: KeyboardEvent) {
-      const direction = WAY_KEYS[e.key]
-      if (!direction || !e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || isTextInput(e.target) || isAway()) return
+      const direction = shortcutOf(e)
+      if ((direction !== "back" && direction !== "ahead") || isTextInput(e.target) || isAway()) return
       e.preventDefault()
       goAlong.current(direction)
     }

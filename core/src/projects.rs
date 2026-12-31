@@ -5,6 +5,7 @@ use crate::error::CoreError;
 use crate::extraction;
 use crate::facade::Core;
 use crate::util::{new_id, now};
+use crate::venues::short_name;
 use serde::{Deserialize, Serialize};
 use sqlx::sqlite::SqliteRow;
 use sqlx::{AssertSqlSafe, Row};
@@ -60,6 +61,9 @@ pub struct Project {
     /// Those of the root paper.
     pub authors: Vec<String>,
     pub year: Option<i32>,
+    pub venue: Option<String>,
+    /// What the venue is called in short, when that is known.
+    pub venue_short: Option<String>,
     pub status: ProjectStatus,
     /// In the order the tags were made.
     pub tag_ids: Vec<String>,
@@ -93,12 +97,15 @@ pub struct OpenedProject {
 }
 
 fn project_from(row: &SqliteRow) -> Result<Project, CoreError> {
+    let venue: Option<String> = row.try_get("identity_venue")?;
     Ok(Project {
         id: row.try_get("id")?,
         root_paper_key: row.try_get("root_paper_key")?,
         name: row.try_get("shown_name")?,
         authors: serde_json::from_str(row.try_get("identity_authors")?)?,
         year: row.try_get("identity_year")?,
+        venue_short: venue.as_deref().and_then(short_name),
+        venue,
         status: ProjectStatus::parse(row.try_get("status")?)?,
         tag_ids: serde_json::from_str(row.try_get("tag_ids")?)?,
         highlight_count: row.try_get("highlight_count")?,
@@ -125,7 +132,7 @@ fn tab_from(row: &SqliteRow) -> Result<ProjectTab, CoreError> {
 }
 
 const PROJECTS: &str = "SELECT p.id, p.root_paper_key, COALESCE(p.name, l.identity_title, p.root_paper_key) AS shown_name, \
-     COALESCE(l.identity_authors, '[]') AS identity_authors, l.identity_year, p.status, p.opened_at, p.created_at, p.updated_at, \
+     COALESCE(l.identity_authors, '[]') AS identity_authors, l.identity_year, l.identity_venue, p.status, p.opened_at, p.created_at, p.updated_at, \
      (SELECT json_group_array(id) FROM (SELECT g.id FROM project_tags o JOIN tags g ON g.id = o.tag_id \
      WHERE o.project_id = p.id ORDER BY g.created_at, g.rowid)) AS tag_ids, \
      (SELECT COUNT(*) FROM highlights h WHERE h.paper_key = p.root_paper_key) AS highlight_count, \

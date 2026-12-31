@@ -4,20 +4,15 @@ import { FileText, Loader2 } from "lucide-react"
 import { Failure } from "@/components/failure"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
-import { Segmented } from "@/components/ui/segmented"
-import { TextArea } from "@/components/ui/text-area"
 import { hold, isPending, useAddingStore, type Known, type Step, type Wanted } from "@/stores/adding-store"
 import { useAppStore } from "@/stores/app-store"
+import { usePdfDrop } from "@/hooks/use-pdf-drop"
 import * as api from "@/lib/api"
 import { isWorkId } from "@/lib/format"
-import { isImeComposing } from "@/lib/keyboard"
 import { pickPdf, pickPdfs } from "@/lib/pdf-files"
 import type { ErrorDto, OpenAlexStatus } from "@/lib/types"
 import { AddingList } from "./adding-list"
 import { WorkSearch } from "./work-search"
-
-const WAYS = ["search", "address", "pdf"] as const
-type Way = (typeof WAYS)[number]
 
 type Progress =
   | { kind: "idle" }
@@ -34,23 +29,19 @@ export function IngestDialog() {
   const add = useAddingStore((s) => s.add)
   const clear = useAddingStore((s) => s.clear)
   const isAdding = useAddingStore((s) => s.adding.some(isPending))
-  const [way, setWay] = useState<Way>("search")
-  const [address, setAddress] = useState("")
+  const isAtHome = useAppStore((s) => s.location?.state === "ready" && !s.project && !s.setupFrom && !s.isHeadless && s.settingsSection === null)
   const [progress, setProgress] = useState<Progress>({ kind: "idle" })
   const [openalex, setOpenalex] = useState<OpenAlexStatus | null>(null)
 
   useEffect(() => {
-    if (!isOpen) return
-    setAddress("")
-    setProgress({ kind: "idle" })
+    // What went wrong is forgotten when it is closed, by whatever way.
+    if (!isOpen) return setProgress({ kind: "idle" })
     api.openalexStatus().then(setOpenalex).catch(() => setOpenalex(null))
   }, [isOpen])
 
   const working = progress.kind === "working"
   const found = progress.kind === "failed" ? progress.work : null
   const blocked = openalex && blockedBy(openalex)
-  const addresses = [...new Set(address.split("\n").map((line) => line.trim()).filter(Boolean))]
-  const canAdd = addresses.length > 0 && openalex !== null && !blocked && !working
 
   function blockedBy(status: OpenAlexStatus): ErrorDto | null {
     if (status.fault) return { code: "credential", message: t("ingest.keychainFault", { fault: status.fault }) }
@@ -73,7 +64,6 @@ export function IngestDialog() {
   async function addAll(wanted: Wanted[]) {
     if (wanted.length > 1 || isAdding) {
       add(wanted)
-      setAddress("")
       return setProgress({ kind: "idle" })
     }
     const [one] = wanted
@@ -91,10 +81,18 @@ export function IngestDialog() {
     }
   }
 
+  const addFiles = (paths: string[]) => addAll(paths.map((path) => ({ kind: "file", path, work: null })))
+
+  // Over a paper it would not be clear what becomes of it.
+  const isDropWanted = (isOpen || isAtHome) && !working
+  const isOver = usePdfDrop(isDropWanted, (paths) => {
+    setOpen(true)
+    void addFiles(paths)
+  })
+
   async function addPdfs() {
     try {
-      const paths = await pickPdfs()
-      await addAll(paths.map((path) => ({ kind: "file", path, work: null })))
+      await addFiles(await pickPdfs())
     } catch (error) {
       setProgress({ kind: "failed", error, work: null })
     }
@@ -129,75 +127,42 @@ export function IngestDialog() {
   )
 
   return (
-    <Dialog open={isOpen} onOpenChange={(next) => !working && (next ? setOpen(true) : close())}>
-      {/* Held at its top, so that it does not jump when the way or the results change. */}
-      <DialogContent className="thin-scroll top-[8vh] max-h-[84vh] translate-y-0 overflow-y-auto sm:max-w-3xl">
-        <DialogHeader>
-          <DialogTitle>{t("ingest.title")}</DialogTitle>
-        </DialogHeader>
-        <Segmented
-          label={t("ingest.title")}
-          options={WAYS.map((value) => ({ value, label: t(`ingest.ways.${value}`) }))}
-          value={way}
-          disabled={working}
-          onChange={(value) => {
-            setWay(value)
-            setProgress({ kind: "idle" })
-          }}
-        />
-        {blocked && way !== "pdf" && <Failure error={blocked} className="text-label text-muted-foreground" />}
-        {way === "search" && <WorkSearch disabled={working || !openalex || blocked !== null} onAdd={(works) => void addAll(works.map((work) => ({ kind: "work", work })))} />}
-        {way === "address" && (
-          <form
-            className="flex items-start gap-2"
-            onSubmit={(e) => {
-              e.preventDefault()
-              if (canAdd) void addAll(addresses.map((one) => ({ kind: "address", address: one })))
-            }}
-          >
-            <TextArea
-              autoFocus
-              value={address}
-              aria-label={t("ingest.address")}
-              onChange={(e) => {
-                setAddress(e.target.value)
-                setProgress({ kind: "idle" })
-              }}
-              onKeyDown={(e) => {
-                if (e.key !== "Enter" || e.shiftKey || isImeComposing(e)) return
-                e.preventDefault()
-                e.currentTarget.form?.requestSubmit()
-              }}
-              placeholder={`https://arxiv.org/abs/2310.03708\n${t("ingest.onePerLine")}`}
-              disabled={working}
-            />
-            <Button type="submit" disabled={!canAdd}>
-              {addresses.length > 1 ? t("ingest.addSeveral", { count: addresses.length }) : t("ingest.add")}
-            </Button>
-          </form>
-        )}
-        {way === "pdf" && (
-          <div className="flex flex-col items-start gap-3">
-            {openalex?.configured === false ? (
-              <Failure error={{ code: "credential", message: t("ingest.pdfNeedsKey") }} className="text-muted-foreground" />
-            ) : (
-              <p className="text-muted-foreground">{t("ingest.pdfHint")}</p>
-            )}
+    <>
+      <Dialog open={isOpen} onOpenChange={(next) => !working && (next ? setOpen(true) : close())}>
+        {/* Held at its top, so that it does not jump when the way or the results change. */}
+        <DialogContent className="thin-scroll top-[8vh] max-h-[84vh] translate-y-0 overflow-y-auto sm:max-w-3xl">
+          <DialogHeader>
+            <DialogTitle>{t("ingest.title")}</DialogTitle>
+          </DialogHeader>
+          {blocked && <Failure error={{ ...blocked, message: `${blocked.message} ${t("ingest.arxivAnyway")}` }} className="text-label text-muted-foreground" />}
+          <WorkSearch
+            disabled={working}
+            canSearch={openalex !== null && blocked === null}
+            onAdd={(wanted) => void addAll(wanted)}
+            onEdit={() => setProgress({ kind: "idle" })}
+          />
+          <div className="flex items-center gap-3">
             <Button variant="outline" onClick={() => void addPdfs()} disabled={working}>
               <FileText />
               {t("ingest.choosePdfs")}
             </Button>
+            <span className="text-label text-muted-foreground">{t("ingest.orDrop")}</span>
           </div>
-        )}
-        {failure}
-        <AddingList onOpen={(projectId) => void openAdded(projectId).catch((error) => setProgress({ kind: "failed", error, work: null }))} />
-        {progress.kind === "working" && (
-          <p className="flex items-center gap-2 text-muted-foreground">
-            <Loader2 className="size-icon animate-spin" />
-            {t(`ingest.step.${progress.step}`)}
-          </p>
-        )}
-      </DialogContent>
-    </Dialog>
+          {failure}
+          <AddingList onOpen={(projectId) => void openAdded(projectId).catch((error) => setProgress({ kind: "failed", error, work: null }))} />
+          {progress.kind === "working" && (
+            <p className="flex items-center gap-2 text-muted-foreground">
+              <Loader2 className="size-icon animate-spin" />
+              {t(`ingest.step.${progress.step}`)}
+            </p>
+          )}
+        </DialogContent>
+      </Dialog>
+      {isOver && (
+        <div className="pointer-events-none fixed inset-4 z-60 flex items-center justify-center rounded-2xl border-2 border-dashed border-foreground/40 bg-background/90 text-title">
+          {t("ingest.drop")}
+        </div>
+      )}
+    </>
   )
 }

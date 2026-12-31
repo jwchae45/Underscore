@@ -6,6 +6,7 @@ use super::OpenAlex;
 use crate::error::CoreError;
 use crate::extraction::entries::joined;
 use crate::identifiers::{printed_arxiv_id, Identifier};
+use crate::papers::PaperIdentity;
 use crate::pdf::text::{Direction, TextLine};
 use std::collections::HashSet;
 
@@ -61,6 +62,19 @@ impl TitlePage {
     /// Whether the page is that of the work the name of its file led to.
     pub(super) fn is_of(&self, work: &Work) -> bool {
         self.has(work, surname)
+    }
+
+    /// As [`Self::is_stamped_as`] and [`Self::is_of`], for what arXiv says of a paper.
+    pub(super) fn is_described(&self, paper: &PaperIdentity, is_stamped: bool) -> bool {
+        let title = squashed(paper.title.as_deref().unwrap_or_default());
+        let mut names = paper.authors.iter().map(|name| surname(name));
+        if is_stamped {
+            return self.printed.has_title(&title)
+                || names.any(|name| self.printed.has_name(&name));
+        }
+        !paper.authors.is_empty()
+            && self.printed.has_lines(&title)
+            && names.all(|name| self.printed.has_name(&name))
     }
 
     /// The words of every run of lines a title may take.

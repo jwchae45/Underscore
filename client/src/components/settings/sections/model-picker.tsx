@@ -5,7 +5,8 @@ import { Loader2 } from "lucide-react"
 import { Failure } from "@/components/failure"
 import { Button } from "@/components/ui/button"
 import { IconButton } from "@/components/ui/icon-button"
-import { Input } from "@/components/ui/input"
+import { OfferField } from "@/components/ui/offer-field"
+import { useOffers } from "@/hooks/use-offers"
 import * as api from "@/lib/api"
 import { megabytes } from "@/lib/format"
 import { BrowserIcon } from "@/lib/icons"
@@ -28,12 +29,15 @@ export function ModelPicker({ chosen, isBusy, onChoose, onReset }: Props) {
   const [isLooking, setLooking] = useState(false)
   const [error, setError] = useState<unknown>(null)
 
-  async function look() {
+  const [sought, setSought] = useState("")
+  const offered = useOffers(sought, api.modelRepositories)
+
+  async function look(repository: string) {
     setLooking(true)
     setError(null)
     setOffers(null)
     try {
-      setOffers(await api.modelOffers(typed.trim()))
+      setOffers(await api.modelOffers(repository))
     } catch (err) {
       setError(err)
     } finally {
@@ -47,10 +51,25 @@ export function ModelPicker({ chosen, isBusy, onChoose, onReset }: Props) {
         className="flex gap-2"
         onSubmit={(e) => {
           e.preventDefault()
-          if (typed.trim() && !isLooking) void look()
+          if (typed.trim() && !isLooking) void look(typed.trim())
         }}
       >
-        <Input value={typed} onChange={(e) => setTyped(e.target.value)} aria-label={t("models.repository")} placeholder={t("models.repository")} spellCheck={false} />
+        <OfferField
+          value={typed}
+          onChange={(next) => {
+            setTyped(next)
+            setSought(next)
+          }}
+          offered={offered}
+          textOf={(repository) => repository}
+          onChoose={(repository) => {
+            setTyped(repository)
+            void look(repository)
+          }}
+          aria-label={t("models.repository")}
+          placeholder={t("models.repository")}
+          spellCheck={false}
+        />
         <Button type="submit" variant="outline" disabled={!typed.trim() || isLooking}>
           {isLooking && <Loader2 className="animate-spin" />}
           {t("models.look")}

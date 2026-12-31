@@ -80,7 +80,7 @@ impl Printed {
     }
 
     /// Whether the title stands here whole, not as a part of a longer one.
-    fn has_title(&self, title: &str) -> bool {
+    pub(super) fn has_title(&self, title: &str) -> bool {
         !title.is_empty()
             && self
                 .around(title)

@@ -8,6 +8,7 @@ mod search;
 mod title_page;
 
 use crate::address::{identify, Named};
+use crate::arxiv::{arxiv_id, identity_of};
 use crate::credentials::{pasted_key, OPENALEX_ACCOUNT};
 use crate::error::CoreError;
 use crate::extraction::{Asked, ExtractionView, Reference};
@@ -58,6 +59,10 @@ pub enum PromotionOutcome {
     },
     /// The paper carries neither a DOI nor an arXiv id, and its first page has no text to search with.
     NoIdentity {
+        paper_key: String,
+    },
+    /// arXiv told title and authors, the work is still to be found.
+    Described {
         paper_key: String,
     },
     /// OpenAlex knows no such work.
@@ -562,10 +567,10 @@ impl OpenAlex<'_> {
             }
             match self.identify(&paper.paper_key).await {
                 Ok(outcome) => outcomes.push(outcome),
+                // Without asking OpenAlex the next one can still be known to arXiv.
+                Err(CoreError::BudgetExhausted | CoreError::NoKey) => {}
                 Err(
-                    CoreError::BudgetExhausted
-                    | CoreError::Credential(_)
-                    | CoreError::NoKey
+                    CoreError::Credential(_)
                     | CoreError::KeyRejected(_)
                     | CoreError::Network(_),
                 ) => break,
@@ -604,30 +609,31 @@ impl OpenAlex<'_> {
             .ok_or_else(|| CoreError::InvalidInput(format!("no held paper {paper_key}")))?;
         let stored = paper.identity.identifier();
         let has_identifier = stored.is_some();
-        let work = match stored {
-            Some(identifier) => self.work_by_identifier(identifier).await?,
-            None => None,
+        let by_identifier = match stored {
+            Some(identifier) => self.work_by_identifier(identifier).await,
+            None => Ok(None),
         };
-        let work = match work {
-            Some(work) => work,
-            None => {
+        let work = match by_identifier {
+            Ok(Some(work)) => work,
+            nothing => {
                 let lines = self.core.pdf().text_lines(paper_key, 1).await?;
                 let page = TitlePage::new(lines);
-                let mut found = self.stamped_work(&paper, &page).await?;
-                if found.is_none() {
-                    found = self.titled_work(paper_key, &page).await?;
-                }
+                let found = match nothing {
+                    Ok(_) => self.work_on(&paper, &page).await,
+                    failed => failed,
+                };
                 match found {
-                    Some(work) => work,
-                    None if page.is_blank() && !has_identifier => {
-                        return Ok(PromotionOutcome::NoIdentity {
-                            paper_key: paper_key.to_owned(),
-                        })
-                    }
-                    None => {
-                        return Ok(PromotionOutcome::NotFound {
-                            paper_key: paper_key.to_owned(),
-                        })
+                    Ok(Some(work)) => work,
+                    nothing => {
+                        let paper_key = paper_key.to_owned();
+                        if self.describe_by_arxiv(&paper, &page).await? {
+                            return Ok(PromotionOutcome::Described { paper_key });
+                        }
+                        nothing?;
+                        return Ok(match page.is_blank() && !has_identifier {
+                            true => PromotionOutcome::NoIdentity { paper_key },
+                            false => PromotionOutcome::NotFound { paper_key },
+                        });
                     }
                 }
             }
@@ -638,6 +644,46 @@ impl OpenAlex<'_> {
             to: work.openalex_id().to_owned(),
             work: work.summary(),
         })
+    }
+
+    async fn work_on(
+        &self,
+        paper: &LocalPaper,
+        page: &TitlePage,
+    ) -> Result<Option<Work>, CoreError> {
+        match self.stamped_work(paper, page).await? {
+            Some(work) => Ok(Some(work)),
+            None => self.titled_work(&paper.paper_key, page).await,
+        }
+    }
+
+    /// Whether arXiv knew the paper by an id that a work would be found by too. When arXiv cannot
+    /// be reached it is asked again with the next attempt.
+    async fn describe_by_arxiv(
+        &self,
+        paper: &LocalPaper,
+        page: &TitlePage,
+    ) -> Result<bool, CoreError> {
+        if !paper.identity.authors.is_empty() {
+            return Ok(false);
+        }
+        let stored = paper.identity.arxiv_id.clone();
+        let stamp = page.stamp().and_then(arxiv_id);
+        let file_name = paper.identity.title.as_deref().and_then(arxiv_id_from);
+        let is_stored = stored.is_some();
+        let is_stamped = stamp.is_some();
+        let Some(id) = stored.or(stamp).or(file_name) else {
+            return Ok(false);
+        };
+        let Ok(Some(identity)) = identity_of(&id).await else {
+            return Ok(false);
+        };
+        let is_it = is_stored || page.is_described(&identity, is_stamped);
+        if is_it {
+            let papers = self.core.papers();
+            papers.describe(&paper.paper_key, &identity).await?;
+        }
+        Ok(is_it)
     }
 
     /// Looks up again which work the PDF of a paper says it is, however often that was done, and else
@@ -719,4 +765,4 @@ impl OpenAlex<'_> {
 }
 
 pub use budget::CostClass as OpenAlexCostClass;
-pub use search::{FoundWork, WorkQuery, WorkSearch};
+pub use search::{CalledWork, FoundVenue, FoundWork, WorkQuery, WorkSearch};

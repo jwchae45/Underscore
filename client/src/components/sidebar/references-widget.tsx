@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react"
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import { Copy, EyeOff, Eye, FileText, Pencil } from "lucide-react"
 import { OpenPaperIcon } from "@/lib/icons"
@@ -58,6 +58,8 @@ export function ReferencesWidget() {
   const openWorkFrom = useAppStore((s) => s.openWorkFrom)
   const tabs = useAppStore((s) => s.tabs)
   const [chosenScope, setScope] = useState<"page" | "all">("page")
+  /** Opened on a page that was there already, and not together with its paper. */
+  const isAsked = useRef(paper !== null)
   const [showHidden, setShowHidden] = useState(false)
   const [onPage, setOnPage] = useState<ProjectReference[]>([])
   const [editing, setEditing] = useState<ProjectReference | null | "new">(null)
@@ -70,7 +72,13 @@ export function ReferencesWidget() {
     let alive = true
     api
       .referencesForPage(projectId, paper.paper_key, currentPage, paper.pages.length)
-      .then((list) => alive && setOnPage(list))
+      .then((list) => {
+        if (!alive) return
+        setOnPage(list)
+        // Only at first, or the list would change under the eyes with every page.
+        if (isAsked.current && list.length === 0) setScope("all")
+        isAsked.current = false
+      })
       .catch(() => {})
     return () => {
       alive = false

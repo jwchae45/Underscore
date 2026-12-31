@@ -9,6 +9,7 @@ import * as api from "@/lib/api"
 import { isMainTab, tabName } from "@/lib/tab-name"
 import type { Project, ProjectTab } from "@/lib/types"
 import { useAppStore } from "@/stores/app-store"
+import { shortcutOf } from "@/lib/shortcuts"
 import { cn } from "@/lib/utils"
 import { usePaneStore, useReader, useReaderStore, type Pane } from "@/stores/reader-store"
 import { spotAt, useTabDragStore } from "@/stores/tab-drag-store"
@@ -107,15 +108,16 @@ export function TabBar({ project }: { project: Project }) {
 
   const onKey = useRef((_: KeyboardEvent) => {})
   onKey.current = (e) => {
-    if (!e.ctrlKey || e.altKey || document.querySelector("[role=dialog]")) return
+    const shortcut = shortcutOf(e)
+    if (shortcut === undefined || document.querySelector("[role=dialog]")) return
     const at = ordered.findIndex(isFocused)
     const ring = groups.find(({ tabs }) => tabs.some(isFocused))?.tabs ?? []
-    if (e.key === "Tab" && ring.length > 1) {
+    if ((shortcut === "nextTab" || shortcut === "previousTab") && ring.length > 1) {
       e.preventDefault()
       const from = ring.findIndex(isFocused)
-      void showTab(ring[(from + (e.shiftKey ? -1 : 1) + ring.length) % ring.length].id)
+      void showTab(ring[(from + (shortcut === "previousTab" ? -1 : 1) + ring.length) % ring.length].id)
     }
-    if (e.key.toLowerCase() === "w") {
+    if (shortcut === "closeTab") {
       e.preventDefault()
       if (at >= 0 && !isMain(ordered[at])) void close([ordered[at]])
     }

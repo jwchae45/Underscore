@@ -5,6 +5,8 @@ import { Failure } from "@/components/failure"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Dropdown } from "@/components/ui/dropdown"
+import { ModelButton } from "@/components/model-button"
+import { MeaningModel } from "@/components/settings/sections/scans-section"
 import { UpdateButton } from "@/components/update-button"
 import { IconButton } from "@/components/ui/icon-button"
 import { personName } from "@/lib/format"
@@ -42,9 +44,10 @@ function compare(order: ProjectOrder, isAscending: boolean, a: Project, b: Proje
   }
 }
 
-/** Whether every typed word is in the title, an author or the year. */
+/** Whether every typed word is in the title, an author, the year or the venue. */
 function matches(project: Project, typed: string): boolean {
-  const text = [project.name, ...project.authors, ...project.authors.map(personName), project.year ?? ""].join(" ").toLocaleLowerCase()
+  const { name, authors, year, venue, venue_short } = project
+  const text = [name, ...authors, ...authors.map(personName), year, venue, venue_short].join(" ").toLocaleLowerCase()
   return typed.toLocaleLowerCase().split(/\s+/).every((word) => text.includes(word))
 }
 
@@ -183,7 +186,7 @@ export function HomeScreen() {
             </div>
           )}
           <UpdateButton />
-          <IconButton label={t("nav.settings")} onClick={() => openSettings()}>
+          <IconButton label={t("nav.settings")} shortcut="settings" onClick={() => openSettings()}>
             <Settings />
           </IconButton>
           {isModelStale && (
@@ -257,12 +260,17 @@ export function HomeScreen() {
                   <X className="size-icon text-muted-foreground hover:text-foreground" />
                 </button>
               )}
-              {canAsk && (
-                <IconButton size="row" label={t("find.kinds.meaning")} aria-pressed={isAsking} onClick={() => setAsking(!isAsking)}>
-                  <Lightbulb />
-                </IconButton>
-              )}
             </label>
+            <ModelButton
+              size="row"
+              label={t("find.kinds.meaning")}
+              isPressed={canAsk && isAsking}
+              canUse={canAsk}
+              onUse={() => setAsking(!isAsking)}
+              model={<MeaningModel isIntroduced />}
+            >
+              <Lightbulb />
+            </ModelButton>
             <div className={cn(COLUMNS.order, "flex items-center")}>
               <button
                 type="button"
@@ -311,6 +319,12 @@ export function HomeScreen() {
           {isOnlyInText || question ? null : shown.length === 0 ? (
             <div className="flex flex-col items-center gap-3 px-4 py-12 text-center text-body text-muted-foreground">
               {t(isFiltered ? "home.noMatch" : "home.noProjects")}
+              {!isFiltered && (
+                <Button onClick={() => setIngestOpen(true)}>
+                  <Plus />
+                  {t("nav.addPaper")}
+                </Button>
+              )}
               {isFiltered && (
                 <Button
                   variant="outline"

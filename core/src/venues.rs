@@ -3,7 +3,7 @@
 use crate::references::ReferenceKind;
 
 /// Each with the names that stand for it once what changes from year to year is taken away.
-const KNOWN: [(&str, ReferenceKind, &[&str]); 27] = [
+const KNOWN: [(&str, ReferenceKind, &[&str]); 33] = [
     ("AAAI", ReferenceKind::Conference, &["aaai conference on artificial intelligence"]),
     (
         "ACL",
@@ -26,6 +26,7 @@ const KNOWN: [(&str, ReferenceKind, &[&str]); 27] = [
     ("CHI", ReferenceKind::Conference, &["chi conference on human factors in computing systems"]),
     ("COLING", ReferenceKind::Conference, &["international conference on computational linguistics"]),
     ("COLT", ReferenceKind::Conference, &["conference on learning theory"]),
+    ("CoNLL", ReferenceKind::Conference, &["conference on computational natural language learning"]),
     ("CoRL", ReferenceKind::Conference, &["conference on robot learning"]),
     (
         "CVPR",
@@ -33,6 +34,7 @@ const KNOWN: [(&str, ReferenceKind, &[&str]); 27] = [
         &[
             "ieee conference on computer vision and pattern recognition",
             "ieee cvf conference on computer vision and pattern recognition",
+            "ieee computer society conference on computer vision and pattern recognition",
             "conference on computer vision and pattern recognition",
         ],
     ),
@@ -73,9 +75,11 @@ const KNOWN: [(&str, ReferenceKind, &[&str]); 27] = [
             "international conference on robotics and automation",
         ],
     ),
+    ("IJCV", ReferenceKind::Journal, &["international journal of computer vision"]),
     ("IJCAI", ReferenceKind::Conference, &["international joint conference on artificial intelligence"]),
     ("IROS", ReferenceKind::Conference, &["ieee rsj international conference on intelligent robots and systems"]),
     ("JMLR", ReferenceKind::Journal, &["journal of machine learning research"]),
+    ("MLSys", ReferenceKind::Conference, &["machine learning and systems", "conference on machine learning and systems"]),
     (
         "NAACL",
         ReferenceKind::Conference,
@@ -89,9 +93,26 @@ const KNOWN: [(&str, ReferenceKind, &[&str]); 27] = [
         ReferenceKind::Conference,
         &["advances in neural information processing systems", "conference on neural information processing systems", "neural information processing systems", "nips"],
     ),
+    (
+        "NSDI",
+        ReferenceKind::Conference,
+        &[
+            "networked systems design and implementation",
+            "usenix symposium on networked systems design and implementation",
+        ],
+    ),
+    (
+        "OSDI",
+        ReferenceKind::Conference,
+        &[
+            "operating systems design and implementation",
+            "usenix symposium on operating systems design and implementation",
+        ],
+    ),
     ("RSS", ReferenceKind::Conference, &["robotics science and systems"]),
     ("TACL", ReferenceKind::Journal, &["transactions of the association for computational linguistics"]),
     ("TMLR", ReferenceKind::Journal, &["transactions on machine learning research"]),
+    ("TNNLS", ReferenceKind::Journal, &["ieee transactions on neural networks and learning systems"]),
     ("UAI", ReferenceKind::Conference, &["conference on uncertainty in artificial intelligence", "uncertainty in artificial intelligence"]),
 ];
 
@@ -111,6 +132,8 @@ fn is_ordinal(word: &str) -> bool {
 
 /// A name without its year, its number and what stands in brackets.
 fn lasting(venue: &str) -> String {
+    // OpenAlex writes "Proceedings - X/Proceedings - X/Proceedings" for some.
+    let venue = venue.split("/Proceedings").next().unwrap_or_default();
     let mut bare = String::new();
     let mut depth = 0;
     for c in venue.chars() {
@@ -126,7 +149,7 @@ fn lasting(venue: &str) -> String {
     let mut words = words.as_slice();
     loop {
         words = match words {
-            ["proceedings" | "proc", "of", rest @ ..] => rest,
+            ["proceedings" | "proc", "of", rest @ ..] | ["proceedings", rest @ ..] => rest,
             ["the" | "in" | "annual", rest @ ..] => rest,
             // "Thirty second", as also printed without its hyphen.
             [tens, "first" | "second" | "third", rest @ ..] if tens.ends_with("ty") => rest,
@@ -159,6 +182,28 @@ fn known(venue: &str) -> Option<(&'static str, ReferenceKind)> {
         own.map(|(short, kind, _)| (*short, *kind))
     };
     find(&lasting(venue)).or_else(|| find(&bracketed(venue)?.to_lowercase()))
+}
+
+/// The short names that begin with a text, in any case.
+pub(crate) fn short_names(typed: &str) -> impl Iterator<Item = &'static str> + '_ {
+    let begins = |short: &&str| {
+        short.get(..typed.len()).is_some_and(|start| start.eq_ignore_ascii_case(typed))
+    };
+    KNOWN.iter().map(|(short, ..)| *short).filter(begins)
+}
+
+/// The short name of a known venue and all its whole ones.
+pub(crate) fn names_of(venue: &str) -> Option<(&'static str, &'static [&'static str])> {
+    let (known, _) = known(venue)?;
+    KNOWN.iter().find(|(short, ..)| *short == known).map(|(short, _, names)| (*short, *names))
+}
+
+/// A venue without the year written after it, as in "ICLR 2024", and that year.
+pub(crate) fn without_year(venue: &str) -> (&str, Option<i32>) {
+    match venue.trim().rsplit_once(char::is_whitespace) {
+        Some((name, year)) if is_year(year) => (name.trim_end(), year.parse().ok()),
+        _ => (venue.trim(), None),
+    }
 }
 
 /// None when the name is not a known one.

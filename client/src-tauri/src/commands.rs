@@ -27,9 +27,9 @@ use underscore_core::mcp::{McpCall, McpChoice};
 use underscore_core::ocr::{
     Answers, CorrectedWords, FloatArea, Formula, Gpu, LocalModel, ModelChoice, ModelKind, ModelView, OcrChoice, OcrModel, Offers, PageArea, PageFormulas, Presence, Purpose, ResourceState, ScannedPage, ServiceKey, Term, Translated, TranslationChoice,
 };
-use underscore_core::openalex::model::WorkSummary;
+use underscore_core::arxiv::FoundPaper;
 use underscore_core::semantic_scholar::SemanticScholarUse;
-use underscore_core::openalex::{OpenAlexBudget, OpenAlexStatus, PromotionOutcome, WorkQuery, WorkSearch};
+use underscore_core::openalex::{CalledWork, FoundVenue, OpenAlexBudget, OpenAlexStatus, PromotionOutcome, WorkQuery, WorkSearch};
 use underscore_core::papers::handle::{ImportedPaper, LocalPaper, PaperView};
 use underscore_core::papers::inspect::FolderInspection;
 use underscore_core::pdf::text::TextLine;
@@ -80,6 +80,12 @@ pub fn app_info(state: State<'_, AppState>) -> AppInfo {
 #[tauri::command(rename_all = "snake_case")]
 pub fn location(state: State<'_, AppState>) -> Location {
     state.core.location()
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn suggested_folder(state: State<'_, AppState>) -> Option<String> {
+    let folder = state.core.suggested_folder()?;
+    Some(folder.to_string_lossy().into_owned())
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -1225,8 +1231,33 @@ pub fn openalex_clear_key(state: State<'_, AppState>) -> Cmd<()> {
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub async fn openalex_find(state: State<'_, AppState>, address: String) -> Cmd<WorkSummary> {
-    Ok(state.core.openalex().find(&address).await?)
+pub async fn paper_at(state: State<'_, AppState>, address: String) -> Cmd<FoundPaper> {
+    Ok(state.core.arxiv().paper_at(&address).await?)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn is_address(text: String) -> bool {
+    underscore_core::address::is_address(&text)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn works_titled_so(state: State<'_, AppState>, typed: String) -> Cmd<Vec<CalledWork>> {
+    Ok(state.core.openalex().works_titled_so(&typed).await?)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn models_at(state: State<'_, AppState>, endpoint: String) -> Cmd<Vec<String>> {
+    Ok(state.core.models_at(&endpoint).await?)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn model_repositories(state: State<'_, AppState>, text: String) -> Cmd<Vec<String>> {
+    Ok(state.core.model_choices().repositories(&text).await?)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn arxiv_fetch(state: State<'_, AppState>, arxiv_id: String) -> Cmd<LocalPaper> {
+    Ok(state.core.arxiv().fetch(&arxiv_id).await?)
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -1235,6 +1266,11 @@ pub async fn search_works(
     query: WorkQuery,
 ) -> Cmd<WorkSearch> {
     Ok(state.core.openalex().search(&query).await?)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn venues_called(state: State<'_, AppState>, typed: String) -> Cmd<Vec<FoundVenue>> {
+    Ok(state.core.openalex().venues_called(&typed).await?)
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -1498,6 +1534,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         crate::updates::update_install,
         crate::window::window_look_keep,
         location,
+        suggested_folder,
         inspect_folder,
         choose_papers_folder,
         reopen_papers_folder,
@@ -1657,8 +1694,14 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         openalex_budget,
         openalex_set_key,
         openalex_clear_key,
-        openalex_find,
+        paper_at,
+        is_address,
+        works_titled_so,
+        models_at,
+        model_repositories,
+        arxiv_fetch,
         search_works,
+        venues_called,
         openalex_resolve_references,
         references_from_openalex,
         openalex_resolve_held_paper,

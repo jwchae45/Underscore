@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { RefreshCw } from "lucide-react"
 import { Failure } from "@/components/failure"
@@ -15,6 +15,9 @@ export function PapersFolderPrompt({ location }: { location: Exclude<Location, {
   const openSetup = useAppStore((s) => s.openSetup)
   const [error, setError] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
+  const [suggested, setSuggested] = useState<string | null>(null)
+  // Without one the user looks for a folder.
+  useEffect(() => void api.suggestedFolder().then(setSuggested, () => {}), [])
 
   async function run(step: () => Promise<Location>) {
     setBusy(true)
@@ -39,7 +42,7 @@ export function PapersFolderPrompt({ location }: { location: Exclude<Location, {
     return (
       <SetupFrame step="folder" title={t("folder.title")} about={t("folder.description")}>
         <div className="space-y-6">
-          <FolderPicker pickLabel={t("folder.pick")} useLabel={t("folder.useThis")} onUse={useFolder} />
+          <FolderPicker pickLabel={t(suggested ? "folder.pickAnother" : "folder.pick")} useLabel={t("folder.useThis")} suggested={suggested} onUse={useFolder} />
           {error !== null && <Failure error={error} className="text-body" />}
         </div>
       </SetupFrame>

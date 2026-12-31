@@ -1,17 +1,16 @@
-import { useCallback, useState } from "react"
+import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { ChevronRight } from "lucide-react"
 import { Failure } from "@/components/failure"
 import { draftOf, storeDraft, type DraftProps } from "@/components/settings/settings-draft"
 import { InvertField, ThemeField, ZoomField } from "@/components/settings/sections/interface-fields"
 import { PaletteField } from "@/components/settings/sections/palette-field"
-import { FetchedModel, ScanModels, TaskModels } from "@/components/settings/sections/scans-section"
+import { ScanModels, TaskModels } from "@/components/settings/sections/scans-section"
 import { PapersFolderSection } from "@/components/settings/sections/papers-folder-section"
-import { useFetching } from "@/components/settings/sections/use-fetching"
+import { TranslationModel } from "@/components/settings/sections/translation-model"
 import { Button } from "@/components/ui/button"
 import * as api from "@/lib/api"
 import { resolvedTheme } from "@/lib/theme"
-import type { LocalModel } from "@/lib/types"
 import { useAppStore, useSettings } from "@/stores/app-store"
 import { useZoomStore } from "@/stores/zoom-store"
 import { LookPreview, PalettePreview } from "./look-preview"
@@ -127,40 +126,6 @@ function Models() {
         </div>
       </details>
     </div>
-  )
-}
-
-/** The one that the app was made with. Others are added in the settings. */
-function TranslationModel() {
-  const { t } = useTranslation()
-  const refreshModel = useAppStore((s) => s.refreshTranslationModel)
-  const [model, setModel] = useState<LocalModel | null>(null)
-  const look = useCallback(async () => {
-    const here = await api.modelsHere("translation")
-    setModel(here.find(({ chosen }) => chosen === null) ?? null)
-    await refreshModel()
-  }, [refreshModel])
-  const { error, run } = useFetching(look, model?.state === "fetching")
-
-  async function fetch() {
-    await api.modelUse("translation", false)
-    await api.translationFetch()
-  }
-
-  return (
-    <>
-      {model && (
-        <FetchedModel
-          name={t("setup.translation")}
-          details={[t("setup.about.translation")]}
-          model={model}
-          onFetch={() => void run(fetch)}
-          onRemove={() => void run(() => api.modelRemove("translation", false))}
-          onStop={() => void run(api.translationStopFetching)}
-        />
-      )}
-      {error !== null && <Failure error={error} className="text-body" />}
-    </>
   )
 }
 

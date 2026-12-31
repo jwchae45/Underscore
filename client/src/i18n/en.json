@@ -78,7 +78,7 @@
     "deleteTitle": "Delete project",
     "deleteMessage": "Delete \"{{name}}\" and everything recorded for it on this device? The PDF stays in the papers folder.",
     "all": "All",
-    "search": "Find by title, author, year or text",
+    "search": "Find by title, author, venue, year or text",
     "clearSearch": "Clear the search",
     "status": "Reading status",
     "anyStatus": "Status",
@@ -136,6 +136,7 @@
     "pickTitle": "Papers folder",
     "description": "All PDFs, marks and settings are kept in one folder of your choice. Avoid a folder that is synchronized while the app is open, such as one in OneDrive or Dropbox.",
     "pick": "Choose folder…",
+    "pickAnother": "Choose another folder…",
     "useThis": "Use this folder",
     "moveInterruptedTitle": "A folder move was interrupted",
     "moveInterrupted": "Underscore was moving your papers to {{target}} when it stopped. Resume to finish the move, or abandon it to keep the old folder.",
@@ -233,7 +234,6 @@
     "several": "Papers that are added together",
     "added": "{{done}} of {{all}} added",
     "openProject": "Open",
-    "onePerLine": "Several: one on each line",
     "addSeveral_one": "Add {{count}} paper",
     "addSeveral_other": "Add {{count}} papers",
     "choosePdfs": "Choose PDF files…",
@@ -242,9 +242,9 @@
     "notAdded_one": "{{count}} paper was not added",
     "notAdded_other": "{{count}} papers were not added",
     "title": "Add paper",
-    "address": "Address",
     "add": "Add",
-    "needsKey": "Searching for papers and adding by address need an OpenAlex key.",
+    "needsKey": "Finding papers by title needs an OpenAlex key.",
+    "arxivAnyway": "Addresses of arXiv and PDFs can be added all the same.",
     "exhausted": "Today's OpenAlex requests are used up. They come back in {{minutes}} minutes.",
     "keychainFault": "The keychain cannot be read: {{fault}}",
     "step": {
@@ -259,21 +259,18 @@
     "held": "PDF is here",
     "open": "open access",
     "closed": "needs your own PDF",
-    "pdfHint": "Title and authors are found from the PDF.",
-    "pdfNeedsKey": "Without an OpenAlex key, titles and authors are not filled in.",
-    "ways": {
-      "search": "Search",
-      "address": "Address",
-      "pdf": "PDF file"
-    },
     "fields": {
-      "title": "Title",
       "author": "Author",
-      "venue": "Full name of the venue",
+      "venue": "Conference or journal",
       "yearFrom": "From year",
       "yearTo": "To"
     },
-    "venues": "Searched in: {{names}}"
+    "venues": "Searched in: {{names}}",
+    "field": "Title, address, DOI or arXiv number",
+    "search": "Search",
+    "orDrop": "Or drop PDFs onto the window.",
+    "drop": "Drop to add the PDFs",
+    "fillIn": "Fill in"
   },
   "export": {
     "title": "Export annotated PDF",
@@ -424,7 +421,9 @@
     "fromOpenalex": "Get them from OpenAlex",
     "openalexHasNone": "OpenAlex has no list for this paper either.",
     "unknownPaper": "It is not known which paper this is, so they cannot come from elsewhere either.",
-    "findNext": "Find the next citation in the paper"
+    "findNext": "Find the next citation in the paper",
+    "linked": "Linked to {{id}} of OpenAlex.",
+    "unlink": "Unlink"
   },
   "settings": {
     "title": "Settings",
@@ -440,7 +439,8 @@
       "models": "Local models",
       "performance": "Performance",
       "mcp": "MCP",
-      "developer": "Developer tools"
+      "developer": "Developer tools",
+      "shortcuts": "Shortcuts"
     },
     "developer": {
       "showSetup": "Show the first start again"
@@ -703,7 +703,7 @@
   },
   "models": {
     "other": "Use another model",
-    "repository": "Name or address of a repository on Hugging Face",
+    "repository": "Part of a name on Hugging Face",
     "look": "Look",
     "license": "licence {{name}}",
     "noLicense": "no licence named",
@@ -802,5 +802,20 @@
     "starredFirst": "Starred first",
     "noneOnPage": "No known term is on this page.",
     "file": "File of the glossary"
+  },
+  "shortcuts": {
+    "settings": "Open the settings",
+    "find": "Find in the paper",
+    "back": "Back to where you read",
+    "ahead": "Ahead again",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "zoomReset": "Zoom to 100%",
+    "undo": "Undo",
+    "redo": "Redo",
+    "nextTab": "Next tab",
+    "previousTab": "Previous tab",
+    "closeTab": "Close tab",
+    "drop": "Put down the tool or selection, close a window"
   }
 }

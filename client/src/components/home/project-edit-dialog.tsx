@@ -2,6 +2,8 @@ import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Loader2, ScanSearch } from "lucide-react"
 import { Failure } from "@/components/failure"
+import { FillIn } from "@/components/ingest/fill-in"
+import { VenueField } from "@/components/ingest/venue-field"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
@@ -9,7 +11,7 @@ import { Label } from "@/components/ui/label"
 import { TextArea } from "@/components/ui/text-area"
 import * as api from "@/lib/api"
 import { personName } from "@/lib/format"
-import type { Project, ProjectDetails } from "@/lib/types"
+import type { FoundPaper, Project, ProjectDetails } from "@/lib/types"
 import { useAppStore } from "@/stores/app-store"
 
 /** What is typed, as text. */
@@ -90,6 +92,17 @@ function EditWindow({ project, onClose }: { project: Project; onClose: () => voi
       setAnswer(found ? "found" : "nothing")
     })
 
+  async function fill(found: FoundPaper) {
+    if (found.kind === "work") {
+      const known = await api.projectDetect(project.id, found.work.openalex_id)
+      if (known) show(known)
+    } else {
+      const { title, authors, year, doi, arxiv_id } = found.paper
+      setDraft((now) => now && { ...now, title: title ?? now.title, authors: authors.map(personName).join("\n"), year: year === null ? "" : String(year), doi: doi ?? "", arxivId: arxiv_id })
+    }
+    setAnswer("found")
+  }
+
   const save = () =>
     run("saving", async () => {
       if (!draft || !details) return
@@ -119,6 +132,7 @@ function EditWindow({ project, onClose }: { project: Project; onClose: () => voi
         <DialogHeader>
           <DialogTitle>{t("home.edit.title")}</DialogTitle>
         </DialogHeader>
+        {draft && <FillIn onFound={fill} />}
         {draft && (
           <form
             id="project-edit"
@@ -146,12 +160,20 @@ function EditWindow({ project, onClose }: { project: Project; onClose: () => voi
                 {fields.map((field) => (
                   <div key={field} className="grid gap-1.5">
                     <Label htmlFor={`project-${field}`}>{t(`home.edit.fields.${field}`)}</Label>
-                    <Input
-                      id={`project-${field}`}
-                      inputMode={field === "year" ? "numeric" : undefined}
-                      value={draft[field]}
-                      onChange={(e) => setDraft({ ...draft, [field]: e.target.value })}
-                    />
+                    {field === "venue" ? (
+                      <VenueField
+                        id="project-venue"
+                        value={draft.venue}
+                        onChange={(venue, chosen) => setDraft({ ...draft, venue: chosen?.name ?? venue })}
+                      />
+                    ) : (
+                      <Input
+                        id={`project-${field}`}
+                        inputMode={field === "year" ? "numeric" : undefined}
+                        value={draft[field]}
+                        onChange={(e) => setDraft({ ...draft, [field]: e.target.value })}
+                      />
+                    )}
                   </div>
                 ))}
               </div>

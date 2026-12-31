@@ -78,7 +78,7 @@
     "deleteTitle": "프로젝트 삭제",
     "deleteMessage": "\"{{name}}\" 프로젝트와 이 기기에 기록된 내용을 모두 삭제합니다. PDF 파일은 papers 폴더에 남습니다.",
     "all": "전체",
-    "search": "제목, 저자, 연도, 본문으로 찾기",
+    "search": "제목, 저자, 학회, 연도, 본문으로 찾기",
     "clearSearch": "검색어 지우기",
     "status": "읽기 상태",
     "anyStatus": "상태",
@@ -133,6 +133,7 @@
     "pickTitle": "papers 폴더",
     "description": "모든 PDF, 마크, 설정을 고른 폴더 하나에 보관합니다. OneDrive나 Dropbox처럼 앱이 열려 있는 동안 동기화되는 폴더는 피해 주세요.",
     "pick": "폴더 선택…",
+    "pickAnother": "다른 폴더 선택…",
     "useThis": "이 폴더 사용",
     "moveInterruptedTitle": "폴더 이동이 중단되었습니다",
     "moveInterrupted": "{{target}}로 이동하던 중 앱이 멈췄습니다. 이어서 진행하거나, 이동을 포기하고 기존 폴더를 유지할 수 있습니다.",
@@ -225,16 +226,15 @@
     "several": "한꺼번에 추가하는 논문",
     "added": "{{all}}편 중 {{done}}편 추가함",
     "openProject": "열기",
-    "onePerLine": "여러 편은 한 줄에 하나씩",
     "addSeveral": "{{count}}편 추가",
     "choosePdfs": "PDF 파일 선택…",
     "choose": "고르기: {{title}}",
     "adding": "추가하는 중 {{done}} / {{all}}",
     "notAdded": "{{count}}편을 추가하지 못함",
     "title": "논문 추가",
-    "address": "주소",
     "add": "추가",
-    "needsKey": "논문을 찾거나 주소로 추가하려면 OpenAlex 키가 필요합니다.",
+    "needsKey": "논문을 제목으로 찾으려면 OpenAlex 키가 필요합니다.",
+    "arxivAnyway": "arXiv 주소와 PDF는 지금도 추가할 수 있습니다.",
     "exhausted": "오늘 쓸 수 있는 OpenAlex 요청을 다 썼습니다. {{minutes}}분 뒤에 다시 쓸 수 있습니다.",
     "keychainFault": "키체인을 읽을 수 없습니다: {{fault}}",
     "step": {
@@ -248,21 +248,18 @@
     "held": "PDF 있음",
     "open": "PDF 받을 수 있음",
     "closed": "PDF 직접 필요",
-    "pdfHint": "제목과 저자는 PDF에서 확인해 자동으로 채웁니다.",
-    "pdfNeedsKey": "OpenAlex 키가 없으면 제목과 저자가 채워지지 않습니다.",
-    "ways": {
-      "search": "검색",
-      "address": "주소",
-      "pdf": "PDF 파일"
-    },
     "fields": {
-      "title": "제목",
       "author": "저자",
-      "venue": "학회나 저널의 전체 이름",
+      "venue": "학회나 저널",
       "yearFrom": "연도부터",
       "yearTo": "까지"
     },
-    "venues": "찾은 학회와 저널: {{names}}"
+    "venues": "찾은 학회와 저널: {{names}}",
+    "field": "제목이나 주소, DOI, arXiv 번호",
+    "search": "검색",
+    "orDrop": "PDF를 창에 끌어다 놓아도 됩니다.",
+    "drop": "놓으면 PDF를 추가합니다",
+    "fillIn": "채우기"
   },
   "export": {
     "title": "주석 PDF 내보내기",
@@ -412,7 +409,9 @@
     "fromOpenalex": "OpenAlex에서 가져오기",
     "openalexHasNone": "OpenAlex에도 이 논문의 참고문헌 목록이 없습니다.",
     "unknownPaper": "어떤 논문인지 확정되지 않아 다른 곳에서 가져올 수도 없습니다.",
-    "findNext": "본문에서 다음 인용 찾기"
+    "findNext": "본문에서 다음 인용 찾기",
+    "linked": "OpenAlex의 {{id}}와 이어져 있습니다.",
+    "unlink": "연결 끊기"
   },
   "settings": {
     "title": "설정",
@@ -428,7 +427,8 @@
       "models": "AI 모델",
       "performance": "성능",
       "mcp": "MCP",
-      "developer": "개발자 도구"
+      "developer": "개발자 도구",
+      "shortcuts": "단축키"
     },
     "developer": {
       "showSetup": "처음 화면 다시 보기"
@@ -686,7 +686,7 @@
   },
   "models": {
     "other": "다른 모델 쓰기",
-    "repository": "Hugging Face 저장소 이름이나 주소",
+    "repository": "이름의 일부로 Hugging Face에서 찾기",
     "look": "찾기",
     "license": "라이선스 {{name}}",
     "noLicense": "라이선스 표시 없음",
@@ -785,5 +785,20 @@
     "starredFirst": "별표한 용어 먼저",
     "noneOnPage": "이 페이지에 아는 용어가 없습니다.",
     "file": "용어집 파일"
+  },
+  "shortcuts": {
+    "settings": "설정 열기",
+    "find": "본문에서 찾기",
+    "back": "보던 자리로 돌아가기",
+    "ahead": "다시 앞으로",
+    "zoomIn": "확대",
+    "zoomOut": "축소",
+    "zoomReset": "100 %로",
+    "undo": "되돌리기",
+    "redo": "다시 하기",
+    "nextTab": "다음 탭",
+    "previousTab": "이전 탭",
+    "closeTab": "탭 닫기",
+    "drop": "도구와 선택 끝내기, 창 닫기"
   }
 }

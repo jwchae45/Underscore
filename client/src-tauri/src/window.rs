@@ -3,7 +3,10 @@
 use crate::AppState;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
-use tauri::{window::Color, App, State, Theme, WebviewWindowBuilder};
+use tauri::webview::NewWindowResponse;
+use tauri::{
+    window::Color, App, AppHandle, Manager, Runtime, State, Theme, Url, WebviewWindowBuilder,
+};
 use underscore_core::{CoreError, ErrorDto};
 
 const LOOK_FILE: &str = "window-look.json";
@@ -20,10 +23,34 @@ fn kept(config_dir: &Path) -> Option<Look> {
     serde_json::from_slice(&std::fs::read(config_dir.join(LOOK_FILE)).ok()?).ok()
 }
 
+/// Keeps a window on the page of the app, whose commands no other page may reach.
+pub fn guarded<'a, R: Runtime, M: Manager<R>>(
+    app: &AppHandle<R>,
+    window: WebviewWindowBuilder<'a, R, M>,
+) -> WebviewWindowBuilder<'a, R, M> {
+    let served = app.config().build.dev_url.clone();
+    let served = served.filter(|_| tauri::is_dev());
+    window
+        .on_navigation(move |url| match &served {
+            Some(served) => url.origin() == served.origin(),
+            None => is_bundled(url),
+        })
+        .on_new_window(|_, _| NewWindowResponse::Deny)
+}
+
+/// WebView2 knows no schemes of an app, so Tauri serves the page from a host there.
+fn is_bundled(url: &Url) -> bool {
+    match cfg!(windows) {
+        true => url.scheme() == "http" && url.host_str() == Some("tauri.localhost"),
+        false => url.scheme() == "tauri",
+    }
+}
+
 pub fn open(app: &App, config_dir: &Path) -> tauri::Result<()> {
     let look = kept(config_dir);
     for config in &app.config().app.windows {
-        let mut window = WebviewWindowBuilder::from_config(app.handle(), config)?;
+        let window = WebviewWindowBuilder::from_config(app.handle(), config)?;
+        let mut window = guarded(app.handle(), window);
         if let Some(look) = &look {
             let [red, green, blue] = look.background;
             window = window

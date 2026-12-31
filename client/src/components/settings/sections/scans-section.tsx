@@ -72,22 +72,46 @@ export function ScanModels() {
   )
 }
 
-/** The models with one task each. `isIntroduced` says what each is good for, in place of its name. */
-export function TaskModels({ isIntroduced = false }: { isIntroduced?: boolean }) {
+interface TaskProps {
+  /** Says what it is good for, in place of its name. */
+  isIntroduced?: boolean
+}
+
+export function FormulaModel({ isIntroduced = false }: TaskProps) {
   const { t } = useTranslation()
-  const formulaModel = useAppStore((s) => s.formulaModel)
-  const refreshFormulaModel = useAppStore((s) => s.refreshFormulaModel)
-  const meaningModel = useAppStore((s) => s.meaningModel)
-  const refreshMeaningModel = useAppStore((s) => s.refreshMeaningModel)
-  const [ownMeaning, setOwnMeaning] = useState<ModelChoice | null>(null)
+  const model = useAppStore((s) => s.formulaModel)
+  const look = useAppStore((s) => s.refreshFormulaModel)
+  const { error, run } = useFetching(look, model?.state === "fetching")
+  return (
+    <>
+      {model && (
+        <FetchedModel
+          name={t("scans.formulas")}
+          details={[isIntroduced ? t("setup.about.formulas") : "PP-DocLayoutV4, screen2tex-student-104m", t("scans.formulasLicense")]}
+          model={model}
+          onFetch={() => void run(api.formulaFetch)}
+          onRemove={() => void run(api.formulaRemove)}
+          onStop={() => void run(api.formulaStopFetching)}
+        />
+      )}
+      {error !== null && <Failure error={error} className="text-body" />}
+    </>
+  )
+}
+
+export function MeaningModel({ isIntroduced = false }: TaskProps) {
+  const { t } = useTranslation()
+  const model = useAppStore((s) => s.meaningModel)
+  const refresh = useAppStore((s) => s.refreshMeaningModel)
+  const [own, setOwn] = useState<ModelChoice | null>(null)
   const look = useCallback(async () => {
-    await Promise.all([refreshFormulaModel(), refreshMeaningModel()])
-    setOwnMeaning(await api.modelChosen("meanings"))
-  }, [refreshFormulaModel, refreshMeaningModel])
-  const { isBusy, error, run } = useFetching(look, [formulaModel, meaningModel].some((model) => model?.state === "fetching"))
+    await refresh()
+    setOwn(await api.modelChosen("meanings"))
+  }, [refresh])
+  const { isBusy, error, run } = useFetching(look, model?.state === "fetching")
 
   const picker = {
-    chosen: ownMeaning,
+    chosen: own,
     isBusy,
     onChoose: (choice: ModelChoice) =>
       void run(async () => {
@@ -96,35 +120,30 @@ export function TaskModels({ isIntroduced = false }: { isIntroduced?: boolean })
       }),
     onReset: () => void run(() => api.modelUnchoose("meanings")),
   }
-  const meaningName = ownMeaning ? [ownMeaning.repository, ownMeaning.file] : ["EmbeddingGemma 2"]
-
   return (
-    <div className="space-y-3">
-      {formulaModel && (
-        <FetchedModel
-          name={t("scans.formulas")}
-          details={[isIntroduced ? t("setup.about.formulas") : "PP-DocLayoutV4, screen2tex-student-104m", t("scans.formulasLicense")]}
-          model={formulaModel}
-          onFetch={() => void run(api.formulaFetch)}
-          onRemove={() => void run(api.formulaRemove)}
-          onStop={() => void run(api.formulaStopFetching)}
-        />
-      )}
-      {meaningModel && (
+    <>
+      {model && (
         <FetchedModel
           name={t("scans.meaning")}
-          details={isIntroduced ? [t("setup.about.meaning")] : meaningName}
+          details={isIntroduced ? [t("setup.about.meaning")] : own ? [own.repository, own.file] : ["EmbeddingGemma 2"]}
           picker={isIntroduced ? undefined : picker}
-          model={meaningModel}
+          model={model}
           onFetch={() => void run(api.meaningFetch)}
           onRemove={() => void run(api.meaningRemove)}
           onStop={() => void run(api.meaningStopFetching)}
         />
       )}
       {error !== null && <Failure error={error} className="text-body" />}
-    </div>
+    </>
   )
 }
+
+export const TaskModels = (props: TaskProps) => (
+  <div className="space-y-3">
+    <FormulaModel {...props} />
+    <MeaningModel {...props} />
+  </div>
+)
 
 /** Off until the user turns it on, as another program may need the GPU. Not even their names are asked for before. */
 function GpuField({ chosen, onChoose, onError }: { chosen: Gpu | null; onChoose: (gpu: Gpu | null) => void; onError: (error: unknown) => void }) {

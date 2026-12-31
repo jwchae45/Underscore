@@ -211,6 +211,9 @@ interface ReaderState extends OpenTab {
   colorId: ColorId
   hiddenColors: Set<ColorId>
   scale: number
+  /** How often the search was asked for. */
+  findAsked: number
+  askToFind: () => void
   viewportWidth: number
 
   /** Reads a tab. For the tab that is open already, the page, selection and draft stay. */
@@ -473,6 +476,7 @@ function createReaderStore(): ReaderStore {
       penWeight: PEN_WEIGHTS[1],
       isFitWanted: false,
       scale: INITIAL_SCALE,
+      findAsked: 0,
       viewportWidth: 0,
 
       load: async (tab) => {
@@ -595,6 +599,7 @@ function createReaderStore(): ReaderStore {
         if (!hiddenColors.delete(colorId)) hiddenColors.add(colorId)
         inBoth({ hiddenColors })
       },
+      askToFind: () => set((s) => ({ findAsked: s.findAsked + 1 })),
       setScale: (update) =>
         set((s) => {
           const raw = typeof update === "function" ? update(s.scale) : update

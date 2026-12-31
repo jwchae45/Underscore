@@ -321,6 +321,26 @@ impl OpenAlexClient {
         page.map(|page| page.results).ok_or_else(no_list)
     }
 
+    /// Conferences, journals and other venues that a text being typed may become. OpenAlex asks
+    /// nothing for this.
+    pub(crate) async fn sources_completing(
+        &self,
+        text: &str,
+    ) -> Result<Vec<NamedSource>, ApiFailure> {
+        let page: Option<SourcesPage> = self
+            .get_json(CostClass::Singleton, "autocomplete/sources", &[("q", text)])
+            .await?;
+        page.map(|page| page.results).ok_or_else(no_list)
+    }
+
+    /// The most cited works whose title a text being typed may become. OpenAlex asks nothing for this.
+    pub(crate) async fn works_completing(&self, text: &str) -> Result<Vec<NamedWork>, ApiFailure> {
+        let page: Option<NamedWorksPage> = self
+            .get_json(CostClass::Singleton, "autocomplete/works", &[("q", text)])
+            .await?;
+        page.map(|page| page.results).ok_or_else(no_list)
+    }
+
     /// The ids of up to [`MOST_COMPLETIONS`] works whose title has a text in it, by an author and from some years.
     /// OpenAlex asks nothing for this.
     pub(crate) async fn works_called(
