@@ -6,7 +6,7 @@ use crate::ocr::{in_background, ModelState};
 use crate::turn::Turn;
 use serde::Serialize;
 use starship_battery::{Manager, State};
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
@@ -30,7 +30,7 @@ pub enum Reading {
 }
 
 /// The models on this machine that papers are read with, besides the one for scans.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 struct Models {
     formulas: bool,
     /// The name of the one in use.
@@ -64,8 +64,9 @@ pub struct BackgroundState {
 struct Known {
     library: Option<PathBuf>,
     looked_at: Option<(String, i32)>,
-    /// The papers that nothing is left to do for, with the models there were.
-    done: HashSet<(String, Models)>,
+    /// The papers that nothing is left to do for, with the models there were. What one model has
+    /// read for the search by meaning takes the place of what another has.
+    done: HashMap<String, Models>,
     state: BackgroundState,
 }
 
@@ -87,7 +88,7 @@ impl Queue {
 
     /// Some of a paper has other letters now.
     pub fn again(&self, paper_key: &str) {
-        self.known().done.retain(|(done, _)| done != paper_key);
+        self.known().done.remove(paper_key);
         self.wake();
     }
 
@@ -135,7 +136,7 @@ impl Background<'_> {
         let mut known = queue.known();
         let before = known.looked_at.replace((paper_key.to_owned(), page));
         if before.is_none_or(|(before, _)| before != paper_key) {
-            known.done.retain(|(done, _)| done != paper_key);
+            known.done.remove(paper_key);
             queue.wake();
             self.core.resources().turned_away();
         }
@@ -228,13 +229,14 @@ impl Background<'_> {
         let known = self.core.background_queue().known();
         let looked_at = known.looked_at.iter().map(|(paper_key, _)| paper_key);
         let mut papers = looked_at.cloned().chain(used);
-        Ok(papers.find(|paper| !known.done.contains(&(paper.clone(), models.clone()))))
+        Ok(papers.find(|paper| known.done.get(paper) != Some(&models)))
     }
 
     /// Reads what is left of a paper, until there is another one to be read before it.
     async fn read(&self, paper_key: &str, goes_on: &impl Fn() -> bool, tell: &impl Fn(PageRead)) {
         let queue = self.core.background_queue();
         let models = self.models();
+        queue.known().done.remove(paper_key);
         let mut left = self.left(paper_key, &models).await.unwrap_or_default();
         while let Some((kind, page)) = self.nearest(paper_key, &left) {
             queue.known().state = BackgroundState {
@@ -270,12 +272,13 @@ impl Background<'_> {
             tell(read.err());
             left.retain(|one| *one != (kind, page));
             let is_first = matches!(self.next().await, Ok(Some(first)) if first == paper_key);
-            if !is_first || !goes_on() || self.is_saving_energy().await {
+            let is_same = self.models() == models;
+            if !is_first || !is_same || !goes_on() || self.is_saving_energy().await {
                 return;
             }
         }
         let mut known = queue.known();
-        known.done.insert((paper_key.to_owned(), models));
+        known.done.insert(paper_key.to_owned(), models);
     }
 
     async fn left(
