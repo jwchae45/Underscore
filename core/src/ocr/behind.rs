@@ -48,7 +48,7 @@ impl ThreadManager for Behind {
 }
 
 /// Where it is refused the thread works on as any other.
-fn step_back() {
+pub(super) fn step_back() {
     #[cfg(all(target_os = "linux", target_env = "gnu"))]
     // SAFETY: it takes no pointer. On Linux it changes the thread that calls it, not the process.
     unsafe {

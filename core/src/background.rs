@@ -325,14 +325,6 @@ impl Background<'_> {
     }
 
     async fn read_formulas(&self, paper_key: &str, page: i32) -> Result<(), CoreError> {
-        let formulas = self.core.formulas();
-        let on_page = formulas.on_page_in_background(paper_key, page).await?;
-        // One at a time, so that one the user asks for comes in between.
-        for formula in on_page.iter().filter(|formula| formula.latex.is_none()) {
-            formulas
-                .read_in_background(paper_key, page, formula.bounds)
-                .await?;
-        }
-        Ok(())
+        self.core.formulas().read_page_in_background(paper_key, page).await
     }
 }

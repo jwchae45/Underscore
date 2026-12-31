@@ -291,59 +291,88 @@ impl Formulas<'_> {
         page: i32,
         area: Bounds,
     ) -> Result<String, CoreError> {
-        self.read_for(paper_key, page, area, Asked::ByUser).await
-    }
-
-    pub(crate) async fn read_in_background(
-        &self,
-        paper_key: &str,
-        page: i32,
-        area: Bounds,
-    ) -> Result<String, CoreError> {
-        self.read_for(paper_key, page, area, Asked::ByBackground)
-            .await
-    }
-
-    async fn read_for(
-        &self,
-        paper_key: &str,
-        page: i32,
-        area: Bounds,
-        asked: Asked,
-    ) -> Result<String, CoreError> {
         let file = self.core.find().file_of(paper_key).await?;
         let found = self.kept(&file, page).await?.unwrap_or_default();
         let kept = found.into_iter().find(|formula| formula.bounds == area);
-        if let Some(latex) = kept.as_ref().and_then(|formula| formula.latex.clone()) {
+        if let Some(latex) = kept.and_then(|formula| formula.latex) {
             return Ok(latex);
         }
-        let is_small = (PIXELS / (area.w * area.h)).sqrt() < LEAST_SCALE;
-        let letters = match is_small {
+        let read = self
+            .read_areas(paper_key, &file, page, vec![area], Asked::ByUser)
+            .await?;
+        Ok(read.into_iter().next().unwrap_or_default())
+    }
+
+    /// Reads the formulas of a page that were not read yet, and gives way to the user.
+    pub(crate) async fn read_page_in_background(
+        &self,
+        paper_key: &str,
+        page: i32,
+    ) -> Result<(), CoreError> {
+        let on_page = self.search(paper_key, page, Asked::ByBackground).await?;
+        let file = self.core.find().file_of(paper_key).await?;
+        let unread = on_page.into_iter().filter(|formula| formula.latex.is_none());
+        let areas = unread.map(|formula| formula.bounds).collect();
+        self.read_areas(paper_key, &file, page, areas, Asked::ByBackground)
+            .await?;
+        Ok(())
+    }
+
+    /// The LaTeX of the areas, in no order. That of a formula that was found is kept as soon as it
+    /// is read.
+    async fn read_areas(
+        &self,
+        paper_key: &str,
+        file: &str,
+        page: i32,
+        areas: Vec<Bounds>,
+        asked: Asked,
+    ) -> Result<Vec<String>, CoreError> {
+        let is_small = |area: &Bounds| (PIXELS / (area.w * area.h)).sqrt() < LEAST_SCALE;
+        let letters = match areas.iter().any(is_small) {
             true => self.core.pdf().letters(paper_key, page).await?,
             false => Vec::new(),
         };
         let letters = Arc::new(letters);
+        // Work that was stopped begins anew, but not with what it has told.
+        let left = Arc::new(Mutex::new(areas));
+        let (sender, mut told) = tokio::sync::mpsc::unbounded_channel();
         let read = move |reader: &mut Reader, picture: &GrayImage, scale, run: &RunOptions| {
-            let print = own_print(picture, area, scale)?;
-            let rows = rows(&print, &letters, scale);
-            if rows.len() < 2 {
-                return reader.read(&print.picture, run);
+            let areas = left.lock().unwrap_or_else(PoisonError::into_inner).clone();
+            let mut formulas = Vec::new();
+            for area in &areas {
+                let print = own_print(picture, *area, scale)?;
+                let rows = match is_small(area) {
+                    true => rows(&print, &letters, scale),
+                    false => Vec::new(),
+                };
+                let row = |row: Range<u32>| {
+                    let height = row.end - row.start;
+                    crop_imm(&print.picture, 0, row.start, print.picture.width(), height).to_image()
+                };
+                formulas.push(match rows.len() {
+                    0 | 1 => vec![print.picture],
+                    _ => rows.into_iter().map(row).collect(),
+                });
             }
-            let width = print.picture.width();
-            let read = rows.into_iter().map(|row| {
-                let (top, height) = (row.start, row.end - row.start);
-                let row = crop_imm(&print.picture, 0, top, width, height).to_image();
-                reader.read(&row, run)
-            });
-            Ok(aligned(&read.collect::<Result<Vec<String>, CoreError>>()?))
+            reader.read(&formulas, asked, run, |at, latex| {
+                let mut left = left.lock().unwrap_or_else(PoisonError::into_inner);
+                left.retain(|area| *area != areas[at]);
+                // Nobody listens any more when the other side has failed.
+                let _ = sender.send((areas[at], latex));
+            })
         };
-        let latex = self
-            .with_page(paper_key, &file, page, asked, read)
-            .await?;
-        if kept.is_some() {
-            self.keep(&file, page, area, &latex).await?;
-        }
-        Ok(latex)
+        let keeping = async {
+            let mut all = Vec::new();
+            while let Some((area, latex)) = told.recv().await {
+                self.keep(file, page, area, &latex).await?;
+                all.push(latex);
+            }
+            Ok(all)
+        };
+        let reading = self.with_page(paper_key, file, page, asked, read);
+        let ((), all) = tokio::try_join!(reading, keeping)?;
+        Ok(all)
     }
 
     async fn kept(&self, file: &str, page: i32) -> Result<Option<Vec<Formula>>, CoreError> {
@@ -356,6 +385,7 @@ impl Formulas<'_> {
         Ok(kept.map(|kept| serde_json::from_str(&kept)).transpose()?)
     }
 
+    /// Does nothing for an area that is not that of a formula that was found.
     async fn keep(
         &self,
         file: &str,
@@ -364,12 +394,15 @@ impl Formulas<'_> {
         latex: &str,
     ) -> Result<(), CoreError> {
         let mut tx = self.core.library()?.store.begin().await?;
-        let kept: String =
+        let kept: Option<String> =
             sqlx::query_scalar("SELECT found FROM formulas WHERE file = ? AND page = ?")
                 .bind(file)
                 .bind(page)
-                .fetch_one(&mut *tx)
+                .fetch_optional(&mut *tx)
                 .await?;
+        let Some(kept) = kept else {
+            return Ok(());
+        };
         let mut formulas: Vec<Formula> = serde_json::from_str(&kept)?;
         for formula in formulas.iter_mut().filter(|f| f.bounds == area) {
             formula.latex = Some(latex.to_owned());
@@ -670,18 +703,21 @@ struct Print {
 struct Reader {
     places: Session,
     picture: Session,
-    text: Session,
+    /// Two, as each writes one formula at a time.
+    text: [Session; 2],
     tokens: Vec<String>,
 }
 
 impl Reader {
     fn open(folders: &Folders) -> Result<Reader, CoreError> {
         let environment = environment(folders)?;
-        let open = |file| open(environment, &folders.find(file)?, None, Threads::Behind);
+        let open = |file, threads| open(environment, &folders.find(file)?, None, threads);
+        // The steps of the writing are so small that more threads take longer for them.
+        let text = || open(&FORMULA_TEXT, Threads::Some(1));
         Ok(Reader {
-            places: open(&FORMULA_PLACES)?,
-            picture: open(&FORMULA_PICTURE)?,
-            text: open(&FORMULA_TEXT)?,
+            places: open(&FORMULA_PLACES, Threads::Behind)?,
+            picture: open(&FORMULA_PICTURE, Threads::Behind)?,
+            text: [text()?, text()?],
             tokens: tokens(&folders.find(&FORMULA_TOKENS)?)?,
         })
     }
@@ -735,73 +771,144 @@ impl Reader {
         Ok((formulas, regions))
     }
 
-    fn read(&mut self, picture: &GrayImage, run: &RunOptions) -> Result<String, CoreError> {
-        let Some((rows, columns, input)) = prepared(picture) else {
-            return Ok(String::new());
+    /// The rows of each formula are read alone and put together. Tells each formula when it is
+    /// read.
+    fn read(
+        &mut self,
+        formulas: &[Vec<GrayImage>],
+        asked: Asked,
+        run: &RunOptions,
+        tell: impl Fn(usize, String) + Sync,
+    ) -> Result<(), CoreError> {
+        let rows = formulas.iter().enumerate();
+        let rows = rows.flat_map(|(at, rows)| (0..rows.len()).map(move |row| (at, row)));
+        let next = Mutex::new(rows);
+        let read: Vec<Mutex<Vec<Option<String>>>> = formulas
+            .iter()
+            .map(|rows| Mutex::new(vec![None; rows.len()]))
+            .collect();
+        let (seer, tokens) = (Mutex::new(&mut self.picture), &self.tokens);
+        let work = |writer: &mut Session| -> Result<(), CoreError> {
+            loop {
+                let row = next.lock().unwrap_or_else(PoisonError::into_inner).next();
+                let Some((at, row)) = row else {
+                    return Ok(());
+                };
+                let latex = match prepared(&formulas[at][row]) {
+                    Some(picture) => {
+                        let seen = {
+                            let mut seer = seer.lock().unwrap_or_else(PoisonError::into_inner);
+                            see(&mut seer, picture, run)?
+                        };
+                        joined(&write(writer, &seen, run)?, tokens)
+                    }
+                    None => String::new(),
+                };
+                let mut rows = read[at].lock().unwrap_or_else(PoisonError::into_inner);
+                rows[row] = Some(latex);
+                if let Some(mut rows) = rows.iter().cloned().collect::<Option<Vec<String>>>() {
+                    match rows.len() {
+                        1 => tell(at, rows.remove(0)),
+                        _ => tell(at, aligned(&rows)),
+                    }
+                }
+            }
         };
-        let input = Tensor::from_array(([1, 1, rows, columns], input)).map_err(failed)?;
-        let input = ort::inputs!["img" => input];
-        let seen = self.picture.run_with_options(input, run);
-        let seen = seen.map_err(failed)?;
-        // What was written so far, for each layer, as the model keeps it.
-        let mut written: Vec<(String, DynValue)> = Vec::new();
-        for (name, value) in seen.iter() {
-            let shape = value.shape();
-            let empty = [1, shape[1] as usize, 0, shape[3] as usize];
-            let empty = Tensor::<f32>::new(self.text.allocator(), empty).map_err(failed)?;
-            written.push((name.replace("cross", "past"), empty.into_dyn()));
+        let [first, second] = &mut self.text;
+        if formulas.iter().map(Vec::len).sum::<usize>() < 2 {
+            return work(first);
         }
-        let mut text: Vec<usize> = Vec::new();
-        // The last token, and two that the model expects after it. They count as far as the model
-        // writes the same after reading them.
-        let mut next = vec![BEGIN];
-        while text.len() < PLACES - 1 {
-            next.truncate(PLACES - text.len());
-            let ids: Vec<i64> = next.iter().map(|token| *token as i64).collect();
-            let ids = Tensor::from_array(([1, ids.len()], ids)).map_err(failed)?;
-            let mut inputs = ort::inputs!["ids" => ids];
-            for (name, value) in seen.iter() {
-                inputs.push((name.to_owned().into(), value.into()));
-            }
-            for (name, value) in &written {
-                inputs.push((name.into(), value.into()));
-            }
-            let mut output = self.text.run_with_options(inputs, run).map_err(failed)?;
-            let (after, expected) = {
-                let (shape, sure) = output["logits"].try_extract_tensor().map_err(failed)?;
-                let rows = sure.chunks_exact(shape[2] as usize);
-                let (_, expected) = output["proposals"]
-                    .try_extract_tensor::<i64>()
-                    .map_err(failed)?;
-                (
-                    rows.map(likeliest).collect::<Vec<usize>>(),
-                    expected.to_vec(),
-                )
-            };
-            let right = next[1..].iter().zip(&after);
-            let read = 1 + right
-                .take_while(|(expected, token)| expected == token)
-                .count();
-            text.extend(&next[1..read]);
-            text.push(after[read - 1]);
-            if let Some(end) = text.iter().position(|token| *token == END) {
-                text.truncate(end);
-                break;
-            }
-            for (name, value) in &mut written {
-                let present = name.replace("past", "present");
-                let present = output.remove(&present).ok_or_else(|| failed(present))?;
-                *value = without_last(present, next.len() - read)?;
-            }
-            let expected = expected.chunks_exact(expected.len() / next.len());
-            let expected = expected.skip(read - 1).take(1).flatten();
-            let last = after[read - 1];
-            next = std::iter::once(last)
-                .chain(expected.map(|token| *token as usize))
-                .collect();
-        }
-        Ok(joined(&text, &self.tokens))
+        std::thread::scope(|threads| {
+            let other = threads.spawn(|| {
+                if asked == Asked::ByBackground {
+                    behind::step_back();
+                }
+                work(second)
+            });
+            let own = work(first);
+            let other = other.join().map_err(|_| failed("a thread failed"))?;
+            own.and(other)
+        })
     }
+}
+
+/// What the model keeps of a picture, by the names of its layers.
+fn see(
+    model: &mut Session,
+    (rows, columns, input): (usize, usize, Vec<f32>),
+    run: &RunOptions,
+) -> Result<Vec<(String, DynValue)>, CoreError> {
+    let input = Tensor::from_array(([1, 1, rows, columns], input)).map_err(failed)?;
+    let input = ort::inputs!["img" => input];
+    let seen = model.run_with_options(input, run).map_err(failed)?;
+    let seen = seen.into_iter().map(|(name, value)| (name.to_owned(), value));
+    Ok(seen.collect())
+}
+
+/// The tokens for what was seen.
+fn write(
+    model: &mut Session,
+    seen: &[(String, DynValue)],
+    run: &RunOptions,
+) -> Result<Vec<usize>, CoreError> {
+    // What was written so far, for each layer, as the model keeps it.
+    let mut written: Vec<(String, DynValue)> = Vec::new();
+    for (name, value) in seen {
+        let shape = value.shape();
+        let empty = [1, shape[1] as usize, 0, shape[3] as usize];
+        let empty = Tensor::<f32>::new(model.allocator(), empty).map_err(failed)?;
+        written.push((name.replace("cross", "past"), empty.into_dyn()));
+    }
+    let mut text: Vec<usize> = Vec::new();
+    // The last token, and two that the model expects after it. They count as far as the model
+    // writes the same after reading them.
+    let mut next = vec![BEGIN];
+    while text.len() < PLACES - 1 {
+        next.truncate(PLACES - text.len());
+        let ids: Vec<i64> = next.iter().map(|token| *token as i64).collect();
+        let ids = Tensor::from_array(([1, ids.len()], ids)).map_err(failed)?;
+        let mut inputs = ort::inputs!["ids" => ids];
+        for (name, value) in seen {
+            inputs.push((name.into(), value.into()));
+        }
+        for (name, value) in &written {
+            inputs.push((name.into(), value.into()));
+        }
+        let mut output = model.run_with_options(inputs, run).map_err(failed)?;
+        let (after, expected) = {
+            let (shape, sure) = output["logits"].try_extract_tensor().map_err(failed)?;
+            let rows = sure.chunks_exact(shape[2] as usize);
+            let (_, expected) = output["proposals"]
+                .try_extract_tensor::<i64>()
+                .map_err(failed)?;
+            (
+                rows.map(likeliest).collect::<Vec<usize>>(),
+                expected.to_vec(),
+            )
+        };
+        let right = next[1..].iter().zip(&after);
+        let read = 1 + right
+            .take_while(|(expected, token)| expected == token)
+            .count();
+        text.extend(&next[1..read]);
+        text.push(after[read - 1]);
+        if let Some(end) = text.iter().position(|token| *token == END) {
+            text.truncate(end);
+            break;
+        }
+        for (name, value) in &mut written {
+            let present = name.replace("past", "present");
+            let present = output.remove(&present).ok_or_else(|| failed(present))?;
+            *value = without_last(present, next.len() - read)?;
+        }
+        let expected = expected.chunks_exact(expected.len() / next.len());
+        let expected = expected.skip(read - 1).take(1).flatten();
+        let last = after[read - 1];
+        next = std::iter::once(last)
+            .chain(expected.map(|token| *token as usize))
+            .collect();
+    }
+    Ok(text)
 }
 
 /// The tokens as LaTeX, with a space where a command would run into a letter.
