@@ -63,7 +63,7 @@ impl Store {
 }
 
 /// Recorded in `PRAGMA user_version`, which a new file reports as 0.
-const SCHEMA_VERSION: i64 = 25;
+const SCHEMA_VERSION: i64 = 26;
 const SCHEMA: &str = include_str!("schema.sql");
 
 fn options(store_file: &Path) -> SqliteConnectOptions {
@@ -269,6 +269,19 @@ async fn from_24_to_25(tx: &mut Transaction<'_, Sqlite>) -> Result<(), CoreError
     Ok(())
 }
 
+/// Formulas so large that they were read with less than two pixels a point are read again.
+async fn from_25_to_26(tx: &mut Transaction<'_, Sqlite>) -> Result<(), CoreError> {
+    sqlx::query(
+        "UPDATE formulas SET found = (SELECT json_group_array(json(CASE \
+         WHEN value ->> '$.bounds.w' * (value ->> '$.bounds.h') > 20000 \
+         THEN json_set(value, '$.latex', NULL) ELSE value END) ORDER BY key) FROM json_each(found)) \
+         WHERE found <> '[]'",
+    )
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
 async fn from_23_to_24(tx: &mut Transaction<'_, Sqlite>) -> Result<(), CoreError> {
     sqlx::query("ALTER TABLE text_boxes ADD COLUMN is_formula INTEGER NOT NULL DEFAULT 0")
         .execute(&mut **tx)
@@ -368,7 +381,10 @@ async fn apply_schema(pool: &SqlitePool) -> Result<(), CoreError> {
         if found < 24 {
             from_23_to_24(&mut tx).await?;
         }
-        from_24_to_25(&mut tx).await?;
+        if found < 25 {
+            from_24_to_25(&mut tx).await?;
+        }
+        from_25_to_26(&mut tx).await?;
         set_version(&mut tx).await?;
         return Ok(tx.commit().await?);
     }

@@ -1,28 +1,34 @@
+import { useEffect } from "react"
 import { useTranslation } from "react-i18next"
-import { Button } from "@/components/ui/button"
 import { useAppStore } from "@/stores/app-store"
+import { ModelTable } from "./model-table"
+import { OwnModels } from "./own-models"
 import { Part } from "./part"
-import { ScanModels, TaskModels } from "./scans-section"
+import { FormulaModels, ScanModels } from "./scans-section"
+import { TranslationModels } from "./translation-models"
 
-/** The models on this computer. */
+/** What reads, searches and translates papers: the models on this computer, and services for translating. */
 export function ModelsSection() {
   const { t } = useTranslation()
-  const openSettings = useAppStore((s) => s.openSettings)
+  const part = useAppStore((s) => s.settingsPart)
+  useEffect(() => {
+    if (part) document.getElementById(part)?.scrollIntoView({ block: "start" })
+  }, [part])
   return (
     <>
-      <Part title={t("settings.parts.scans")}>
-        <ScanModels />
+      <Part id="translation" title={t("models.kinds.translation")}>
+        <TranslationModels />
       </Part>
-      <Part title={t("settings.parts.otherModels")}>
-        <div className="space-y-3">
-          <TaskModels />
-          <div className="flex items-center gap-3 rounded-md border py-1.5 pl-3 pr-1.5 text-body">
-            <span className="flex-1 font-medium">{t("settings.models.translation")}</span>
-            <Button variant="ghost" size="sm" onClick={() => openSettings("translation")}>
-              {t("settings.models.toTranslation")}
-            </Button>
-          </div>
-        </div>
+      <Part id="meanings" title={t("models.kinds.meanings")}>
+        <ModelTable choice={t("models.use")}>
+          <OwnModels purpose="meanings" />
+        </ModelTable>
+      </Part>
+      <Part id="formulas" title={t("models.kinds.formulas")}>
+        <FormulaModels />
+      </Part>
+      <Part id="scans" title={t("models.kinds.scans")}>
+        <ScanModels />
       </Part>
     </>
   )

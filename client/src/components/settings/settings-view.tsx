@@ -7,7 +7,6 @@ import {
   GraduationCap,
   HardDrive,
   Keyboard,
-  Languages,
   PanelRight,
   Plug,
   Settings2,
@@ -36,7 +35,6 @@ import { ShortcutsSection } from "./sections/shortcuts-section"
 import { SidebarSection } from "./sections/sidebar-section"
 import { SourcesSection } from "./sections/sources-section"
 import { StorageSection } from "./sections/storage-section"
-import { TranslationSection } from "./sections/translation-section"
 
 /**
  * One that is eager is read while another is shown, so that it does not grow under the eyes when it is chosen. The others
@@ -48,7 +46,6 @@ const SECTIONS: { id: SettingsSection; icon: LucideIcon; isEager?: true }[] = [
   { id: "sidebar", icon: PanelRight, isEager: true },
   { id: "storage", icon: HardDrive },
   { id: "sources", icon: GraduationCap },
-  { id: "translation", icon: Languages, isEager: true },
   { id: "glossary", icon: TermsIcon },
   { id: "models", icon: Cpu, isEager: true },
   { id: "performance", icon: Gauge, isEager: true },
@@ -75,8 +72,6 @@ const Content = memo(function Content({ id, draft, edit, onMoving }: ContentProp
       return <StorageSection onMoving={onMoving} />
     case "sources":
       return <SourcesSection draft={draft} edit={edit} />
-    case "translation":
-      return <TranslationSection />
     case "glossary":
       return <GlossaryPanel />
     case "models":

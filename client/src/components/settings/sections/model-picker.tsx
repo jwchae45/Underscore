@@ -13,16 +13,14 @@ import { BrowserIcon } from "@/lib/icons"
 import type { ModelChoice, ModelOffers } from "@/lib/types"
 
 interface Props {
-  /** Null while the model the app was made with is in use. */
+  /** The one that was chosen last. */
   chosen: ModelChoice | null
   isBusy: boolean
   onChoose: (choice: ModelChoice) => void
-  /** Goes back to the model the app was made with. Absent where both are in a list. */
-  onReset?: () => void
 }
 
 /** Takes a model of the user's choice from Hugging Face. */
-export function ModelPicker({ chosen, isBusy, onChoose, onReset }: Props) {
+export function ModelPicker({ chosen, isBusy, onChoose }: Props) {
   const { t } = useTranslation()
   const [typed, setTyped] = useState(chosen?.repository ?? "")
   const [offers, setOffers] = useState<ModelOffers | null>(null)
@@ -103,11 +101,6 @@ export function ModelPicker({ chosen, isBusy, onChoose, onReset }: Props) {
             })}
           </ul>
         </div>
-      )}
-      {chosen && onReset && (
-        <Button variant="outline" disabled={isBusy} onClick={onReset}>
-          {t("models.reset")}
-        </Button>
       )}
     </div>
   )

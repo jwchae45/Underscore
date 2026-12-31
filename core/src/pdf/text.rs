@@ -263,6 +263,43 @@ fn stretch(lines: &[&TextLine], direction: Direction, band: Bounds) -> Option<St
         .then(|| text.trim().to_owned())
 }
 
+/// A letter as tall as letters are. Accents, dots and the braces under a formula are lower.
+pub(crate) struct Letter {
+    pub(crate) x: f64,
+    pub(crate) y: f64,
+    /// Of its font, in points.
+    pub(crate) size: f64,
+}
+
+/// The middles of the letters of a page.
+pub(crate) fn page_letters(
+    document: &PdfDocument<'_>,
+    page_number: i32,
+) -> Result<Vec<Letter>, CoreError> {
+    let page = page_of(document, page_number)?;
+    let frame = frame_of(&page)?;
+    let text = page.text().map_err(pdf_err)?;
+    let mut letters = Vec::new();
+    for ch in text.chars().iter() {
+        // A blank that PDFium has put between two words has no place.
+        let Ok(rect) = ch.tight_bounds() else {
+            continue;
+        };
+        let size = ch.scaled_font_size().value as f64;
+        if rect.width().value <= 0.0 || (rect.height().value as f64) < size / 3.0 {
+            continue;
+        }
+        let corners = [rect.left(), rect.bottom(), rect.right(), rect.top()];
+        let bounds = frame.bounds(corners.map(|side| side.value as f64));
+        letters.push(Letter {
+            x: bounds.x + bounds.w / 2.0,
+            y: bounds.y + bounds.h / 2.0,
+            size,
+        });
+    }
+    Ok(letters)
+}
+
 /// The lines of all pages of a document.
 pub(crate) struct TextPages<'a>(&'a [Vec<TextLine>]);
 

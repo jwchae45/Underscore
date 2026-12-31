@@ -40,7 +40,7 @@ export function TranslationCard({ paperKey, metrics, scale, scroller }: Props) {
     >
       <div className="flex items-start gap-1">
         <div className="thin-scroll max-h-80 min-w-0 flex-1 overflow-y-auto py-1.5 leading-relaxed">
-          {error !== null ? <Failure error={error} keySection="translation" /> : korean || <Loader2 className="size-icon animate-spin text-muted-foreground" />}
+          {error !== null ? <Failure error={error} keySection="models" /> : korean || <Loader2 className="size-icon animate-spin text-muted-foreground" />}
         </div>
         <CopyButton label={t("translation.copy")} text={korean} />
         <IconButton size="row" label={t("common.close")} onClick={close}>

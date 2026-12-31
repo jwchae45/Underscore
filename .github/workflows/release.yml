@@ -6,7 +6,7 @@ on:
       macos:
         description: With macOS
         type: boolean
-        default: false
+        default: true
 
 permissions:
   contents: write

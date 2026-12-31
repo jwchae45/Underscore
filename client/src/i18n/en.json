@@ -76,7 +76,7 @@
     "noPassages": "There are no passages to search",
     "noProjects": "No projects yet. Add a paper to start one.",
     "deleteTitle": "Delete project",
-    "deleteMessage": "Delete \"{{name}}\" and everything recorded for it on this device? The PDF stays in the papers folder.",
+    "deleteMessage": "This deletes the project \"{{name}}\" with its tabs, references and captures. The PDFs, highlights and notes stay.",
     "all": "All",
     "search": "Find by title, author, venue, year or text",
     "clearSearch": "Clear the search",
@@ -111,7 +111,7 @@
     "selectAll": "Select all",
     "selected": "{{count}} selected",
     "projects": "Projects",
-    "deleteManyMessage": "Delete {{count}} projects and everything recorded for them on this device? The PDF files stay in the papers folder.",
+    "deleteManyMessage": "This deletes {{count}} projects with their tabs, references and captures. The PDFs, highlights and notes stay.",
     "edit": {
       "title": "Edit paper",
       "fields": {
@@ -181,6 +181,7 @@
     "copied": "Copied",
     "printed": "The printed formula",
     "reading": "Reading the formula…",
+    "undrawn": "The LaTeX that was read cannot be drawn. Correct it before use.",
     "none": "There is no formula in this area."
   },
   "resources": {
@@ -434,7 +435,6 @@
       "sidebar": "Sidebar",
       "storage": "Storage",
       "sources": "Paper data",
-      "translation": "Translation",
       "glossary": "Glossary",
       "models": "Local models",
       "performance": "Performance",
@@ -492,12 +492,9 @@
     "parts": {
       "about": "About",
       "view": "View",
-      "notes": "Notes and exports",
-      "scans": "Reading scanned papers",
-      "otherModels": "Formulas, search and translation"
+      "notes": "Notes and exports"
     },
     "models": {
-      "translation": "Translation models",
       "toTranslation": "Open Translation"
     },
     "semanticScholar": {
@@ -657,14 +654,11 @@
     "copy": "Copy the translation"
   },
   "translator": {
-    "who": "Who translates",
-    "local": "Local models",
     "apis": "Translation APIs",
     "llms": "LLM APIs",
     "own": "Custom endpoint",
     "default": "Default local model",
     "installed": "Installed",
-    "notInstalled": "not installed, {{size}}",
     "download": "Download",
     "remove": "Delete from this computer",
     "addModel": "Add a model from Hugging Face",
@@ -684,7 +678,8 @@
     },
     "model": "Model",
     "instruction": "Instruction",
-    "reset": "Use the default"
+    "reset": "Use the default",
+    "online": "Online"
   },
   "textboxes": {
     "add": "Add a text box",
@@ -702,7 +697,6 @@
     "anyColor": "Choose any color"
   },
   "models": {
-    "other": "Use another model",
     "repository": "Part of a name on Hugging Face",
     "look": "Look",
     "license": "licence {{name}}",
@@ -710,7 +704,6 @@
     "page": "See it on Hugging Face",
     "use": "Use",
     "inUse": "In use",
-    "reset": "Go back to the default model",
     "now": "Memory now",
     "peak": "Most since the start",
     "no": "Not in memory",

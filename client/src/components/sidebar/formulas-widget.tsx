@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next"
 import { Failure } from "@/components/failure"
 import { Formula } from "@/components/formula"
 import { FormulaModel } from "@/components/settings/sections/scans-section"
+import { NotePicture } from "@/components/reader/note-picture"
 import { CopyButton } from "@/components/ui/copy-button"
 import { useLongList } from "@/hooks/use-long-list"
 import type { Formula as FoundFormula } from "@/lib/types"
@@ -54,7 +55,16 @@ const FormulaRow = memo(function FormulaRow({ index, measure, page, formula: { b
         {latex === null ? (
           <Loader2 className="my-1 size-icon animate-spin text-muted-foreground" aria-label={t("formula.reading")} />
         ) : (
-          <Formula latex={latex} isDisplay className="thin-scroll block overflow-x-auto overflow-y-hidden" />
+          <Formula
+            latex={latex}
+            isDisplay
+            className="thin-scroll block overflow-x-auto overflow-y-hidden"
+            undrawn={
+              <span className="block max-w-full" style={{ width: `${bounds.w}pt` }}>
+                <NotePicture page={page} region={bounds} label={t("formula.printed")} />
+              </span>
+            }
+          />
         )}
       </button>
       <CopyButton label={t("formula.copy")} text={latex} className={TO_EDGE} />
@@ -90,7 +100,7 @@ export function FormulasWidget() {
       {error !== null && <Failure error={error} className="px-4 py-2" />}
       {isModelMissing && (
         <div className="px-4 py-2">
-          <FormulaModel isIntroduced />
+          <FormulaModel />
         </div>
       )}
       {pages > 0 && !isSearched && !isModelMissing && error === null && (

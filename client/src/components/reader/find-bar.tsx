@@ -222,7 +222,7 @@ export function FindBar() {
           isPressed={isMeaning}
           canUse={canAsk || isMeaning}
           onUse={() => setKind(isMeaning ? "text" : "meaning")}
-          model={<MeaningModel isIntroduced />}
+          model={<MeaningModel />}
         >
           <Lightbulb />
         </ModelButton>

@@ -379,4 +379,14 @@ impl Pdf<'_> {
         let (path, _stays) = self.held_path(paper_key).await?;
         engine::with_document(path, move |document| text::page_text_lines(document, page)).await
     }
+
+    /// The letters that the PDF itself has on a page.
+    pub(crate) async fn letters(
+        &self,
+        paper_key: &str,
+        page: i32,
+    ) -> Result<Vec<text::Letter>, CoreError> {
+        let (path, _stays) = self.held_path(paper_key).await?;
+        engine::with_document(path, move |document| text::page_letters(document, page)).await
+    }
 }

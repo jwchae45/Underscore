@@ -15,7 +15,6 @@ export type SettingsSection =
   | "sidebar"
   | "storage"
   | "sources"
-  | "translation"
   | "glossary"
   | "models"
   | "performance"
@@ -67,6 +66,8 @@ interface AppState {
   /** The step that the setup opens with; null while it is closed. */
   setupFrom: SetupStep | null
   settingsSection: SettingsSection | null
+  /** The id of the part of a section to begin at. */
+  settingsPart: string | null
   ingestOpen: boolean
   exportOpen: boolean
 
@@ -121,7 +122,7 @@ interface AppState {
   setRightPanel: (panel: WidgetId | null) => void
   openSetup: (from: SetupStep) => void
   closeSetup: () => void
-  openSettings: (section?: SettingsSection) => void
+  openSettings: (section?: SettingsSection, part?: string) => void
   closeSettings: () => void
   setIngestOpen: (open: boolean) => void
   /** The project whose paper is edited in the window over everything. */
@@ -169,6 +170,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   rightPanel: prefs.rightPanel,
   setupFrom: null,
   settingsSection: null,
+  settingsPart: null,
   ingestOpen: false,
   exportOpen: false,
 
@@ -371,8 +373,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
   openSetup: (setupFrom) => set({ setupFrom }),
   closeSetup: () => set({ setupFrom: null }),
-  openSettings: (section = "general") => {
-    if (get().settings) set({ settingsSection: section, ingestOpen: false, exportOpen: false })
+  openSettings: (section = "general", settingsPart) => {
+    if (get().settings) set({ settingsSection: section, settingsPart: settingsPart ?? null, ingestOpen: false, exportOpen: false })
   },
   closeSettings: () => set({ settingsSection: null }),
   setIngestOpen: (ingestOpen) => set({ ingestOpen }),

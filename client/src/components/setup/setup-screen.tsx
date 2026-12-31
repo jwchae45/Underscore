@@ -5,7 +5,7 @@ import { Failure } from "@/components/failure"
 import { draftOf, storeDraft, type DraftProps } from "@/components/settings/settings-draft"
 import { InvertField, ThemeField, ZoomField } from "@/components/settings/sections/interface-fields"
 import { PaletteField } from "@/components/settings/sections/palette-field"
-import { ScanModels, TaskModels } from "@/components/settings/sections/scans-section"
+import { FormulaModel, MeaningModel, ScanModels } from "@/components/settings/sections/scans-section"
 import { PapersFolderSection } from "@/components/settings/sections/papers-folder-section"
 import { TranslationModel } from "@/components/settings/sections/translation-model"
 import { Button } from "@/components/ui/button"
@@ -115,7 +115,8 @@ function Models() {
   return (
     <div className="space-y-3">
       <TranslationModel />
-      <TaskModels isIntroduced />
+      <FormulaModel />
+      <MeaningModel />
       <details className="group pt-3 text-body">
         <summary className="flex h-target w-fit cursor-pointer list-none items-center gap-2 rounded-md font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring">
           <ChevronRight className="size-icon transition-transform group-open:rotate-90" />

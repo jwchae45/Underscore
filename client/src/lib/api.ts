@@ -183,7 +183,6 @@ export const modelChoose = (purpose: T.ModelPurpose, choice: T.ModelChoice) => c
 export const modelsHere = (purpose: T.ModelPurpose) => call<T.LocalModel[]>("models_here", { purpose })
 export const modelUse = (purpose: T.ModelPurpose, isOwn: boolean) => call<void>("model_use", { purpose, is_own: isOwn })
 export const modelRemove = (purpose: T.ModelPurpose, isOwn: boolean) => call<void>("model_remove", { purpose, is_own: isOwn })
-export const modelUnchoose = (purpose: T.ModelPurpose) => call<void>("model_unchoose", { purpose })
 export const translationModel = () => call<T.Presence>("translation_model")
 export const translationFetch = () => call<void>("translation_fetch")
 export const translationStopFetching = () => call<void>("translation_stop_fetching")

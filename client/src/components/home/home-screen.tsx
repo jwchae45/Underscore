@@ -190,7 +190,7 @@ export function HomeScreen() {
             <Settings />
           </IconButton>
           {isModelStale && (
-            <Button variant="outline" onClick={() => openSettings("models")}>
+            <Button variant="outline" onClick={() => openSettings("models", "formulas")}>
               <CircleAlert className="text-destructive" />
               {t("scans.fetchAgain")}
             </Button>
@@ -267,7 +267,7 @@ export function HomeScreen() {
               isPressed={canAsk && isAsking}
               canUse={canAsk}
               onUse={() => setAsking(!isAsking)}
-              model={<MeaningModel isIntroduced />}
+              model={<MeaningModel />}
             >
               <Lightbulb />
             </ModelButton>

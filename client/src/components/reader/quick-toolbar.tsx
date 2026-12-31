@@ -285,7 +285,7 @@ export function QuickToolbar({ palette }: { palette: Palette }) {
               model={
                 <>
                   <TranslationModel />
-                  <Button variant="ghost" size="sm" className="mt-1" onClick={() => openSettings("translation")}>
+                  <Button variant="ghost" size="sm" className="mt-1" onClick={() => openSettings("models")}>
                     {t("settings.models.toTranslation")}
                   </Button>
                 </>
@@ -299,7 +299,7 @@ export function QuickToolbar({ palette }: { palette: Palette }) {
             isPressed={tool === "formula"}
             canUse={canReadFormulas}
             onUse={() => setTool("formula")}
-            model={<FormulaModel isIntroduced />}
+            model={<FormulaModel />}
           >
             <FormulasIcon className={isModelStale ? "text-destructive" : undefined} />
           </ModelButton>

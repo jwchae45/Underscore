@@ -13,8 +13,9 @@ use super::{
 use crate::error::{io_at, CoreError};
 use crate::facade::Core;
 use crate::geometry::Bounds;
+use crate::pdf::text::Letter;
 use image::imageops::crop_imm;
-use image::{GrayImage, Luma};
+use image::{GrayImage, ImageBuffer, Luma};
 use imageproc::distance_transform::Norm;
 use imageproc::map::map_colors;
 use imageproc::morphology::dilate;
@@ -23,6 +24,7 @@ use ort::session::{RunOptions, Session};
 use ort::value::{DynValue, Tensor};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use std::ops::Range;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -50,7 +52,19 @@ const PIXELS: f64 = 80_000.0;
 const LEAST_ROWS: f64 = 32.0;
 const MOST_COLUMNS: f64 = 1600.0;
 const LARGEST: f64 = 3.0;
+/// With fewer pixels a point the model loses signs, and whole rows of the largest formulas. Every
+/// row is read alone then, though that takes longer.
+const LEAST_SCALE: f64 = 2.0;
+/// TeX sets the scripts of a formula in at most three quarters of the size of its letters.
+const IS_SCRIPT: f64 = 0.78;
+/// How thick the line of a fraction is at most, in points.
+const RULE: f64 = 1.0;
 const STRIDE: u32 = 16;
+const RELATIONS: [&str; 23] = [
+    "=", "<", ">", "\\le", "\\leq", "\\leqslant", "\\ge", "\\geq", "\\geqslant", "\\approx",
+    "\\equiv", "\\simeq", "\\sim", "\\cong", "\\propto", "\\triangleq", "\\coloneqq", "\\coloneq",
+    "\\doteq", "\\ll", "\\gg", "\\lesssim", "\\gtrsim",
+];
 /// Print is looked for in blocks of this side, by their mean shade and by that of each pixel.
 const BLOCK: u32 = 4;
 const DARKER_BLOCK: u32 = 16;
@@ -303,16 +317,28 @@ impl Formulas<'_> {
         if let Some(latex) = kept.as_ref().and_then(|formula| formula.latex.clone()) {
             return Ok(latex);
         }
+        let is_small = (PIXELS / (area.w * area.h)).sqrt() < LEAST_SCALE;
+        let letters = match is_small {
+            true => self.core.pdf().letters(paper_key, page).await?,
+            false => Vec::new(),
+        };
+        let letters = Arc::new(letters);
+        let read = move |reader: &mut Reader, picture: &GrayImage, scale, run: &RunOptions| {
+            let print = own_print(picture, area, scale)?;
+            let rows = rows(&print, &letters, scale);
+            if rows.len() < 2 {
+                return reader.read(&print.picture, run);
+            }
+            let width = print.picture.width();
+            let read = rows.into_iter().map(|row| {
+                let (top, height) = (row.start, row.end - row.start);
+                let row = crop_imm(&print.picture, 0, top, width, height).to_image();
+                reader.read(&row, run)
+            });
+            Ok(aligned(&read.collect::<Result<Vec<String>, CoreError>>()?))
+        };
         let latex = self
-            .with_page(
-                paper_key,
-                &file,
-                page,
-                asked,
-                move |reader, picture, scale, run| {
-                    reader.read(&own_print(picture, area, scale)?, run)
-                },
-            )
+            .with_page(paper_key, &file, page, asked, read)
             .await?;
         if kept.is_some() {
             self.keep(&file, page, area, &latex).await?;
@@ -367,7 +393,7 @@ impl Formulas<'_> {
         page: i32,
         asked: Asked,
         task: impl Fn(&mut Reader, &GrayImage, f64, &RunOptions) -> Result<T, CoreError>
-            + Copy
+            + Clone
             + Send
             + 'static,
     ) -> Result<T, CoreError> {
@@ -388,7 +414,7 @@ impl Formulas<'_> {
                 before.is_stopped.store(true, Ordering::SeqCst);
                 before.run.terminate().map_err(failed)?;
             }
-            let own = work.clone();
+            let (own, task) = (work.clone(), task.clone());
             let done = self
                 .with_models(paper_key, file, page, move |reader, picture, scale| {
                     task(reader, picture, scale, &own.run)
@@ -447,7 +473,7 @@ impl Formulas<'_> {
 /// An area with black print on white paper, without the print whose middle lies outside: the lines
 /// are so close that the area of a formula has parts of the letters around it, which would be read
 /// as hats and bars.
-fn own_print(picture: &GrayImage, area: Bounds, scale: f64) -> Result<GrayImage, CoreError> {
+fn own_print(picture: &GrayImage, area: Bounds, scale: f64) -> Result<Print, CoreError> {
     let side = |from: f64, length: f64, all: u32| {
         let start = ((from - MARGIN) * scale).clamp(0.0, all as f64) as u32;
         let end = ((from + length + MARGIN) * scale).clamp(0.0, all as f64) as u32;
@@ -465,12 +491,7 @@ fn own_print(picture: &GrayImage, area: Bounds, scale: f64) -> Result<GrayImage,
         Luma([if shade[0] < PRINT_BELOW { 255 } else { 0 }])
     });
     let parts = connected_components(&mask, Connectivity::Eight, Luma([0]));
-    let mut boxes: HashMap<u32, [u32; 4]> = HashMap::new();
-    for (x, y, part) in parts.enumerate_pixels().filter(|(.., part)| part[0] > 0) {
-        let [x0, y0, x1, y1] = boxes.entry(part[0]).or_insert([x, y, x, y]);
-        (*x0, *y0) = (x.min(*x0), y.min(*y0));
-        (*x1, *y1) = (x.max(*x1), y.max(*y1));
-    }
+    let boxes = boxes(&parts);
     let middle = |from: u32, to: u32, start: u32| (start as f64 + (from + to) as f64 / 2.0) / scale;
     let is_own = |part: &u32| {
         boxes.get(part).is_some_and(|&[x0, y0, x1, y1]| {
@@ -492,7 +513,138 @@ fn own_print(picture: &GrayImage, area: Bounds, scale: f64) -> Result<GrayImage,
             shade[0] = 255;
         }
     }
-    Ok(print)
+    Ok(Print {
+        picture: print,
+        left,
+        top,
+    })
+}
+
+/// The rows of a formula from top to bottom. A row ends where the paper is blank from side to side,
+/// but the halves of a fraction and what has no letter of full size, such as the limits of a sum,
+/// belong to the row they stand at. All of it is one row when the PDF tells of no letters.
+fn rows(print: &Print, letters: &[Letter], scale: f64) -> Vec<Range<u32>> {
+    let picture = &print.picture;
+    let (width, height) = picture.dimensions();
+    let has_ink = |x: u32, y: u32| picture.get_pixel(x, y)[0] < PRINT_BELOW;
+    let mut rows: Vec<Range<u32>> = Vec::new();
+    for y in (0..height).filter(|y| (0..width).any(|x| has_ink(x, *y))) {
+        match rows.last_mut() {
+            Some(row) if row.end == y => row.end += 1,
+            _ => rows.push(y..y + 1),
+        }
+    }
+    let place = |letter: &Letter| {
+        let (x, y) = (letter.x * scale - print.left as f64, letter.y * scale - print.top as f64);
+        let is_inside = x >= 0.0 && y >= 0.0 && x < width as f64 && y < height as f64;
+        is_inside.then_some((x as u32, y as u32, letter.size))
+    };
+    let mut letters: Vec<(u32, u32, f64)> = letters.iter().filter_map(place).collect();
+    let largest = letters.iter().map(|letter| letter.2).fold(0.0, f64::max);
+    letters.retain(|letter| letter.2 > IS_SCRIPT * largest);
+    if letters.is_empty() {
+        return Vec::new();
+    }
+    let columns = |row: &Range<u32>| -> Vec<u32> {
+        let own = letters.iter().filter(|letter| row.contains(&letter.1));
+        own.map(|letter| letter.0).collect()
+    };
+
+    let mask = map_colors(picture, |shade| {
+        Luma([if shade[0] < PRINT_BELOW { 255 } else { 0 }])
+    });
+    let parts = connected_components(&mask, Connectivity::Eight, Luma([0]));
+    let boxes = boxes(&parts);
+    let is_rule = |x: u32, y: u32| {
+        boxes.get(&parts.get_pixel(x, y)[0]).is_some_and(|&[x0, y0, x1, y1]| {
+            let (w, h) = (x1 + 1 - x0, y1 + 1 - y0);
+            h as f64 <= RULE * scale && w > 3 * h
+        })
+    };
+    // Where the lines of fractions are that all letters of a row look at.
+    let faced = |row: &Range<u32>, is_down: bool| -> Option<Vec<u32>> {
+        let next = |x: u32| match is_down {
+            true => (row.end..height).find(|y| has_ink(x, *y)),
+            false => (0..row.start).rev().find(|y| has_ink(x, *y)),
+        };
+        let rule = |x: u32| next(x).filter(|y| is_rule(x, *y));
+        columns(row).into_iter().map(rule).collect()
+    };
+    let mut at = 0;
+    while at < rows.len() {
+        let (up, down) = (faced(&rows[at], false), faced(&rows[at], true));
+        let seen = up.into_iter().chain(down).flatten();
+        let with = seen.filter_map(|y| rows.iter().position(|row| row.contains(&y)));
+        let (first, last) = with.fold((at, at), |(a, b), row| (a.min(row), b.max(row)));
+        if first == last {
+            at += 1;
+            continue;
+        }
+        let whole = rows[first].start..rows[last].end;
+        rows.splice(first..=last, [whole]);
+        at = 0;
+    }
+    while let Some(at) = rows.iter().position(|row| columns(row).is_empty()) {
+        let above = at.checked_sub(1).map(|above| rows[at].start - rows[above].end);
+        let below = rows.get(at + 1).map(|below| below.start - rows[at].end);
+        let first = match (above, below) {
+            (Some(above), Some(below)) if above > below => at,
+            (Some(_), _) => at - 1,
+            (None, Some(_)) => at,
+            (None, None) => break,
+        };
+        let whole = rows[first].start..rows[first + 1].end;
+        rows.splice(first..=first + 1, [whole]);
+    }
+    rows
+}
+
+/// The rows as one formula, with their relations below each other when a row begins with one, and
+/// their beginnings otherwise.
+fn aligned(rows: &[String]) -> String {
+    let is_led = rows.iter().any(|row| relation(row) == Some(0));
+    let align = |row: &String| {
+        let at = relation(row).filter(|_| is_led).unwrap_or(0);
+        let is_going_on = row.starts_with(['+', '-']) && !rows[0].eq(row);
+        let (before, after) = row.split_at(if is_going_on { 0 } else { at });
+        format!("{before}&{after}")
+    };
+    let rows: Vec<String> = rows.iter().map(align).collect();
+    format!("\\begin{{aligned}}{}\\end{{aligned}}", rows.join("\\\\"))
+}
+
+/// Where the first relation of a row stands that is in no group.
+fn relation(row: &str) -> Option<usize> {
+    let (mut depth, mut at) = (0, 0);
+    while let Some(first) = row[at..].chars().next() {
+        let rest = &row[at + first.len_utf8()..];
+        let name = rest.find(|c: char| !c.is_ascii_alphabetic()).unwrap_or(rest.len());
+        let length = match first {
+            '\\' if name > 0 => 1 + name,
+            '\\' => 1 + rest.chars().next().map_or(0, char::len_utf8),
+            _ => first.len_utf8(),
+        };
+        let token = &row[at..at + length];
+        match token {
+            "{" | "\\left" | "\\begin" => depth += 1,
+            "}" | "\\right" | "\\end" => depth -= 1,
+            _ if depth == 0 && RELATIONS.contains(&token) => return Some(at),
+            _ => {}
+        }
+        at += length;
+    }
+    None
+}
+
+/// The box around each part of a picture, by its number.
+fn boxes(parts: &ImageBuffer<Luma<u32>, Vec<u32>>) -> HashMap<u32, [u32; 4]> {
+    let mut boxes: HashMap<u32, [u32; 4]> = HashMap::new();
+    for (x, y, part) in parts.enumerate_pixels().filter(|(.., part)| part[0] > 0) {
+        let [x0, y0, x1, y1] = boxes.entry(part[0]).or_insert([x, y, x, y]);
+        (*x0, *y0) = (x.min(*x0), y.min(*y0));
+        (*x1, *y1) = (x.max(*x1), y.max(*y1));
+    }
+    boxes
 }
 
 /// The usual shade is that of the paper. A scan has it gray and with specks, a PDF white already.
@@ -506,6 +658,13 @@ fn on_white(picture: &GrayImage) -> GrayImage {
         let darker = (paper - shade[0] as f32) / range;
         Luma([(255.0 * (1.0 - darker)).clamp(0.0, 255.0) as u8])
     })
+}
+
+/// What a formula shows, and where that lies in the picture of its page.
+struct Print {
+    picture: GrayImage,
+    left: u32,
+    top: u32,
 }
 
 struct Reader {

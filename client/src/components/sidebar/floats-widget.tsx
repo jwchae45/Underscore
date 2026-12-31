@@ -71,7 +71,7 @@ function SearchAgain() {
   return (
     <IconButton
       label={t(canSearch ? "floats.again" : "floats.getModel")}
-      onClick={() => (canSearch ? void findFloatsAgain(paper) : openSettings("models"))}
+      onClick={() => (canSearch ? void findFloatsAgain(paper) : openSettings("models", "formulas"))}
     >
       <ScanSearch />
     </IconButton>
