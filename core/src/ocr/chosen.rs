@@ -3,6 +3,7 @@
 use super::engine::{failed, LINE_HEIGHT};
 use super::table::{Head, TIED};
 use super::model::{Fetchable, HUB};
+use super::written::Manner;
 use super::Presence;
 use crate::error::CoreError;
 use crate::facade::Core;
@@ -22,6 +23,7 @@ use yaml_rust2::{Yaml, YamlLoader};
 pub enum Purpose {
     Meanings,
     Translation,
+    Formulas,
 }
 
 impl Purpose {
@@ -29,6 +31,7 @@ impl Purpose {
         match self {
             Purpose::Meanings => Fetchable::Meanings,
             Purpose::Translation => Fetchable::Translation,
+            Purpose::Formulas => Fetchable::Formulas,
         }
     }
 }
@@ -36,6 +39,7 @@ impl Purpose {
 /// One of the models in a repository, which often has the same in several precisions.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Offer {
+    /// Of a model for formulas the half that sees the picture.
     pub file: String,
     /// How much is fetched for it.
     pub bytes: u64,
@@ -120,6 +124,11 @@ pub(super) enum How {
         /// As [`super::OcrModel::letters`] has it.
         alphabet: String,
     },
+    Formulas {
+        /// The half that writes, by its name in the folder.
+        writer: String,
+        manner: Manner,
+    },
 }
 
 /// How the vectors of the tokens become the one of their text.
@@ -196,22 +205,29 @@ impl ModelChoices<'_> {
 
     /// The models of a repository, named as `owner/name` or by the address of its page. Fails with
     /// `UnknownRepository` when it is not public, with `NoOnnxModel` when it has none in this format.
-    pub async fn offers(&self, repository: &str) -> Result<Offers, CoreError> {
+    /// For formulas these are models of two halves, one that sees and one that writes.
+    pub async fn offers(
+        &self,
+        repository: &str,
+        purpose: Option<Purpose>,
+    ) -> Result<Offers, CoreError> {
         let repository = Repository::ask(repository).await?;
         let graphs = repository
             .files
             .iter()
             .filter(|file| file.rfilename.ends_with(".onnx"));
-        let mut models: Vec<Offer> = graphs
-            .map(|graph| Offer {
-                file: graph.rfilename.clone(),
-                bytes: repository
-                    .parts(&graph.rfilename)
-                    .iter()
-                    .map(|part| part.bytes)
-                    .sum(),
+        let offer = |graph: &HubFile| {
+            let file = &graph.rfilename;
+            let mut parts = repository.parts(file);
+            if purpose == Some(Purpose::Formulas) {
+                parts.extend(repository.parts(&repository.writer_for(file)?));
+            }
+            Some(Offer {
+                file: file.clone(),
+                bytes: parts.iter().map(|part| part.bytes).sum(),
             })
-            .collect();
+        };
+        let mut models: Vec<Offer> = graphs.filter_map(offer).collect();
         if models.is_empty() {
             return Err(CoreError::NoOnnxModel(repository.name));
         }
@@ -258,6 +274,12 @@ impl ModelChoices<'_> {
                 "{name} lacks {file} or its tokenizer.json"
             )));
         };
+        if purpose == Purpose::Formulas {
+            let writer = own.writer_for(file).ok_or_else(|| {
+                refused(format!("{file} of {} is not half of a model that writes", own.name))
+            })?;
+            files.extend(own.parts(&writer));
+        }
         files.push(tokenizer.into());
         own.require_usual_names(&files)?;
         // A converted model often leaves out what the one it was made from states.
@@ -269,6 +291,7 @@ impl ModelChoices<'_> {
         let how = match purpose {
             Purpose::Meanings => stated.meanings().await?,
             Purpose::Translation => stated.translation(file).await?,
+            Purpose::Formulas => stated.formulas(file).await?,
         };
         let chosen = Chosen {
             repository: stated.own.name,
@@ -349,6 +372,7 @@ impl ModelChoices<'_> {
         match purpose {
             Purpose::Meanings => self.core.meanings().unload().await,
             Purpose::Translation => self.core.translations().end().await,
+            Purpose::Formulas => self.core.formulas().unload().await,
         }
     }
 }
@@ -451,6 +475,19 @@ impl Repository {
             .iter()
             .filter(|file| weights.iter().any(|name| file.rfilename.starts_with(name)));
         model.chain(weights).map(ChosenFile::from).collect()
+    }
+
+    /// The half that writes for one that sees, in the same folder and precision. The merged one
+    /// keeps what it has read from step to step.
+    fn writer_for(&self, seer: &str) -> Option<String> {
+        let (folder, name) = seer.rsplit_once('/').unwrap_or(("", seer));
+        let precision = name.strip_prefix("encoder_model")?;
+        let writers = ["decoder_model_merged", "decoder_model"];
+        let mut writers = writers.into_iter().map(|writer| match folder {
+            "" => format!("{writer}{precision}"),
+            _ => format!("{folder}/{writer}{precision}"),
+        });
+        writers.find(|writer| self.files.iter().any(|file| file.rfilename == *writer))
     }
 
     /// Windows takes others for a way to another folder.
@@ -621,6 +658,95 @@ impl Stated {
         Ok(stated.map(|(.., pooling)| pooling))
     }
 
+    /// In the files of Transformers.
+    async fn formulas(&self, file: &str) -> Result<How, CoreError> {
+        #[derive(Deserialize)]
+        struct Size {
+            width: u32,
+            height: u32,
+        }
+        #[derive(Deserialize)]
+        struct Steps {
+            #[serde(default)]
+            do_resize: bool,
+            #[serde(default)]
+            do_rescale: bool,
+            #[serde(default)]
+            do_normalize: bool,
+            #[serde(default)]
+            do_thumbnail: bool,
+            #[serde(default)]
+            do_pad: bool,
+            #[serde(default)]
+            do_center_crop: bool,
+            #[serde(default)]
+            do_align_long_axis: bool,
+            size: Size,
+            resample: u8,
+            rescale_factor: f32,
+            image_mean: Vec<f32>,
+            image_std: Vec<f32>,
+        }
+        let name = &self.own.name;
+        let silent = |what: &str| refused(format!("{name} does not state {what}"));
+        let config: Value = self.json("config.json").await?.unwrap_or_default();
+        if config.get("model_type").and_then(Value::as_str) != Some("vision-encoder-decoder") {
+            return Err(refused(format!("{name} does not write what a picture shows")));
+        }
+        let steps = self.read("preprocessor_config.json").await?;
+        let unprepared = || silent("how a picture is prepared for it, or in a way not known here");
+        let steps: Steps = steps
+            .and_then(|steps| serde_json::from_str(&steps).ok())
+            .ok_or_else(unprepared)?;
+        let is_known = steps.do_resize
+            && steps.do_rescale
+            && steps.do_normalize
+            && steps.do_thumbnail == steps.do_pad
+            && !steps.do_center_crop
+            && !steps.do_align_long_axis
+            && matches!(steps.resample, BILINEAR | BICUBIC)
+            && steps.image_mean.len() == steps.image_std.len()
+            && steps.size.width > 0
+            && steps.size.height > 0;
+        if !is_known {
+            return Err(unprepared());
+        }
+        let decoder = config.get("decoder").cloned().unwrap_or_default();
+        let generation: Option<Value> = self.json("generation_config.json").await?;
+        // The library looks into the other two only when this file is not there.
+        let places = match &generation {
+            Some(generation) => vec![generation],
+            None => vec![&config, &decoder],
+        };
+        let tokens = |key: &str| -> Option<Vec<u32>> {
+            let token = |one: &Value| u32::try_from(one.as_u64()?).ok();
+            places.iter().find_map(|place| match place.get(key)? {
+                Value::Array(all) => all.iter().map(token).collect(),
+                one => Some(vec![token(one)?]),
+            })
+        };
+        let begin = tokens("decoder_start_token_id").or_else(|| tokens("bos_token_id"));
+        let begin = begin.and_then(|begin| begin.first().copied());
+        let longest = decoder.get("max_position_embeddings").and_then(Value::as_u64);
+        let longest = longest.and_then(|longest| usize::try_from(longest).ok());
+        let writer = self.own.writer_for(file).unwrap_or_default();
+        Ok(How::Formulas {
+            writer: writer.rsplit('/').next().unwrap_or_default().to_owned(),
+            manner: Manner {
+                width: steps.size.width,
+                height: steps.size.height,
+                is_fitted: steps.do_pad,
+                is_cubic: steps.resample == BICUBIC,
+                factor: steps.rescale_factor,
+                mean: steps.image_mean,
+                spread: steps.image_std,
+                begin: begin.ok_or_else(|| silent("what begins an answer"))?,
+                ends: tokens("eos_token_id").ok_or_else(|| silent("what ends an answer"))?,
+                longest: longest.ok_or_else(|| silent("how long an answer can be"))?,
+            },
+        })
+    }
+
     async fn translation(&self, file: &str) -> Result<How, CoreError> {
         let name = &self.own.name;
         let config: Value = self
@@ -701,6 +827,9 @@ impl Stated {
     }
 }
 
+/// As Pillow numbers the ways to resize.
+const BILINEAR: u8 = 2;
+const BICUBIC: u8 = 3;
 const CONVERTED: &str = "genai_config.json";
 
 fn in_config(config: &Value) -> Option<String> {

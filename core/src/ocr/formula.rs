@@ -2,6 +2,7 @@
 
 use super::about::Timed;
 use super::behind;
+use super::chosen::{Chosen, How, Purpose};
 use super::engine::{environment, failed, open, Threads};
 use super::figure::{areas, FloatArea, Region, RegionKind};
 use super::model::{
@@ -10,7 +11,7 @@ use super::model::{
 use super::resize::{resize, CATMULL_ROM, TRIANGLE};
 use super::service::Asked as AskedService;
 use crate::apis::Task;
-use super::{around, png_of, Machine, ModelKind, Presence};
+use super::{around, png_of, written, Machine, ModelKind, Presence};
 use crate::error::{io_at, CoreError};
 use crate::facade::Core;
 use crate::geometry::Bounds;
@@ -47,7 +48,7 @@ const TEXT: f32 = 22.0;
 const MARGIN: f64 = 3.0;
 
 /// Lighter shades are paper.
-const PRINT_BELOW: u8 = 200;
+pub(super) const PRINT_BELOW: u8 = 200;
 /// The model was trained with pictures of about so many pixels, of at least and at most so many
 /// rows and columns, and made at most three times as large. Their sides are multiples of the last.
 const PIXELS: f64 = 80_000.0;
@@ -102,6 +103,9 @@ struct Shown {
 
 pub(super) struct Loaded {
     reader: Reader,
+    /// The id of the model of the user's choice that reads, empty for that of the app, `None` when
+    /// a service does.
+    by: Option<String>,
     shown: Option<Shown>,
 }
 
@@ -210,8 +214,40 @@ impl Formulas<'_> {
     /// [`Self::stop_fetching`] ended it.
     pub async fn fetch(&self) -> Result<(), CoreError> {
         self.core.ocr_machine().fetch(Fetchable::Formulas).await?;
+        let tried = self.try_choice().await;
         self.core.background_queue().wake();
-        Ok(())
+        tried
+    }
+
+    /// Goes back to the model the app was made with when the one of the user's choice does not work.
+    async fn try_choice(&self) -> Result<(), CoreError> {
+        let machine = self.core.ocr_machine();
+        let chosen = machine.folders.chosen(Fetchable::Formulas)?;
+        let Some(chosen) = chosen.filter(|_| machine.folders.has(Fetchable::Formulas)) else {
+            return Ok(());
+        };
+        let folders = machine.folders.clone();
+        let (mut loaded, room) = machine.take(Fetchable::Formulas, &machine.formulas).await;
+        let tried = behind::run(move || {
+            *loaded = None;
+            let try_it = || {
+                environment(&folders)?;
+                own_writer(&folders, &chosen)?.is_working(&RunOptions::new().map_err(failed)?)
+            };
+            (try_it(), room)
+        });
+        let (tried, room) = tried.await?;
+        machine.after_use(ModelKind::Formulas, room);
+        if tried.is_err() {
+            self.core.model_choices().unchoose(Purpose::Formulas).await?;
+        }
+        tried.map_err(|e| CoreError::UnusableModel(e.to_string()))
+    }
+
+    pub(super) async fn unload(&self) {
+        let machine = self.core.ocr_machine();
+        machine.stop_formulas_in_background();
+        *machine.formulas.lock().await = None;
     }
 
     /// Like [`Self::fetch`], of the part that [`Self::presence_of_places`] tells of.
@@ -412,7 +448,8 @@ impl Formulas<'_> {
             let mut formulas = Vec::new();
             for area in &areas {
                 let print = own_print(picture, *area, scale)?;
-                let rows = match is_small(area) {
+                // One of the user's choice was trained with pictures of whole formulas.
+                let rows = match is_small(area) && !reader.is_own() {
                     true => rows(&print, &letters, scale),
                     false => Vec::new(),
                 };
@@ -596,19 +633,20 @@ impl Formulas<'_> {
             }
         };
         let folders = machine.folders.clone();
+        let chosen = folders.chosen(needed)?;
+        let id = chosen.as_ref().map(Chosen::id).unwrap_or_default();
+        let by = (needed == Fetchable::Formulas).then_some(id);
         let done = behind::run(move || {
             let work = || {
                 // Somebody else may have been chosen to read since.
-                let is_same = |one: &mut Loaded| {
-                    one.reader.writer.is_some() == (needed == Fetchable::Formulas)
-                };
-                if !loaded.as_mut().is_some_and(is_same) {
+                if loaded.as_ref().is_some_and(|loaded| loaded.by != by) {
                     *loaded = None;
                 }
                 let loaded = match &mut *loaded {
                     Some(loaded) => loaded,
                     empty => empty.insert(Loaded {
-                        reader: Reader::open(&folders, needed)?,
+                        reader: Reader::open(&folders, needed, chosen.as_ref())?,
+                        by,
                         shown: None,
                     }),
                 };
@@ -827,25 +865,54 @@ struct Reader {
     writer: Option<Writer>,
 }
 
-struct Writer {
+enum Writer {
+    OfApp(AppWriter),
+    Own(Box<written::Writer>),
+}
+
+struct AppWriter {
     picture: Session,
     /// Two, as each writes one formula at a time.
     text: [Session; 2],
     tokens: Vec<String>,
 }
 
+/// The model of the user's choice.
+fn own_writer(folders: &Folders, chosen: &Chosen) -> Result<written::Writer, CoreError> {
+    let How::Formulas { writer, manner } = &chosen.how else {
+        return Err(failed(format!("{} reads no formulas", chosen.id())));
+    };
+    let files = folders.files_of(Fetchable::Formulas, chosen);
+    let text = files.iter().find(|file| file.ends_with(writer));
+    match (files.first(), text, files.last()) {
+        (Some(picture), Some(text), Some(tokens)) => {
+            written::Writer::open(folders, [picture, text, tokens], manner.clone())
+        }
+        _ => Err(failed(format!("{} lacks a file", chosen.id()))),
+    }
+}
+
 impl Reader {
-    fn open(folders: &Folders, needed: Fetchable) -> Result<Reader, CoreError> {
+    fn is_own(&self) -> bool {
+        matches!(self.writer, Some(Writer::Own(_)))
+    }
+
+    fn open(
+        folders: &Folders,
+        needed: Fetchable,
+        chosen: Option<&Chosen>,
+    ) -> Result<Reader, CoreError> {
         let environment = environment(folders)?;
         let open = |file, threads| open(environment, &folders.find(file)?, None, threads);
         // The steps of the writing are so small that more threads take longer for them.
         let text = || open(&FORMULA_TEXT, Threads::Some(1));
-        let writer = || {
-            Ok::<_, CoreError>(Writer {
+        let writer = || match chosen {
+            Some(chosen) => Ok(Writer::Own(Box::new(own_writer(folders, chosen)?))),
+            None => Ok::<_, CoreError>(Writer::OfApp(AppWriter {
                 picture: open(&FORMULA_PICTURE, Threads::Behind)?,
                 text: [text()?, text()?],
                 tokens: tokens(&folders.find(&FORMULA_TOKENS)?)?,
-            })
+            })),
         };
         Ok(Reader {
             places: open(&FORMULA_PLACES, Threads::Behind)?,
@@ -911,6 +978,16 @@ impl Reader {
         run: &RunOptions,
         tell: impl Fn(usize, String) + Sync,
     ) -> Result<(), CoreError> {
+        let writer = match &mut self.writer {
+            Some(Writer::OfApp(writer)) => writer,
+            Some(Writer::Own(writer)) => {
+                for (at, picture) in formulas.iter().flatten().enumerate() {
+                    tell(at, writer.read(picture, run)?);
+                }
+                return Ok(());
+            }
+            None => return Err(failed("the model that reads formulas is not open")),
+        };
         let rows = formulas.iter().enumerate();
         let rows = rows.flat_map(|(at, rows)| (0..rows.len()).map(move |row| (at, row)));
         let next = Mutex::new(rows);
@@ -918,9 +995,6 @@ impl Reader {
             .iter()
             .map(|rows| Mutex::new(vec![None; rows.len()]))
             .collect();
-        let Some(writer) = &mut self.writer else {
-            return Err(failed("the model that reads formulas is not open"));
-        };
         let (seer, tokens) = (Mutex::new(&mut writer.picture), &writer.tokens);
         let work = |writer: &mut Session| -> Result<(), CoreError> {
             loop {
@@ -1088,7 +1162,7 @@ fn without_last(state: DynValue, steps: usize) -> Result<DynValue, CoreError> {
     Ok(kept.into_dyn())
 }
 
-fn likeliest(row: &[f32]) -> usize {
+pub(super) fn likeliest(row: &[f32]) -> usize {
     let best = |best: (usize, f32), (at, sure): (usize, &f32)| match *sure > best.1 {
         true => (at, *sure),
         false => best,

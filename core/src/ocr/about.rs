@@ -103,6 +103,7 @@ impl Machine {
         for (task, key, model) in [
             (Task::Meanings, "own_meanings", Fetchable::Meanings),
             (Task::Translation, "own_translation", Fetchable::Translation),
+            (Task::Formulas, "own_formulas", Fetchable::Formulas),
             (Task::Scans, OcrModel::Own.as_str(), Fetchable::Print(OcrModel::Own)),
         ] {
             if let Some(own) = self.folders.kept_choice(model)? {
@@ -118,6 +119,7 @@ impl Machine {
         let (task, key) = match model {
             Fetchable::Translation if is_own => (Task::Translation, "own_translation"),
             Fetchable::Meanings if is_own => (Task::Meanings, "own_meanings"),
+            Fetchable::Formulas if is_own => (Task::Formulas, "own_formulas"),
             Fetchable::Translation => (Task::Translation, model.name()),
             Fetchable::Meanings => (Task::Meanings, model.name()),
             Fetchable::Formulas | Fetchable::Places => (Task::Formulas, model.name()),

@@ -19,6 +19,7 @@ mod scored;
 mod service;
 mod table;
 mod translation;
+mod written;
 
 use crate::apis::Task;
 use crate::error::{io_at, CoreError};

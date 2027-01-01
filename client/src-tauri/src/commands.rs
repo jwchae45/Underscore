@@ -788,8 +788,12 @@ pub async fn meaning_remove(state: State<'_, AppState>) -> Cmd<()> {
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub async fn model_offers(state: State<'_, AppState>, repository: String) -> Cmd<Offers> {
-    Ok(state.core.model_choices().offers(&repository).await?)
+pub async fn model_offers(
+    state: State<'_, AppState>,
+    repository: String,
+    purpose: Option<Purpose>,
+) -> Cmd<Offers> {
+    Ok(state.core.model_choices().offers(&repository, purpose).await?)
 }
 
 #[tauri::command(rename_all = "snake_case")]

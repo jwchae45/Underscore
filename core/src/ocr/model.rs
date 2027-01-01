@@ -421,7 +421,8 @@ impl Folders {
         if let Some(before) = before {
             let is_same = chosen.is_some_and(|chosen| chosen.id() == before.id());
             if !is_same {
-                self.remove_of(model, Some(&before))?;
+                let is_needed = chosen.is_some() || self.find(&FORMULA_TEXT).is_ok();
+                self.remove_files(model, Some(&before), is_needed)?;
             }
         }
         self.write_choice(model, chosen)
@@ -469,7 +470,9 @@ impl Folders {
             sha256: file.sha256.clone(),
             bytes: file.bytes,
         };
-        chosen.files.iter().map(wanted).collect()
+        // What finds the formulas is the same for every model that reads them.
+        let places = (model == Fetchable::Formulas).then(|| Wanted::from(&&FORMULA_PLACES));
+        places.into_iter().chain(chosen.files.iter().map(wanted)).collect()
     }
 
     /// How much has to be fetched for a model.
@@ -518,7 +521,22 @@ impl Folders {
 
     /// Of the user's choice, or without one that of the app.
     pub fn remove_of(&self, model: Fetchable, chosen: Option<&Chosen>) -> Result<(), CoreError> {
-        for file in self.wanted_of(model, chosen) {
+        let is_needed = match chosen {
+            Some(_) => self.find(&FORMULA_TEXT).is_ok(),
+            None => self.kept_choice(model)?.is_some(),
+        };
+        self.remove_files(model, chosen, is_needed)
+    }
+
+    /// Without what finds the formulas when another model still needs it.
+    fn remove_files(
+        &self,
+        model: Fetchable,
+        chosen: Option<&Chosen>,
+        is_needed: bool,
+    ) -> Result<(), CoreError> {
+        let wanted = self.wanted_of(model, chosen).into_iter();
+        for file in wanted.filter(|file| !is_needed || file.name != FORMULA_PLACES.name) {
             let path = self.fetched.join(file.name);
             if path.is_file() {
                 std::fs::remove_file(&path).map_err(|e| io_at(&path, e))?;
