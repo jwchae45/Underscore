@@ -347,8 +347,8 @@ impl Translator {
         if self.only_translates {
             return text.to_owned();
         }
-        // The model was published with both wordings. With the English one it at times translates
-        // the terms in place of the text.
+        // The model was published with both wordings. With the English one it gives the terms back in
+        // place of the text more often.
         let (reference, means, end, task) = if self.is_own {
             (
                 "参考下面的翻译：\n",
@@ -390,8 +390,34 @@ impl Translator {
         tell: &impl Fn(Translated),
     ) -> Result<Option<()>, CoreError> {
         let question = self.question(text, terms);
+        let Some(answer) = self.answer(&question, terms, goes_on, tell)? else {
+            return Ok(None);
+        };
+        // The model at times gives the terms back in place of the text. An answer without them is
+        // then longer, unless the text is no more than a term itself.
+        if !terms.is_empty() && has_only_terms(&answer, terms) && !has_only_terms(text, terms) {
+            let question = self.question(text, &[]);
+            let Some(other) = self.answer(&question, terms, goes_on, tell)? else {
+                return Ok(None);
+            };
+            let count = |text: &str| text.split_whitespace().count();
+            if count(&other) <= count(&answer) {
+                tell(Translated::Text { text: answer });
+            }
+        }
+        Ok(Some(()))
+    }
+
+    /// Tells the answer as far as it is written. `None` when it was stopped.
+    fn answer(
+        &mut self,
+        question: &str,
+        terms: &[Term],
+        goes_on: &impl Fn() -> bool,
+        tell: &impl Fn(Translated),
+    ) -> Result<Option<String>, CoreError> {
         let mut written = self.nothing()?;
-        let mut next = self.read(&mut written, &self.asked(&question), goes_on)?;
+        let mut next = self.read(&mut written, &self.asked(question), goes_on)?;
         let mut answer = Vec::new();
         while let Some(token) = next {
             let is_end = self.ends.contains(&token) || answer.len() == LONGEST;
@@ -399,14 +425,15 @@ impl Translator {
                 answer.push(token);
             }
             let text = self.text(&answer)?;
-            // A letter can take several tokens.
-            if is_end || !text.ends_with(char::REPLACEMENT_CHARACTER) {
-                let text = in_english(text.trim(), terms, is_end);
-                let text = with_particles(&text, terms, is_end);
-                tell(Translated::Text { text });
-            }
+            let text = in_english(text.trim(), terms, is_end);
+            let text = with_particles(&text, terms, is_end);
             if is_end {
-                return Ok(Some(()));
+                tell(Translated::Text { text: text.clone() });
+                return Ok(Some(text));
+            }
+            // A letter can take several tokens.
+            if !text.ends_with(char::REPLACEMENT_CHARACTER) {
+                tell(Translated::Text { text });
             }
             next = self.run(&mut written, &[token], true, goes_on)?;
         }
@@ -499,6 +526,19 @@ impl Translator {
         }
         Ok(next)
     }
+}
+
+/// Whether a text is made of terms alone.
+fn has_only_terms(text: &str, terms: &[Term]) -> bool {
+    let parts_of = |text: &str| parts(&words_of(text)).into_iter().map(|(_, part)| part);
+    let given: Vec<String> = terms
+        .iter()
+        .flat_map(|term| match term.stays {
+            true => parts_of(&term.english),
+            false => parts_of(&term.korean),
+        })
+        .collect();
+    parts_of(text).all(|part| given.contains(&part))
 }
 
 /// Puts the terms that stay English in the place of their reading, which the model writes at times.
