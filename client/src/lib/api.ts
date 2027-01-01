@@ -241,37 +241,55 @@ export const formulaRead = (paper_key: string, page: number, area: T.Bounds) =>
   call<string>("formula_read", { paper_key, page, area })
 
 export const highlights = (paper_key: string) => call<T.Listed<T.Highlight>>("highlights", { paper_key })
-export const createHighlight = (input: T.NewHighlight) => call<T.Highlight>("create_highlight", { input })
-export const setHighlightColor = (id: string, color_id: T.ColorId) => call<void>("set_highlight_color", { id, color_id })
-export const setHighlightNote = (id: string, note_text: string | null) => call<void>("set_highlight_note", { id, note_text })
-export const renameHighlight = (id: string, name: string) => call<void>("rename_highlight", { id, name })
-export const deleteHighlight = (id: string) => call<void>("delete_highlight", { id })
+let changedMarks: string[] = []
+
+/** The ids of the marks that this window has changed since it was asked last, and the keys of papers all of whose marks it has. */
+export function takeChangedMarks(): Set<string> {
+  const taken = new Set(changedMarks)
+  changedMarks = []
+  return taken
+}
+
+/** A change of marks. What another program changes meanwhile is no change of the user. */
+async function change<R>(cmd: string, args: { id?: string; paper_key?: string; input?: unknown } & Record<string, unknown>) {
+  const made = await call<R>(cmd, args)
+  const id = args.id ?? args.paper_key ?? (made as { id: string }).id
+  changedMarks.push(id)
+  return made
+}
+
+export const createHighlight = (input: T.NewHighlight) => change<T.Highlight>("create_highlight", { input })
+export const setHighlightColor = (id: string, color_id: T.ColorId) => change<void>("set_highlight_color", { id, color_id })
+export const setHighlightNote = (id: string, note_text: string | null) => change<void>("set_highlight_note", { id, note_text })
+export const renameHighlight = (id: string, name: string) => change<void>("rename_highlight", { id, name })
+export const deleteHighlight = (id: string) => change<void>("delete_highlight", { id })
 export const notes = (paper_key: string) => call<T.StickyNote[]>("notes", { paper_key })
-export const createNote = (input: T.NewStickyNote) => call<T.StickyNote>("create_note", { input })
-export const editNote = (id: string, edit: T.StickyNoteEdit) => call<void>("edit_note", { id, edit })
-export const moveNote = (id: string, position: T.Point) => call<void>("move_note", { id, position })
-export const resizeNote = (id: string, w: number, h: number) => call<void>("resize_note", { id, w, h })
-export const setNoteVisible = (id: string, visible: boolean) => call<void>("set_note_visible", { id, visible })
+export const createNote = (input: T.NewStickyNote) => change<T.StickyNote>("create_note", { input })
+export const editNote = (id: string, edit: T.StickyNoteEdit) => change<void>("edit_note", { id, edit })
+export const moveNote = (id: string, position: T.Point) => change<void>("move_note", { id, position })
+export const resizeNote = (id: string, w: number, h: number) => change<void>("resize_note", { id, w, h })
+export const setNoteVisible = (id: string, visible: boolean) => change<void>("set_note_visible", { id, visible })
 export const setAllNotesVisible = (paper_key: string, visible: boolean) =>
-  call<void>("set_all_notes_visible", { paper_key, visible })
-export const deleteNote = (id: string) => call<void>("delete_note", { id })
+  change<void>("set_all_notes_visible", { paper_key, visible })
+export const deleteNote = (id: string) => change<void>("delete_note", { id })
 export const captures = (project_id: string, paper_key: string) => call<T.Capture[]>("captures", { project_id, paper_key })
-export const createCapture = (input: T.NewCapture) => call<T.Capture>("create_capture", { input })
-export const setCaptureWindow = (id: string, window: T.Bounds) => call<void>("set_capture_window", { id, window })
+export const createCapture = (input: T.NewCapture) => change<T.Capture>("create_capture", { input })
+export const setCaptureWindow = (id: string, window: T.Bounds) => change<void>("set_capture_window", { id, window })
 export const setCaptureRegion = (id: string, region: T.Bounds, window: T.Bounds) =>
-  call<void>("set_capture_region", { id, region, window })
-export const renameCapture = (id: string, name: string) => call<void>("rename_capture", { id, name })
-export const setCaptureVisible = (id: string, visible: boolean) => call<void>("set_capture_visible", { id, visible })
+  change<void>("set_capture_region", { id, region, window })
+export const renameCapture = (id: string, name: string) => change<void>("rename_capture", { id, name })
+export const setCaptureVisible = (id: string, visible: boolean) => change<void>("set_capture_visible", { id, visible })
 export const setAllCapturesVisible = (project_id: string, paper_key: string, visible: boolean) =>
-  call<void>("set_all_captures_visible", { project_id, paper_key, visible })
-export const deleteCapture = (id: string) => call<void>("delete_capture", { id })
+  change<void>("set_all_captures_visible", { project_id, paper_key, visible })
+export const deleteCapture = (id: string) => change<void>("delete_capture", { id })
 export const textBoxes = (paper_key: string) => call<T.TextBox[]>("text_boxes", { paper_key })
-export const createTextBox = (input: T.NewTextBox) => call<T.TextBox>("create_text_box", { input })
-export const editTextBox = (id: string, input: T.NewTextBox) => call<T.TextBox>("edit_text_box", { id, input })
-export const deleteTextBox = (id: string) => call<void>("delete_text_box", { id })
+export const createTextBox = (input: T.NewTextBox) => change<T.TextBox>("create_text_box", { input })
+export const editTextBox = (id: string, input: T.NewTextBox) => change<T.TextBox>("edit_text_box", { id, input })
+export const deleteTextBox = (id: string) => change<void>("delete_text_box", { id })
 export const figureEdits = (paper_key: string) => call<T.FigureEdit[]>("figure_edits", { paper_key })
 /** Stores marks with the ids and times they come with, and deletes others. */
 export const putMarks = (changes: T.MarkChanges) => call<void>("put_marks", { changes })
+export const putFigureEdit = (changes: T.MarkChanges, id: string) => change<void>("put_marks", { changes, id })
 
 export const paperLinks = (paper_key: string) => call<T.PaperLinks>("paper_links", { paper_key })
 /** Those of the references that have any, by the id of the reference. */

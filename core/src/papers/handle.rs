@@ -230,7 +230,7 @@ impl Papers<'_> {
     }
 
     pub fn held_keys(&self) -> Result<Vec<String>, CoreError> {
-        Ok(self.layout()?.held_keys())
+        self.layout()?.held_keys()
     }
 
     pub fn is_held(&self, paper_key: &str) -> Result<bool, CoreError> {
@@ -388,14 +388,22 @@ impl Papers<'_> {
         library.keys.write().await.take(paper_key);
         let mut tx = library.store.begin().await?;
         // What was read from another file says nothing about this one.
-        sqlx::query(
-            "DELETE FROM extractions WHERE paper_key = ?1 \
-             AND NOT EXISTS (SELECT 1 FROM local_papers WHERE paper_key = ?1 AND sha256 = ?2)",
-        )
-        .bind(paper_key)
-        .bind(sha256)
-        .execute(&mut *tx)
-        .await?;
+        for forget in [
+            "DELETE FROM extractions WHERE paper_key = ?1",
+            // A list that the user has changed stays, without the places in the other file.
+            "DELETE FROM project_references AS listed WHERE paper_key = ?1 AND source_ordinal IS NOT NULL \
+             AND NOT EXISTS (SELECT 1 FROM project_references own WHERE own.project_id = listed.project_id \
+             AND own.paper_key = ?1 AND (own.origin = 'user' OR own.is_hidden))",
+            "UPDATE project_references SET source_ordinal = NULL WHERE paper_key = ?1",
+        ] {
+            sqlx::query(AssertSqlSafe(format!(
+                "{forget} AND NOT EXISTS (SELECT 1 FROM local_papers WHERE paper_key = ?1 AND sha256 = ?2)"
+            )))
+            .bind(paper_key)
+            .bind(sha256)
+            .execute(&mut *tx)
+            .await?;
+        }
         sqlx::query(
             "INSERT INTO local_papers (paper_key, is_local_only, imported_at, sha256) VALUES (?, ?, ?, ?) \
              ON CONFLICT(paper_key) DO UPDATE SET is_local_only = excluded.is_local_only, sha256 = excluded.sha256"
@@ -415,10 +423,10 @@ impl Papers<'_> {
     /// Opens a paper for reading, without waiting for its PDF to be read. Fails with `NotHeld` when its PDF is not in the folder.
     pub async fn open(&self, paper_key: &str) -> Result<PaperView, CoreError> {
         paper_key::require_valid(paper_key)?;
+        self.core.notion().bring_back(paper_key).await?;
         let library = self.core.library()?;
         let keys = library.keys.read().await;
         let paper_key = keys.now(paper_key);
-        self.core.notion().bring_back(paper_key).await?;
         let path = library.layout.require_held(paper_key)?;
         // What stays on this computer depends on it, the paper itself does not.
         let _ = self.core.notion().opened(paper_key).await;

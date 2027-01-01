@@ -1,6 +1,7 @@
 import { createContext, useContext } from "react"
 import { create, createStore, useStore, type StoreApi } from "zustand"
 import { GUTTER } from "@/components/reader/viewer-geometry"
+import i18n from "@/i18n"
 import * as api from "@/lib/api"
 import { outputsOf } from "@/lib/extraction"
 import { isWorkId } from "@/lib/format"
@@ -31,6 +32,7 @@ import type {
   StickyNote,
   TextBox,
 } from "@/lib/types"
+import { useAppDialogStore } from "./app-dialog-store"
 import { useAppStore } from "./app-store"
 
 export type Tool = "text" | "area" | "freeform" | "note" | "capture" | "crop" | "figure" | "correction" | "formula" | "textbox" | "formulabox"
@@ -219,6 +221,8 @@ interface ReaderState extends OpenTab {
   /** Reads a tab. For the tab that is open already, the page, selection and draft stay. */
   load: (tab: ProjectTab) => Promise<void>
   clear: () => void
+  /** Stores what is typed into the paper that is open. When that fails, the user says whether to try again. */
+  storeDrafts: () => Promise<void>
   /** Reads all pages without letters again with a model, but not those it has read in full. */
   readScanAgain: (model: OcrModel) => Promise<void>
   /** Lets the corrected words of an area count, or of the whole paper, or those the model read. */
@@ -352,6 +356,29 @@ function leaveField() {
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
 }
 
+/** Ends when `writing` or a later `write` has stored the text, or when the user lets go of it. */
+async function untilStored(writing: Promise<unknown>, write: () => Promise<unknown>) {
+  for (;;) {
+    try {
+      await writing
+      return
+    } catch (error) {
+      const isLetGo = await useAppDialogStore.getState().confirm({
+        title: i18n.t("notes.notStored"),
+        message: api.errorMessage(error),
+        confirmLabel: i18n.t("notes.discard"),
+        // Also what the Escape key answers.
+        cancelLabel: i18n.t("common.retry"),
+        variant: "destructive",
+      })
+      if (isLetGo) return
+      writing = write()
+    }
+  }
+}
+
+const writeNote = ({ id, title, body, colorId }: NoteDraft) => api.editNote(id, { title, body, color_id: colorId })
+
 function createReaderStore(): ReaderStore {
   let latestLoad = 0
   let latestScan = 0
@@ -366,8 +393,8 @@ function createReaderStore(): ReaderStore {
       return get().paper?.paper_key === paper.paper_key ? marks : null
     }
 
-    let finishing: { draft: TextDraft; done: Promise<void> } | null = null
-    async function finish(textDraft: TextDraft, paper_key: string) {
+    let finishing: { draft: TextDraft; written: Promise<void>; done: Promise<void> } | null = null
+    async function writeTextBox(textDraft: TextDraft, paper_key: string) {
       const { textBoxes } = get()
       const { id, ...written } = textDraft
       const old = textBoxes.find((box) => box.id === id)
@@ -377,15 +404,33 @@ function createReaderStore(): ReaderStore {
       } else if (id) {
         if (!isSame) await api.editTextBox(id, { paper_key, ...written })
       } else await api.createTextBox({ paper_key, ...written })
+    }
+    async function finish(textDraft: TextDraft, written: Promise<void>) {
+      await written
       await get().reloadMarks()
       // Only now, so that the text does not vanish for a moment.
       set((s) => (s.textDraft === textDraft ? { textDraft: null } : s))
     }
 
-    /** What is typed into the paper that is open. */
+    /** What is typed is taken at once, so another paper can be opened before this is done. */
     async function storeDrafts() {
       leaveField()
-      await Promise.all([get().finishText(), get().saveNoteDraft()])
+      const { textDraft, noteDraft, paper } = get()
+      const storing: Promise<void>[] = []
+      if (textDraft && paper) {
+        // Only the writing counts: a new box that is stored but not shown yet would be made twice.
+        void get().finishText().catch(() => {})
+        storing.push(untilStored(finishing!.written, () => writeTextBox(textDraft, paper.paper_key)))
+      }
+      if (noteDraft) {
+        const isOpen = () => get().noteDraft === noteDraft
+        const write = async () => {
+          await writeNote(noteDraft)
+          if (isOpen()) set({ noteDraft: null })
+        }
+        storing.push(untilStored(write(), write))
+      }
+      await Promise.all(storing)
     }
 
     /** One after the other, because a key that is held asks for the next step before this one is stored. */
@@ -412,7 +457,7 @@ function createReaderStore(): ReaderStore {
     /** The region stays as it is shown until what is stored takes its place. */
     async function storeFigureEdit(changes: Partial<MarkChanges>, fixing: Fixing) {
       try {
-        await api.putMarks({ ...NO_CHANGES, ...changes })
+        await api.putFigureEdit({ ...NO_CHANGES, ...changes }, fixing.edit?.id ?? changes.figure_edits![0].id)
         await get().reloadMarks()
       } finally {
         if (get().fixing === fixing) set({ fixing: null })
@@ -487,8 +532,7 @@ function createReaderStore(): ReaderStore {
           if (isNew) {
             const stored = storeDrafts()
             set({ ...NOTHING_OPEN, projectId, tabId })
-            // The next paper opens also when this fails.
-            await Promise.allSettled([stored])
+            await stored
           }
           const [paper, marks, references] = await (takeAhead(tab) ?? readPaper(tab, isNew ? get().scale : null))
           if (load !== latestLoad) return
@@ -520,6 +564,7 @@ function createReaderStore(): ReaderStore {
         void storeDrafts()
         set(NOTHING_OPEN)
       },
+      storeDrafts,
 
       readScanAgain: async (model) => {
         const paperKey = get().paper?.paper_key
@@ -573,10 +618,11 @@ function createReaderStore(): ReaderStore {
       },
 
       reloadMarks: async () => {
+        const changed = api.takeChangedMarks()
         const marks = await readMarks()
         if (!marks) return
         const { highlights, notes, captures, figureEdits, textBoxes, done } = get()
-        const step = stepBetween({ highlights, notes, captures, figureEdits, textBoxes }, marks)
+        const step = stepBetween({ highlights, notes, captures, figureEdits, textBoxes }, marks, changed)
         set(step ? { ...marks, done: [...done, step].slice(-MAX_STEPS), undone: [] } : marks)
       },
       refreshMarks: async () => set((await readMarks()) ?? {}),
@@ -660,9 +706,10 @@ function createReaderStore(): ReaderStore {
       saveNoteDraft: async () => {
         const draft = get().noteDraft
         if (!draft) return
-        await api.editNote(draft.id, { title: draft.title, body: draft.body, color_id: draft.colorId })
+        await writeNote(draft)
         await get().reloadMarks()
-        set((s) => (s.noteDraft?.id === draft.id ? { noteDraft: null } : s))
+        // What was typed while it was stored is not stored yet.
+        set((s) => (s.noteDraft === draft ? { noteDraft: null } : s))
       },
       cancelNoteDraft: () => set({ noteDraft: null }),
       deleteNote: async (id) => {
@@ -687,8 +734,9 @@ function createReaderStore(): ReaderStore {
         if (!textDraft || !paper) return Promise.resolve()
         // It is left and finished by a button in the same moment, and a new one would be made twice.
         if (finishing?.draft !== textDraft) {
-          const done = finish(textDraft, paper.paper_key).finally(() => (finishing = null))
-          finishing = { draft: textDraft, done }
+          const written = writeTextBox(textDraft, paper.paper_key)
+          const done = finish(textDraft, written).finally(() => (finishing = null))
+          finishing = { draft: textDraft, written, done }
         }
         return finishing.done
       },
@@ -721,11 +769,9 @@ const STORES: Record<Pane, ReaderStore> = { left: createReaderStore(), right: cr
 
 /** Before the app ends by itself: what is typed in either pane, and the places that are read. */
 export async function storeWhatIsWritten() {
-  leaveField()
   for (const store of Object.values(STORES)) {
-    const { finishText, saveNoteDraft, tabId, paper, place } = store.getState()
-    await finishText()
-    await saveNoteDraft()
+    const { storeDrafts, tabId, paper, place } = store.getState()
+    await storeDrafts()
     if (tabId && paper) await useAppStore.getState().leaveAt(tabId, place.top)
   }
 }

@@ -95,11 +95,12 @@ impl Layout {
         Ok(destination)
     }
 
-    pub fn held_keys(&self) -> Vec<String> {
-        let mut keys: Vec<String> = std::fs::read_dir(&self.papers_dir)
+    /// Fails when the folder cannot be read through, which is not the same as an empty one.
+    pub fn held_keys(&self) -> Result<Vec<String>, CoreError> {
+        let entries = std::fs::read_dir(&self.papers_dir).and_then(Iterator::collect);
+        let entries: Vec<std::fs::DirEntry> = entries.map_err(|e| io_at(&self.papers_dir, e))?;
+        let mut keys: Vec<String> = entries
             .into_iter()
-            .flatten()
-            .filter_map(|entry| entry.ok())
             .filter(|entry| entry.path().is_file())
             .filter_map(|entry| {
                 let name = entry.file_name().to_string_lossy().into_owned();
@@ -108,7 +109,7 @@ impl Layout {
             })
             .collect();
         keys.sort();
-        keys
+        Ok(keys)
     }
 }
 

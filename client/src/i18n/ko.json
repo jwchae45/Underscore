@@ -349,6 +349,8 @@
   },
   "notes": {
     "none": "노트가 없습니다.",
+    "notStored": "쓴 글을 저장하지 못했습니다",
+    "discard": "버리기",
     "showAll": "모두 보이기",
     "hideAll": "모두 숨기기",
     "show": "보이기",

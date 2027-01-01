@@ -8,7 +8,7 @@ use crate::util::{new_id, now};
 use crate::venues::short_name;
 use serde::{Deserialize, Serialize};
 use sqlx::sqlite::SqliteRow;
-use sqlx::{AssertSqlSafe, Row};
+use sqlx::{AssertSqlSafe, Row, SqliteConnection};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -116,6 +116,19 @@ fn project_from(row: &SqliteRow) -> Result<Project, CoreError> {
     })
 }
 
+async fn tabs_of(
+    project_id: &str,
+    on: &mut SqliteConnection,
+) -> Result<Vec<ProjectTab>, CoreError> {
+    let rows = sqlx::query(AssertSqlSafe(format!(
+        "{TABS} WHERE t.project_id = ? ORDER BY t.tab_order"
+    )))
+    .bind(project_id)
+    .fetch_all(on)
+    .await?;
+    rows.iter().map(tab_from).collect()
+}
+
 fn tab_from(row: &SqliteRow) -> Result<ProjectTab, CoreError> {
     let page: Option<i32> = row.try_get("place_page")?;
     let y: Option<f64> = row.try_get("place_y")?;
@@ -192,22 +205,24 @@ impl Projects<'_> {
     /// The project rooted at a paper. When there is none it is made, with the paper open in its
     /// first tab. Fails with `NotHeld` when the paper has no PDF in the folder.
     pub async fn start(&self, root_paper_key: &str) -> Result<Project, CoreError> {
+        self.core.notion().bring_back(root_paper_key).await?;
         let library = self.core.library()?;
         let keys = library.keys.read().await;
         let root_paper_key = keys.now(root_paper_key);
-        self.core.notion().bring_back(root_paper_key).await?;
         library.layout.require_held(root_paper_key)?;
+        // Looked for in the change itself, as two may want to start it at once.
+        let mut tx = library.store.begin().await?;
         let existing: Option<String> = sqlx::query_scalar(
             "SELECT id FROM projects WHERE root_paper_key = ? ORDER BY updated_at DESC",
         )
         .bind(root_paper_key)
-        .fetch_optional(library.store.pool())
+        .fetch_optional(&mut *tx)
         .await?;
         if let Some(id) = existing {
+            drop(tx);
             return self.require(&id).await;
         }
         let (id, stamp) = (new_id(), now());
-        let mut tx = library.store.begin().await?;
         sqlx::query(
             "INSERT INTO projects (id, root_paper_key, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
         )
@@ -378,13 +393,8 @@ impl Projects<'_> {
 
     pub async fn tabs(&self, project_id: &str) -> Result<Vec<ProjectTab>, CoreError> {
         let library = self.core.library()?;
-        let rows = sqlx::query(AssertSqlSafe(format!(
-            "{TABS} WHERE t.project_id = ? ORDER BY t.tab_order"
-        )))
-        .bind(project_id)
-        .fetch_all(library.store.pool())
-        .await?;
-        rows.iter().map(tab_from).collect()
+        let mut on = library.store.pool().acquire().await?;
+        tabs_of(project_id, &mut on).await
     }
 
     /// Opens `paper_key` in the project and makes it the active tab; a tab already showing
@@ -396,31 +406,41 @@ impl Projects<'_> {
         paper_key: &str,
     ) -> Result<Vec<ProjectTab>, CoreError> {
         let library = self.core.library()?;
+        let now = library.keys.read().await.now(paper_key).to_owned();
+        let tabs = self.tabs(project_id).await?;
+        let is_open = tabs.iter().any(|tab| tab.paper_key == now);
+        if !is_open {
+            self.core.notion().bring_back(&now).await?;
+        }
         let keys = library.keys.read().await;
         let paper_key = keys.now(paper_key);
-        let existing = self.tabs(project_id).await?;
-        if let Some(tab) = existing.iter().find(|t| t.paper_key == paper_key) {
-            self.activate_tab(project_id, &tab.id).await?;
-            return self.tabs(project_id).await;
+        if !is_open {
+            library.layout.require_held(paper_key)?;
         }
-        self.core.notion().bring_back(paper_key).await?;
-        library.layout.require_held(paper_key)?;
-        let tab_order = existing.iter().map(|t| t.tab_order).max().unwrap_or(-1) + 1;
         let mut tx = library.store.begin().await?;
         sqlx::query("UPDATE project_tabs SET is_active = 0 WHERE project_id = ?")
             .bind(project_id)
             .execute(&mut *tx)
             .await?;
-        sqlx::query(
-            "INSERT INTO project_tabs (id, project_id, paper_key, tab_order, is_active) VALUES (?, ?, ?, ?, 1)",
+        let there = sqlx::query(
+            "UPDATE project_tabs SET is_active = 1 WHERE project_id = ? AND paper_key = ?",
         )
-        .bind(new_id())
         .bind(project_id)
         .bind(paper_key)
-        .bind(tab_order)
         .execute(&mut *tx)
         .await?;
-        extraction::seed_if_read(&mut tx, project_id, paper_key).await?;
+        if there.rows_affected() == 0 {
+            sqlx::query(
+                "INSERT INTO project_tabs (id, project_id, paper_key, tab_order, is_active) VALUES (?1, ?2, ?3, \
+                 (SELECT COALESCE(MAX(tab_order), -1) + 1 FROM project_tabs WHERE project_id = ?2), 1)",
+            )
+            .bind(new_id())
+            .bind(project_id)
+            .bind(paper_key)
+            .execute(&mut *tx)
+            .await?;
+            extraction::seed_if_read(&mut tx, project_id, paper_key).await?;
+        }
         tx.commit().await?;
         self.core.background_queue().wake();
         self.tabs(project_id).await
@@ -477,7 +497,7 @@ impl Projects<'_> {
         tab_ids: &[String],
     ) -> Result<Vec<ProjectTab>, CoreError> {
         let library = self.core.library()?;
-        let mut tx = library.store.pool().begin().await?;
+        let mut tx = library.store.begin().await?;
         let mut own: Vec<String> =
             sqlx::query_scalar("SELECT id FROM project_tabs WHERE project_id = ?")
                 .bind(project_id)
@@ -537,16 +557,17 @@ impl Projects<'_> {
         tab_id: &str,
     ) -> Result<Vec<ProjectTab>, CoreError> {
         let library = self.core.library()?;
-        let tabs = self.tabs(project_id).await?;
+        let root = self.require(project_id).await?.root_paper_key;
+        let mut tx = library.store.begin().await?;
+        let tabs = tabs_of(project_id, &mut tx).await?;
         let Some(closing) = tabs.iter().find(|t| t.id == tab_id) else {
             return Ok(tabs);
         };
-        if closing.paper_key == self.require(project_id).await?.root_paper_key {
+        if closing.paper_key == root {
             return Err(CoreError::InvalidInput(
                 "The main paper of a project cannot be closed.".to_owned(),
             ));
         }
-        let mut tx = library.store.begin().await?;
         sqlx::query("DELETE FROM project_tabs WHERE id = ?")
             .bind(tab_id)
             .execute(&mut *tx)

@@ -17,6 +17,7 @@ export interface Step {
 
 interface Mark {
   id: string
+  paper_key: string
   updated_at?: string
 }
 
@@ -53,8 +54,22 @@ function changes(from: Marks, to: Marks): MarkChanges {
   }
 }
 
-/** Null when nothing is different. */
-export function stepBetween(before: Marks, after: Marks): Step | null {
+/** `after` without what others than the user have changed, by the ids of the marks or the papers that the user has. */
+function byUser(before: Marks, after: Marks, changed: Set<string>): Marks {
+  const isOwn = (mark: Mark) => changed.has(mark.id) || changed.has(mark.paper_key)
+  const of = <T extends Mark>(from: T[], to: T[]) => [...from.filter((mark) => !isOwn(mark)), ...to.filter(isOwn)]
+  return {
+    highlights: of(before.highlights, after.highlights),
+    notes: of(before.notes, after.notes),
+    captures: of(before.captures, after.captures),
+    figureEdits: of(before.figureEdits, after.figureEdits),
+    textBoxes: of(before.textBoxes, after.textBoxes),
+  }
+}
+
+/** What the user has changed. Null when nothing is different. */
+export function stepBetween(before: Marks, now: Marks, changed: Set<string>): Step | null {
+  const after = byUser(before, now, changed)
   const forth = changes(before, after)
   return Object.values(forth).some((list) => list.length > 0) ? { back: changes(after, before), forth } : null
 }

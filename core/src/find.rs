@@ -445,7 +445,7 @@ impl Find<'_> {
             .await?
             .into_iter()
             .map(|(key, _)| key);
-        let keys = library.layout.held_keys().into_iter().chain(away);
+        let keys = library.layout.held_keys()?.into_iter().chain(away);
         Ok(keys
             .map(|paper_key| {
                 let (file, title) = known.remove(&paper_key).unwrap_or_default();
@@ -556,10 +556,22 @@ impl Find<'_> {
 
     /// The text of each page of a held paper, a printed line in each line.
     pub async fn pages(&self, paper_key: &str) -> Result<Vec<String>, CoreError> {
-        match self.kept(&self.file_of(paper_key).await?).await? {
-            Some(pages) => Ok(serde_json::from_str(&pages)?),
+        match self.kept_pages(paper_key).await? {
+            Some(pages) => Ok(pages),
             None => self.read(paper_key).await,
         }
+    }
+
+    /// The text that is kept of a held paper, which changes when a page is read or corrected. `None`
+    /// for one that is not read yet.
+    pub async fn kept_pages(&self, paper_key: &str) -> Result<Option<Vec<String>>, CoreError> {
+        self.kept_of(&self.file_of(paper_key).await?).await
+    }
+
+    /// The same by its file, which need not be on this computer.
+    pub(crate) async fn kept_of(&self, file: &str) -> Result<Option<Vec<String>>, CoreError> {
+        let kept = self.kept(file).await?;
+        Ok(kept.map(|kept| serde_json::from_str(&kept)).transpose()?)
     }
 
     /// Reads and keeps the text of every held paper that is not read yet, and forgets the text of

@@ -43,10 +43,10 @@ fn files_under(dir: &Path, out: &mut Vec<PathBuf>) {
 }
 
 /// Every file that has to move: the PDFs at the root, then everything under `.underscore/`.
-pub fn plan(source: &Path, target: &Path) -> Vec<MovePair> {
+pub fn plan(source: &Path, target: &Path) -> Result<Vec<MovePair>, CoreError> {
     let source_layout = Layout::new(source);
     let mut pairs = Vec::new();
-    for key in source_layout.held_keys() {
+    for key in source_layout.held_keys()? {
         pairs.push(MovePair {
             source: source_layout.pdf_path(&key),
             destination: Layout::new(target).pdf_path(&key),
@@ -72,7 +72,7 @@ pub fn plan(source: &Path, target: &Path) -> Vec<MovePair> {
             destination: target.join(UNDERSCORE_DIR).join(relative),
         });
     }
-    pairs
+    Ok(pairs)
 }
 
 /// Refuses before anything moves when the target already holds a different file at a
@@ -136,7 +136,7 @@ pub fn begin(
     source: &Path,
     target: &Path,
 ) -> Result<Vec<MovePair>, CoreError> {
-    let pairs = plan(source, target);
+    let pairs = plan(source, target)?;
     preflight(&pairs)?;
     Layout::new(target).prepare()?;
     let journal = MoveJournal {
@@ -149,24 +149,30 @@ pub fn begin(
     Ok(pairs)
 }
 
-/// Runs or resumes the journaled move to completion and removes the journal. Returns the
-/// target folder.
+/// Runs or resumes the journaled move. Returns the target folder. The journal stays until
+/// [`finish`], so that the move is known of as long as the app still points to the source.
 pub fn run(journal_path: &Path) -> Result<PathBuf, CoreError> {
     let journal = require_journal(journal_path)?;
     let source = PathBuf::from(&journal.source);
     let target = PathBuf::from(&journal.target);
-    let pairs = plan(&source, &target);
+    let pairs = plan(&source, &target)?;
     preflight(&pairs)?;
     Layout::new(&target).prepare()?;
     for pair in &pairs {
         move_one(pair)?;
     }
+    Ok(target)
+}
+
+/// Removes the journal and the empty folders at the source, once the app points to the target.
+pub fn finish(journal_path: &Path) -> Result<(), CoreError> {
+    let journal = require_journal(journal_path)?;
     std::fs::remove_file(journal_path).map_err(|e| io_at(journal_path, e))?;
     if let Some(parent) = journal_path.parent() {
         fs::sync_dir(parent)?;
     }
-    prune_empty(&source.join(UNDERSCORE_DIR));
-    Ok(target)
+    prune_empty(&Path::new(&journal.source).join(UNDERSCORE_DIR));
+    Ok(())
 }
 
 fn move_one(pair: &MovePair) -> Result<(), CoreError> {
@@ -206,22 +212,23 @@ fn prune_empty(dir: &Path) {
     let _ = std::fs::remove_dir(dir);
 }
 
-fn landed_at_target(target: &Path) -> usize {
+fn landed_at_target(target: &Path) -> Result<usize, CoreError> {
+    if !target.is_dir() {
+        return Ok(0);
+    }
     let layout = Layout::new(target);
     let mut files = Vec::new();
     files_under(&layout.underscore_dir(), &mut files);
-    layout.held_keys().len()
-        + files
-            .iter()
-            .filter(|f| !f.to_string_lossy().ends_with(".part"))
-            .count()
+    let others = files.iter().map(|file| file.to_string_lossy());
+    let others = others.filter(|file| !file.ends_with(".part")).count();
+    Ok(layout.held_keys()?.len() + others)
 }
 
 /// A move can be abandoned only while nothing has landed at the target, so abandoning
 /// never splits a library across two folders.
 pub fn can_abandon(journal_path: &Path) -> Result<bool, CoreError> {
     let journal = require_journal(journal_path)?;
-    Ok(landed_at_target(Path::new(&journal.target)) == 0)
+    Ok(landed_at_target(Path::new(&journal.target))? == 0)
 }
 
 /// Removes the journal and any partial files. Returns the source folder, which is still
@@ -229,7 +236,7 @@ pub fn can_abandon(journal_path: &Path) -> Result<bool, CoreError> {
 pub fn abandon(journal_path: &Path) -> Result<PathBuf, CoreError> {
     let journal = require_journal(journal_path)?;
     let target = PathBuf::from(&journal.target);
-    let landed = landed_at_target(&target);
+    let landed = landed_at_target(&target)?;
     if landed > 0 {
         return Err(CoreError::Io(format!(
             "{landed} file(s) are already at {}, so leaving the move unfinished would split your \
@@ -237,7 +244,7 @@ pub fn abandon(journal_path: &Path) -> Result<PathBuf, CoreError> {
             journal.target
         )));
     }
-    for pair in plan(Path::new(&journal.source), &target) {
+    for pair in plan(Path::new(&journal.source), &target)? {
         let part = part_path(&pair.destination);
         if part.exists() {
             let _ = std::fs::remove_file(&part);

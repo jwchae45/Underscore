@@ -7,7 +7,7 @@ use crate::papers::fs::{atomic_write, link_or_copy, same_content, same_file};
 use crate::papers::Layout;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard};
 
 const STAR: &str = "* ";
 const BETWEEN: &str = " = ";
@@ -61,10 +61,17 @@ impl Core {
     }
 }
 
+/// Held while the files are written, and while they are read, as reading finishes a write that was
+/// cut off.
 static CHANGING: Mutex<()> = Mutex::new(());
+
+fn alone() -> MutexGuard<'static, ()> {
+    CHANGING.lock().unwrap_or_else(|p| p.into_inner())
+}
 
 impl Vocabularies<'_> {
     pub fn get(&self) -> Result<Vocabulary, CoreError> {
+        let _still = alone();
         let layout = self.layout()?;
         Ok(Vocabulary {
             words: words_in(&read(&layout.vocabulary_file())?),
@@ -99,7 +106,7 @@ impl Vocabularies<'_> {
     pub fn link(&self, path: &Path) -> Result<Vocabulary, CoreError> {
         let layout = self.layout()?;
         {
-            let _changing = CHANGING.lock().unwrap_or_else(|p| p.into_inner());
+            let _changing = alone();
             let own = layout.vocabulary_file();
             if same_file(&own, path) {
                 return Err(CoreError::InvalidInput(
@@ -126,6 +133,7 @@ impl Vocabularies<'_> {
 
     /// The terms that the vocabulary in `path` translates differently.
     pub fn conflicts(&self, path: &Path) -> Result<Vec<Conflict>, CoreError> {
+        let _still = alone();
         let own = words_in(&read(&self.layout()?.vocabulary_file())?);
         Ok(conflicts_of(&own, &words_in(&read_other(path)?)))
     }
@@ -176,6 +184,7 @@ impl Vocabularies<'_> {
     }
 
     pub(crate) fn words(&self) -> Result<Vec<Word>, CoreError> {
+        let _still = alone();
         Ok(words_in(&read(&self.layout()?.vocabulary_file())?))
     }
 
@@ -190,7 +199,7 @@ impl Vocabularies<'_> {
     ) -> Result<Vocabulary, CoreError> {
         let layout = self.layout()?;
         {
-            let _changing = CHANGING.lock().unwrap_or_else(|p| p.into_inner());
+            let _changing = alone();
             let file = layout.vocabulary_file();
             let link = link_of(&layout)?.filter(|link| link.state == LinkState::Same);
             let mut lines = read(&file)?;

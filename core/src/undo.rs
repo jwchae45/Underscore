@@ -5,7 +5,7 @@ use crate::facade::Core;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use sqlx::{AssertSqlSafe, Row, SqliteConnection};
-use std::collections::BTreeMap;
+use std::collections::btree_map::{BTreeMap, Entry};
 
 /// What AI apps can change, those that others refer to first.
 const TABLES: [&str; 10] = [
@@ -45,8 +45,20 @@ pub struct RowChange {
     after: Option<Columns>,
 }
 
-/// The rows of a library at one moment, by their table and their key.
-pub struct Snapshot(BTreeMap<(usize, String), String>);
+impl RowChange {
+    /// Takes in the next change of the same row.
+    fn goes_on(&mut self, before: Option<Columns>, after: Option<Columns>) {
+        // What somebody else has changed in between is no part of this change.
+        if let (Some(first), Some(last), Some(now)) = (&mut self.before, &self.after, before) {
+            for (name, value) in now {
+                if last.get(&name) != Some(&value) {
+                    first.insert(name, value);
+                }
+            }
+        }
+        self.after = after;
+    }
+}
 
 struct Table {
     name: &'static str,
@@ -75,9 +87,10 @@ impl Table {
         Ok(table)
     }
 
-    /// A row as a JSON object.
-    fn object(&self) -> String {
-        let pairs = self.columns.iter().map(|name| format!("'{name}', {name}"));
+    /// A row as a JSON object, of `OLD.` or `NEW.` in a trigger.
+    fn object(&self, row: &str) -> String {
+        let pairs = self.columns.iter();
+        let pairs = pairs.map(|name| format!("'{name}', {row}{name}"));
         format!("json_object({})", pairs.collect::<Vec<_>>().join(", "))
     }
 
@@ -95,7 +108,7 @@ impl Table {
     ) -> Result<Option<Columns>, CoreError> {
         let query = format!(
             "SELECT {} FROM {} WHERE {}",
-            self.object(),
+            self.object(""),
             self.name,
             self.is_key()
         );
@@ -107,25 +120,6 @@ impl Table {
     }
 }
 
-async fn snapshot(on: &mut SqliteConnection) -> Result<Snapshot, CoreError> {
-    let mut rows = BTreeMap::new();
-    for (at, name) in TABLES.into_iter().enumerate() {
-        let table = Table::of(name, on).await?;
-        let query = format!(
-            "SELECT json_array({}) AS key, {} AS row FROM {name}",
-            table.key.join(", "),
-            table.object()
-        );
-        for row in sqlx::query(AssertSqlSafe(query))
-            .fetch_all(&mut *on)
-            .await?
-        {
-            rows.insert((at, row.try_get("key")?), row.try_get("row")?);
-        }
-    }
-    Ok(Snapshot(rows))
-}
-
 /// The columns that differ, without those that pass.
 fn differing<'a>(a: &'a Columns, b: &'a Columns) -> impl Iterator<Item = &'a String> {
     a.keys()
@@ -133,46 +127,73 @@ fn differing<'a>(a: &'a Columns, b: &'a Columns) -> impl Iterator<Item = &'a Str
 }
 
 impl Core {
-    pub async fn snapshot(&self) -> Result<Snapshot, CoreError> {
+    /// Keeps what is changed through this core from now on, and nothing that another program or
+    /// another core changes meanwhile. For a core that was attached, which has one connection.
+    pub async fn record(&self) -> Result<(), CoreError> {
         let library = self.library()?;
         let mut on = library.store.pool().acquire().await?;
-        snapshot(&mut on).await
+        // Without it a row that is replaced is not told of as gone.
+        sqlx::query("PRAGMA recursive_triggers = ON")
+            .execute(&mut *on)
+            .await?;
+        sqlx::query(
+            "CREATE TEMP TABLE recorded (step INTEGER PRIMARY KEY, name TEXT, key TEXT, before TEXT, after TEXT)",
+        )
+        .execute(&mut *on)
+        .await?;
+        for name in TABLES {
+            let table = Table::of(name, &mut on).await?;
+            let (old, new) = (table.object("OLD."), table.object("NEW."));
+            for (event, row, before, after) in [
+                ("INSERT", "NEW.", "NULL", &*new),
+                ("UPDATE", "OLD.", &*old, &*new),
+                ("DELETE", "OLD.", &*old, "NULL"),
+            ] {
+                let key = table.key.iter().map(|name| format!("{row}{name}"));
+                let key = key.collect::<Vec<_>>().join(", ");
+                let trigger = format!(
+                    "CREATE TEMP TRIGGER recorded_{name}_{event} AFTER {event} ON main.{name} BEGIN \
+                     INSERT INTO recorded (name, key, before, after) \
+                     VALUES ('{name}', json_array({key}), {before}, {after}); END"
+                );
+                sqlx::query(AssertSqlSafe(trigger)).execute(&mut *on).await?;
+            }
+        }
+        Ok(())
     }
 
-    /// What is different now.
-    pub async fn changes_since(&self, before: Snapshot) -> Result<Vec<RowChange>, CoreError> {
-        let mut before = before.0;
-        let mut after = self.snapshot().await?.0;
-        // What stayed is most of it.
-        before.retain(|key, row| {
-            let is_same = after.get(key) == Some(&*row);
-            if is_same {
-                after.remove(key);
-            }
-            !is_same
-        });
+    /// What was changed since [`Self::record`], one for each row.
+    pub async fn recorded(&self) -> Result<Vec<RowChange>, CoreError> {
+        let library = self.library()?;
+        let steps: Vec<(String, String, Option<String>, Option<String>)> =
+            sqlx::query_as("SELECT name, key, before, after FROM recorded ORDER BY step")
+                .fetch_all(library.store.pool())
+                .await?;
         let columns = |row: Option<String>| -> Result<Option<Columns>, CoreError> {
             Ok(row.map(|row| serde_json::from_str(&row)).transpose()?)
         };
-        let mut keys: Vec<_> = before.keys().chain(after.keys()).cloned().collect();
-        keys.sort();
-        keys.dedup();
-        let mut changes = Vec::new();
-        for at in keys {
-            let (old, new) = (columns(before.remove(&at))?, columns(after.remove(&at))?);
-            if let (Some(old), Some(new)) = (&old, &new) {
-                if differing(old, new).next().is_none() {
-                    continue;
+        let mut changes: BTreeMap<(String, String), RowChange> = BTreeMap::new();
+        for (table, key, before, after) in steps {
+            let (before, after) = (columns(before)?, columns(after)?);
+            match changes.entry((table, key)) {
+                Entry::Vacant(first) => {
+                    let (table, key) = first.key().clone();
+                    first.insert(RowChange {
+                        table,
+                        key: serde_json::from_str(&key)?,
+                        before,
+                        after,
+                    });
                 }
+                Entry::Occupied(mut known) => known.get_mut().goes_on(before, after),
             }
-            changes.push(RowChange {
-                table: TABLES[at.0].to_owned(),
-                key: serde_json::from_str(&at.1)?,
-                before: old,
-                after: new,
-            });
         }
-        Ok(changes)
+        let is_change = |change: &RowChange| match (&change.before, &change.after) {
+            (None, None) => false,
+            (Some(before), Some(after)) => differing(before, after).next().is_some(),
+            _ => true,
+        };
+        Ok(changes.into_values().filter(is_change).collect())
     }
 
     /// Puts everything back as it was before the changes, or nothing. Fails with `ChangedSince`

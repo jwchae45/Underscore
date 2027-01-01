@@ -3,6 +3,7 @@
 use crate::error::{io_at, CoreError};
 use crate::facade::Core;
 use crate::papers::fs::atomic_write;
+use crate::turn::Turn;
 use crate::undo::RowChange;
 use crate::util::now;
 use serde::{Deserialize, Serialize};
@@ -96,6 +97,7 @@ pub struct Undone {
 }
 
 pub struct Mcp {
+    app_config_dir: PathBuf,
     choice_file: PathBuf,
     log_dir: PathBuf,
 }
@@ -110,23 +112,24 @@ impl Core {
     /// undone already or changed another library.
     pub async fn undo_mcp_call(&self, at: &str) -> Result<(), CoreError> {
         let mcp = self.mcp();
+        let _alone = mcp.alone().await?;
         let call = mcp.call(at)?.filter(|call| !call.changes.is_empty());
         let here = self.papers_dir()?;
         let call = call
             .filter(|call| call.library.as_ref() == Some(&here))
             .ok_or_else(|| CoreError::InvalidInput("this call cannot be undone".to_owned()))?;
-        let mut undone = mcp.undone()?;
-        if undone.iter().any(|one| one.at == at) {
+        if mcp.undone()?.iter().any(|one| one.at == at) {
             return Err(CoreError::InvalidInput("it is undone already".to_owned()));
         }
         self.take_back(&call.changes).await?;
-        undone.push(Undone {
-            at: call.at,
-            app: call.app,
-            tool: call.tool,
-            is_told: false,
-        });
-        mcp.write_undone(&undone)
+        mcp.change_undone(|undone| {
+            undone.push(Undone {
+                at: call.at,
+                app: call.app,
+                tool: call.tool,
+                is_told: false,
+            });
+        })
     }
 }
 
@@ -134,9 +137,16 @@ impl Mcp {
     /// Needs no library, as an AI app may ask before there is one.
     pub fn new(app_config_dir: &Path) -> Mcp {
         Mcp {
+            app_config_dir: app_config_dir.to_owned(),
             choice_file: app_config_dir.join(CHOICE_FILE),
             log_dir: app_config_dir.join(LOG_DIR),
         }
+    }
+
+    /// Waits until no AI app changes the library and nothing is taken back. Lasts until what it
+    /// gives is dropped. Every AI app has a server of its own, so this holds between programs.
+    pub async fn alone(&self) -> Result<Turn, CoreError> {
+        Turn::of_change(&self.app_config_dir).await
     }
 
     pub fn choice(&self) -> Result<McpChoice, CoreError> {
@@ -225,23 +235,25 @@ impl Mcp {
         }
     }
 
-    fn write_undone(&self, undone: &[Undone]) -> Result<(), CoreError> {
+    fn change_undone(&self, change: impl FnOnce(&mut Vec<Undone>)) -> Result<(), CoreError> {
+        let _alone = Turn::of_undone(&self.app_config_dir)?;
+        let mut undone = self.undone()?;
+        change(&mut undone);
         let path = self.log_dir.join(UNDONE_FILE);
-        atomic_write(&path, &serde_json::to_vec_pretty(undone)?)
+        atomic_write(&path, &serde_json::to_vec_pretty(&undone)?)
     }
 
     /// The calls of an AI app that the user has taken back since it was told last.
     pub fn news_for(&self, app: Option<&str>) -> Result<Vec<Undone>, CoreError> {
-        let mut undone = self.undone()?;
+        let is_new = |one: &Undone| !one.is_told && one.app.as_deref() == app;
         let mut news = Vec::new();
-        for one in &mut undone {
-            if !one.is_told && one.app.as_deref() == app {
-                one.is_told = true;
-                news.push(one.clone());
-            }
-        }
-        if !news.is_empty() {
-            self.write_undone(&undone)?;
+        if self.undone()?.iter().any(is_new) {
+            self.change_undone(|undone| {
+                for one in undone.iter_mut().filter(|one| is_new(one)) {
+                    one.is_told = true;
+                    news.push(one.clone());
+                }
+            })?;
         }
         Ok(news)
     }
@@ -278,17 +290,13 @@ impl Mcp {
                 _ => {}
             }
         }
-        let mut undone = self.undone()?;
-        let all = undone.len();
-        undone.retain(|one| {
-            one.at
-                .get(..10)
-                .and_then(day_of)
-                .is_some_and(|day| day >= first)
-        });
-        match undone.len() < all {
-            true => self.write_undone(&undone),
-            false => Ok(()),
+        let is_kept = |one: &Undone| {
+            let day = one.at.get(..10).and_then(day_of);
+            day.is_some_and(|day| day >= first)
+        };
+        match self.undone()?.iter().all(is_kept) {
+            true => Ok(()),
+            false => self.change_undone(|undone| undone.retain(is_kept)),
         }
     }
 }

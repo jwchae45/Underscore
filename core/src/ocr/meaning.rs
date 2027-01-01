@@ -238,13 +238,21 @@ impl Meanings<'_> {
         let mut passages = Vec::with_capacity(closest.len());
         for (file, page, lines) in closest {
             let (paper_key, title) = &held[&file];
-            let text = find.pages(paper_key).await?;
+            let text = match find.kept_of(&file).await? {
+                Some(text) => text,
+                None => find.pages(paper_key).await?,
+            };
+            let bounds = match find.bounds_of_lines(paper_key, page, lines).await {
+                // Its PDF is only in Notion.
+                Err(CoreError::NotHeld(_)) => Vec::new(),
+                bounds => bounds?,
+            };
             passages.push(Passage {
                 paper_key: paper_key.clone(),
                 title: title.clone(),
                 page,
                 text: text_of(&text[page as usize - 1], lines),
-                bounds: find.bounds_of_lines(paper_key, page, lines).await?,
+                bounds,
             });
         }
         Ok(Answers { passages, unread })

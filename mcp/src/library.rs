@@ -6,7 +6,7 @@ use underscore_core::papers::PaperIdentity;
 use underscore_core::projects::Project;
 use underscore_core::{paper_key, Config, Core, CoreError, Models};
 use serde::Deserialize;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::path::Path;
 use std::sync::OnceLock;
 
@@ -67,11 +67,21 @@ pub fn explain(error: CoreError) -> String {
     }
 }
 
+tokio::task_local! {
+    /// The library that a call has opened to change it, whose changes are recorded.
+    pub static CHANGED: RefCell<Option<Core>>;
+}
+
 /// Opened for each call: the user can choose another folder at any time, and a file that stays
 /// open here would keep the app on Windows from moving the library.
 pub async fn open(writable: bool) -> Result<Core, String> {
     // The keys of the user stay out of reach.
-    attach(CredentialBackend::Memory, writable).await
+    let core = attach(CredentialBackend::Memory, writable).await?;
+    if writable && CHANGED.try_with(|_| ()).is_ok() {
+        core.record().await.map_err(explain)?;
+        CHANGED.with(|changed| changed.replace(Some(core.clone())));
+    }
+    Ok(core)
 }
 
 /// Reads what is left of the papers when there is no viewer that does it.

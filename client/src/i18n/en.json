@@ -361,6 +361,8 @@
   },
   "notes": {
     "none": "No notes yet.",
+    "notStored": "Your text could not be saved",
+    "discard": "Discard",
     "showAll": "Show all",
     "hideAll": "Hide all",
     "show": "Show",

@@ -1,6 +1,6 @@
 //! The tools that read the library, and `add_note`.
 
-use crate::library::{desk, explain, held, open};
+use crate::library::{desk, explain, held, open, CHANGED};
 use crate::search;
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
@@ -15,7 +15,7 @@ use underscore_core::find::Needle;
 use underscore_core::mcp::{McpCall, Undo, Undone};
 use underscore_core::ocr::ModelState;
 use underscore_core::pdf::text::{printed_lines, text_of_band};
-use underscore_core::undo::{RowChange, Snapshot};
+use underscore_core::undo::RowChange;
 use underscore_core::Core;
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::tool::ToolCallContext;
@@ -30,8 +30,10 @@ use rmcp::{
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
+use std::cell::RefCell;
 use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::future::Future;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Instant, SystemTime};
@@ -171,8 +173,9 @@ pub type PageTexts = Arc<Vec<String>>;
 
 #[derive(Default)]
 pub struct Server {
-    /// Reading all papers takes seconds, and one question often takes several searches. Kept with
-    /// the time and the size of the file, which the app may replace.
+    /// Of the papers whose text is not in the library yet. Reading them takes seconds, and one
+    /// question often takes several searches. Kept with the time and the size of the file, which the
+    /// app may replace.
     texts: Mutex<HashMap<PathBuf, (SystemTime, u64, PageTexts)>>,
 }
 
@@ -781,6 +784,9 @@ impl Server {
 
 impl Server {
     async fn page_texts(&self, core: &Core, key: &str) -> Result<PageTexts, String> {
+        if let Some(pages) = core.find().kept_pages(key).await.map_err(explain)? {
+            return Ok(Arc::new(pages));
+        }
         let path = core
             .papers()
             .pdf_path(key)
@@ -846,27 +852,31 @@ impl ServerHandler for Server {
         let began = Instant::now();
         let desk = desk().map_err(|e| ErrorData::internal_error(e, None))?;
         let choice = desk.choice();
-        let choice = choice.map_err(|e| ErrorData::internal_error(explain(e), None))?;
+        let failed = |e| ErrorData::internal_error(explain(e), None);
+        let choice = choice.map_err(failed)?;
         let refusal = match (choice.is_on, choice.allows(&tool)) {
             (false, _) => Some(OFF),
             (_, false) => Some(DENIED),
             _ => None,
         };
-        let before = match refusal.is_none() && UNDOABLE.contains(&tool.as_str()) {
-            true => snapshot().await,
+        let is_change = refusal.is_none() && UNDOABLE.contains(&tool.as_str());
+        // A tool looks at the library before it changes it. Held until the call is in the log.
+        let _alone = match is_change {
+            true => Some(desk.alone().await.map_err(failed)?),
             false => None,
         };
-        let mut done = if let Some(refusal) = refusal {
-            Ok(CallToolResult::error(vec![ContentBlock::text(refusal)]).into())
-        } else {
+        let call = async {
+            if let Some(refusal) = refusal {
+                return Ok(CallToolResult::error(vec![ContentBlock::text(refusal)]).into());
+            }
             let call = ToolCallContext::new(self, request, context);
             (Self::reading() + Self::changes()).call(call).await
         };
-        let milliseconds = began.elapsed().as_millis() as u64;
-        let (changes, library) = match before {
-            Some(before) => changes_since(before).await,
-            None => (Vec::new(), None),
+        let (mut done, changes, library) = match is_change {
+            true => CHANGED.scope(RefCell::default(), recorded(call)).await,
+            false => (call.await, Vec::new(), None),
         };
+        let milliseconds = began.elapsed().as_millis() as u64;
         if let Ok(CallToolResponse::Complete(result)) = &mut done {
             match desk.news_for(app.as_deref()) {
                 Ok(news) if !news.is_empty() => {
@@ -943,19 +953,15 @@ fn plain_schema(schema: &Value, defs: &Value) -> Value {
     Value::Object(plain)
 }
 
-/// `None` when it cannot be taken, and the change is one that cannot be undone then.
-async fn snapshot() -> Option<Snapshot> {
-    let core = open(false).await.ok()?;
-    core.snapshot().await.ok()
-}
-
-async fn changes_since(before: Snapshot) -> (Vec<RowChange>, Option<PathBuf>) {
-    let changes = async {
-        let core = open(false).await.ok()?;
-        let changes = core.changes_since(before).await.ok()?;
-        Some((changes, core.papers_dir().ok()))
+/// What a call gives, what it did to the library, and the folder of that. A change whose rows cannot
+/// be read is one that cannot be undone.
+async fn recorded<T>(call: impl Future<Output = T>) -> (T, Vec<RowChange>, Option<PathBuf>) {
+    let done = call.await;
+    let Some(core) = CHANGED.with(|changed| changed.take()) else {
+        return (done, Vec::new(), None);
     };
-    changes.await.unwrap_or_default()
+    let changes = core.recorded().await.unwrap_or_default();
+    (done, changes, core.papers_dir().ok())
 }
 
 fn told(news: &[Undone]) -> String {

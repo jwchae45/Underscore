@@ -67,6 +67,8 @@ struct Known {
     /// The papers that nothing is left to do for, with the models there were. What one model has
     /// read for the search by meaning takes the place of what another has.
     done: HashMap<String, Models>,
+    /// How often some of a paper was changed.
+    changes: u64,
     state: BackgroundState,
 }
 
@@ -88,7 +90,9 @@ impl Queue {
 
     /// Some of a paper has other letters now.
     pub fn again(&self, paper_key: &str) {
-        self.known().done.remove(paper_key);
+        let mut known = self.known();
+        known.done.remove(paper_key);
+        known.changes += 1;
         self.wake();
     }
 
@@ -236,7 +240,11 @@ impl Background<'_> {
     async fn read(&self, paper_key: &str, goes_on: &impl Fn() -> bool, tell: &impl Fn(PageRead)) {
         let queue = self.core.background_queue();
         let models = self.models();
-        queue.known().done.remove(paper_key);
+        let changes = {
+            let mut known = queue.known();
+            known.done.remove(paper_key);
+            known.changes
+        };
         let mut left = self.left(paper_key, &models).await.unwrap_or_default();
         while let Some((kind, page)) = self.nearest(paper_key, &left) {
             queue.known().state = BackgroundState {
@@ -278,7 +286,10 @@ impl Background<'_> {
             }
         }
         let mut known = queue.known();
-        known.done.insert(paper_key.to_owned(), models);
+        // What was changed meanwhile may be missing in what was left.
+        if known.changes == changes {
+            known.done.insert(paper_key.to_owned(), models);
+        }
     }
 
     async fn left(

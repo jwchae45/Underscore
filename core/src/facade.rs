@@ -397,7 +397,8 @@ impl Core {
             .unwrap_or_else(|e| Err(CoreError::Io(format!("the move task failed: {e}"))));
         match outcome {
             Ok(moved_to) => {
-                if let Err(e) = pointer::write(&self.pointer_path(), &moved_to) {
+                let pointed = pointer::write(&self.pointer_path(), &moved_to);
+                if let Err(e) = pointed.and_then(|()| mover::finish(journal)) {
                     self.set_location(Location::Fault {
                         reason: e.to_string(),
                     });

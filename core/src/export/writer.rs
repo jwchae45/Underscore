@@ -357,10 +357,12 @@ pub(crate) fn write(
     if let Some(ocg_id) = ocg_id {
         write_catalog(&mut incremental, catalog_id, ocg_id, &previous_version)?;
     }
+    let mut bytes = Vec::new();
     incremental
-        .save(destination)
+        .save_to(&mut bytes)
         .map_err(|e| crate::error::io_at(destination, e))?;
-    Ok(())
+    // In place it would also change a PDF of the library that the destination is a second name of.
+    crate::papers::fs::atomic_write(destination, &bytes)
 }
 
 /// The drawing of each printed note that is placed, by its page.

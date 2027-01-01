@@ -9,6 +9,8 @@ pub fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), CoreError> {
         std::fs::create_dir_all(parent).map_err(|e| io_at(parent, e))?;
     }
     let part = part_path(path);
+    // One that was left behind can be a second name of a file of the user.
+    let _ = std::fs::remove_file(&part);
     let written = std::fs::File::create(&part).and_then(|mut file| {
         use std::io::Write;
         file.write_all(bytes)?;
@@ -41,6 +43,7 @@ pub fn copy_atomic(source: &Path, destination: &Path) -> Result<(), CoreError> {
         std::fs::create_dir_all(parent).map_err(|e| io_at(parent, e))?;
     }
     let part = part_path(destination);
+    let _ = std::fs::remove_file(&part);
     let copied = (|| -> std::io::Result<()> {
         let mut reader = std::fs::File::open(source)?;
         let mut writer = std::fs::File::create(&part)?;
@@ -87,6 +90,8 @@ pub fn link_or_copy(source: &Path, destination: &Path) -> Result<(), CoreError> 
         let _ = std::fs::remove_file(&part);
         return Err(io_at(destination, e));
     }
+    // Renaming one name of a file to another of its names does nothing on Unix.
+    let _ = std::fs::remove_file(&part);
     if let Some(parent) = destination.parent() {
         sync_dir(parent)?;
     }

@@ -701,8 +701,8 @@ impl Notion<'_> {
                 report(0);
                 let bytes = {
                     // It cannot be removed while it is read.
-                    let _stays = library.keys.read().await;
-                    let path = library.layout.pdf_path(&paper.key);
+                    let keys = library.keys.read().await;
+                    let path = library.layout.pdf_path(keys.now(&paper.key));
                     tokio::task::spawn_blocking(move || {
                         std::fs::read(&path).map_err(|e| io_at(&path, e))
                     })
@@ -721,14 +721,27 @@ impl Notion<'_> {
                 None => false,
             };
             let page_id = match page_id.filter(|_| is_updated) {
-                Some(id) => id,
-                None if has_file => api.create_page(&connection.data_source_id, written).await?,
+                Some(id) => Some(id),
+                None if has_file => {
+                    Some(api.create_page(&connection.data_source_id, written).await?)
+                }
                 // The user has deleted the page. The next run brings the paper anew.
+                None => None,
+            };
+            // The paper may have another key since, and another database may be in use.
+            let keys = library.keys.read().await;
+            let paper_key = keys.now(&paper.key);
+            if !self.is_in_use(&connection).await? {
+                *self.again() = true;
+                return Ok(());
+            }
+            let page_id = match page_id {
+                Some(id) => id,
                 None => {
                     sqlx::query(
                         "UPDATE papers_in_notion SET page_id = NULL, sha256 = '' WHERE paper_key = ?",
                     )
-                    .bind(&paper.key)
+                    .bind(paper_key)
                     .execute(pool)
                     .await?;
                     *self.again() = true;
@@ -739,7 +752,7 @@ impl Notion<'_> {
                 "INSERT OR REPLACE INTO papers_in_notion (paper_key, page_id, sha256, properties) \
                  VALUES (?, ?, ?, ?)",
             )
-            .bind(&paper.key)
+            .bind(paper_key)
             .bind(&page_id)
             .bind(&paper.sha256)
             .bind(properties.to_string())
@@ -751,7 +764,7 @@ impl Notion<'_> {
             }
         }
         // After the papers, which do not depend on it.
-        if !connection.is_tidy {
+        if !connection.is_tidy && self.is_in_use(&connection).await? {
             let columns: Vec<&String> = connection.columns.values().collect();
             api.order_columns(&connection.data_source_id, &columns)
                 .await?;
@@ -771,6 +784,11 @@ impl Notion<'_> {
             tell(StorageEvent::BackedUp { papers, refused });
         }
         Ok(())
+    }
+
+    async fn is_in_use(&self, connection: &Connection) -> Result<bool, CoreError> {
+        let now: Option<Connection> = self.stored(CONNECTION).await?;
+        Ok(now.is_some_and(|now| now.data_source_id == connection.data_source_id))
     }
 
     /// The columns of a paper but the file.
@@ -829,6 +847,9 @@ impl Notion<'_> {
     /// Fetches the PDF of a paper that is only in Notion. Does nothing for any other paper.
     pub(crate) async fn bring_back(&self, paper_key: &str) -> Result<(), CoreError> {
         let library = self.core.library()?;
+        // Not held meanwhile, as it can take minutes.
+        let now = library.keys.read().await.now(paper_key).to_owned();
+        let paper_key = now.as_str();
         if library.layout.is_held(paper_key) {
             return Ok(());
         }
