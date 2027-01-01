@@ -4,6 +4,7 @@ use super::behind;
 use super::chosen::{require_known, How, Pooling, Purpose};
 use super::engine::{environment, failed, nothing_kept, numbers_of, open, Threads, PAST};
 use super::model::{Fetchable, Folders, MEANING, MEANING_TOKENS, MEANING_WEIGHTS};
+use super::pieces::Pieces;
 use super::{ModelKind, Presence};
 use crate::error::CoreError;
 use crate::facade::Core;
@@ -326,10 +327,37 @@ fn closest(
     Ok(named.collect())
 }
 
+enum Tokens {
+    OfApp(Pieces),
+    OfChosen(Box<Tokenizer>),
+}
+
+impl Tokens {
+    /// As the model is given a text, with the tokens that belong around it.
+    fn whole(&self, text: &str) -> Result<Vec<u32>, CoreError> {
+        match self {
+            Tokens::OfApp(pieces) => Ok(pieces.whole(text)),
+            Tokens::OfChosen(all) => encoded(all, text, &EncodeOptions::default()),
+        }
+    }
+
+    fn of(&self, text: &str) -> Result<Vec<u32>, CoreError> {
+        match self {
+            Tokens::OfApp(pieces) => Ok(pieces.of(text)),
+            Tokens::OfChosen(all) => encoded(all, text, &EncodeOptions::no_specials()),
+        }
+    }
+}
+
+fn encoded(all: &Tokenizer, text: &str, options: &EncodeOptions) -> Result<Vec<u32>, CoreError> {
+    let encoded = all.encode(text, options).wait().map_err(failed)?;
+    Ok(encoded.iter().flat_map(|one| one.ids()).copied().collect())
+}
+
 struct Reader {
     id: String,
     model: Session,
-    tokens: Tokenizer,
+    tokens: Tokens,
     pooling: Option<Pooling>,
     question: String,
     answer: String,
@@ -359,6 +387,13 @@ impl Reader {
                 (MEANING.id(), folders.find(&MEANING)?, tokens, None)
             }
         };
+        let tokens = match how {
+            Some(_) => {
+                let chosen = tokenizers::from_file(tokens).map_err(failed)?;
+                Tokens::OfChosen(Box::new(chosen))
+            }
+            None => Tokens::OfApp(Pieces::open(&tokens)?),
+        };
         let (pooling, question, answer) = match how {
             Some(How::Meanings {
                 pooling,
@@ -387,7 +422,7 @@ impl Reader {
         Ok(Reader {
             id,
             model,
-            tokens: tokenizers::from_file(tokens).map_err(failed)?,
+            tokens,
             pooling,
             question,
             answer,
@@ -402,18 +437,12 @@ impl Reader {
         format!("{}{text}", self.answer)
     }
 
-    fn tokens(&self, text: &str, options: &EncodeOptions) -> Result<Vec<i64>, CoreError> {
-        let encoded = self.tokens.encode(text, options).wait().map_err(failed)?;
-        let ids = encoded.iter().flat_map(|one| one.ids());
-        Ok(ids.map(|id| i64::from(*id)).collect())
-    }
-
     /// Into passages of about the same length, as a short rest at the end of a page, such as its
     /// foot, would be close to every question.
     fn divide(&self, page: &str) -> Result<Vec<Lines>, CoreError> {
         let mut lengths = Vec::new();
         for (at, line) in page.split('\n').enumerate() {
-            let length = self.tokens(line, &EncodeOptions::no_specials())?.len();
+            let length = self.tokens.of(line)?.len();
             if !line.trim().is_empty() {
                 lengths.push((at, length));
             }
@@ -435,7 +464,12 @@ impl Reader {
     }
 
     fn vector(&mut self, text: &str) -> Result<Vec<f32>, CoreError> {
-        let ids = self.tokens(text, &EncodeOptions::default())?;
+        let ids: Vec<i64> = self
+            .tokens
+            .whole(text)?
+            .into_iter()
+            .map(i64::from)
+            .collect();
         let count = ids.len();
         let mut ids = Some(ids);
         let mut inputs: Vec<(Cow<str>, SessionInputValue)> = Vec::new();

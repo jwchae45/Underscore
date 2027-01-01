@@ -11,7 +11,7 @@ use half::slice::HalfFloatSliceExt;
 use image::{GrayImage, Luma};
 use ort::environment::Environment;
 use ort::ep::CPU;
-use ort::session::builder::AutoDevicePolicy;
+use ort::session::builder::{AutoDevicePolicy, SessionBuilder};
 use ort::session::Session;
 use ort::value::{DynValue, Tensor, TensorElementType};
 use std::path::Path;
@@ -90,6 +90,32 @@ pub(super) fn open(
     gpu: Option<&Gpu>,
     threads: Threads,
 ) -> Result<Session, CoreError> {
+    let mut builder = builder(environment, gpu, threads)?;
+    builder.commit_from_file(model).map_err(failed)
+}
+
+/// Opens the graph of a model that names files in `folder`.
+pub(super) fn open_graph(
+    environment: &Environment,
+    graph: &[u8],
+    folder: &Path,
+    threads: Threads,
+) -> Result<Session, CoreError> {
+    let folder = folder.to_string_lossy();
+    let mut builder = builder(environment, None, threads)?
+        .with_config_entry(
+            "session.model_external_initializers_file_folder_path",
+            folder,
+        )
+        .map_err(failed)?;
+    builder.commit_from_memory(graph).map_err(failed)
+}
+
+fn builder(
+    environment: &Environment,
+    gpu: Option<&Gpu>,
+    threads: Threads,
+) -> Result<SessionBuilder, CoreError> {
     // The pool of the runtime keeps more than twice the memory for a tenth of the time.
     let processor = CPU::default().with_arena_allocator(false).build();
     let count = match threads {
@@ -116,11 +142,10 @@ pub(super) fn open(
         Threads::Behind => builder.with_thread_manager(Behind).map_err(failed)?,
         _ => builder,
     };
-    let mut builder = match gpu {
-        Some(gpu) => gpu::put_on(builder, environment, gpu)?,
-        None => builder,
-    };
-    builder.commit_from_file(model).map_err(failed)
+    match gpu {
+        Some(gpu) => gpu::put_on(builder, environment, gpu),
+        None => Ok(builder),
+    }
 }
 
 /// What a model that writes keeps of the tokens before, for each layer.

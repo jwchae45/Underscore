@@ -1,8 +1,11 @@
 //! Translates English text of a paper into Korean, with the words of a list for its terms.
 
 use super::chosen::{require_known, How, Purpose};
-use super::engine::{environment, failed, nothing_kept, numbers_of, open, Threads, PAST};
+use super::engine::{
+    environment, failed, nothing_kept, numbers_of, open, open_graph, Threads, PAST,
+};
 use super::model::{Fetchable, Folders, TRANSLATION, TRANSLATION_TOKENS, TRANSLATION_WEIGHTS};
+use super::scored::{with_scored_from, SCORED_FROM};
 use super::service::TranslationChoice;
 use super::table::Table;
 use super::{return_freed_memory, ModelKind, Presence};
@@ -258,6 +261,7 @@ impl Translator {
                 (folders.find(&TRANSLATION)?, tokens, None)
             }
         };
+        let is_own = how.is_none();
         let (before, after, ends, only_translates, takes_vectors, kept_length) = match how {
             Some(How::Translation {
                 before,
@@ -278,13 +282,21 @@ impl Translator {
         let table = takes_vectors.then(|| Table::open(&model)).transpose()?;
         let cores = std::thread::available_parallelism().map_or(1, usize::from);
         let threads = Threads::Some(cores.min(MOST_THREADS));
-        let model = open(environment(folders)?, &model, None, threads)?;
+        let environment = environment(folders)?;
+        let model = match (is_own, model.parent()) {
+            (true, Some(folder)) => {
+                let graph = with_scored_from(std::fs::read(&model)?)?;
+                open_graph(environment, &graph, folder, threads)?
+            }
+            _ => open(environment, &model, None, threads)?,
+        };
         let inputs: Vec<&str> = model.inputs().iter().map(|input| input.name()).collect();
         let known = [
             if table.is_some() { VECTORS } else { TOKENS },
             "attention_mask",
             "position_ids",
             "num_logits_to_keep",
+            SCORED_FROM,
         ];
         require_known(&inputs, |name| {
             known.contains(&name) || name.starts_with(PAST)
@@ -369,7 +381,7 @@ impl Translator {
             if is_end {
                 return Ok(Some(()));
             }
-            next = self.run(&mut written, &[token], goes_on)?;
+            next = self.run(&mut written, &[token], true, goes_on)?;
         }
         Ok(None)
     }
@@ -395,8 +407,10 @@ impl Translator {
         let encoded = self.tokens.encode(text, &options).wait().map_err(failed)?;
         let ids: Vec<u32> = encoded.iter().flat_map(|one| one.ids()).copied().collect();
         let mut next = None;
-        for piece in ids.chunks(PIECE) {
-            next = self.run(written, piece, goes_on)?;
+        let mut pieces = ids.chunks(PIECE).peekable();
+        while let Some(piece) = pieces.next() {
+            let is_last = pieces.peek().is_none();
+            next = self.run(written, piece, is_last, goes_on)?;
             if next.is_none() {
                 break;
             }
@@ -404,10 +418,12 @@ impl Translator {
         Ok(next)
     }
 
+    /// The likeliest next token, which only counts when more tokens do not follow.
     fn run(
         &mut self,
         written: &mut Written,
         tokens: &[u32],
+        is_last: bool,
         goes_on: &impl Fn() -> bool,
     ) -> Result<Option<u32>, CoreError> {
         if !goes_on() {
@@ -431,6 +447,9 @@ impl Translator {
         give("attention_mask", vec![1, all.len()], all)?;
         give("position_ids", shape.to_vec(), places)?;
         give("num_logits_to_keep", Vec::new(), vec![1])?;
+        // Of the last piece all are scored, as a score can differ in its last bits with how many are.
+        let scored = if is_last { tokens.len() as i64 } else { 1 };
+        give(SCORED_FROM, vec![1], vec![-scored])?;
         if let Some(table) = &mut self.table {
             let shape = [1, tokens.len(), table.length()];
             let vectors = Tensor::from_array((shape, table.vectors(tokens)?)).map_err(failed)?;
