@@ -79,9 +79,11 @@ impl AiApp {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct FoundApp {
+pub struct KnownApp {
     pub app: AiApp,
     pub name: &'static str,
+    /// Whether it has run on this machine. Only then it can be connected.
+    pub is_here: bool,
     pub is_connected: bool,
 }
 
@@ -91,8 +93,7 @@ pub struct AiApps {
     pub program: String,
     /// What most AI apps take in their settings.
     pub settings: String,
-    /// Those on this machine that can be connected here.
-    pub found: Vec<FoundApp>,
+    pub known: Vec<KnownApp>,
 }
 
 pub struct Connections<'a> {
@@ -109,18 +110,20 @@ impl Connections<'_> {
     /// Fails when the server is not beside the app.
     pub fn state(&self) -> Result<AiApps, CoreError> {
         let program = self.program()?;
-        let found = AiApp::ALL.into_iter().filter_map(|app| {
-            let settings = Settings::read(&app.settings_file()?);
-            let command = settings.ok().and_then(|settings| settings.command());
-            Some(FoundApp {
+        let known = AiApp::ALL.into_iter().map(|app| {
+            let file = app.settings_file();
+            let settings = file.as_ref().and_then(|file| Settings::read(file).ok());
+            let command = settings.and_then(|settings| settings.command());
+            KnownApp {
                 app,
                 name: app.name(),
+                is_here: file.is_some(),
                 is_connected: command.as_ref() == Some(&program),
-            })
+            }
         });
         let settings = json!({ SERVERS: { NAME: entry(&program) } });
         Ok(AiApps {
-            found: found.collect(),
+            known: known.collect(),
             settings: serde_json::to_string_pretty(&settings)?,
             program,
         })

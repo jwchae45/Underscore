@@ -502,8 +502,8 @@ export interface AiApps {
   program: string
   /** What most AI apps take in their settings. */
   settings: string
-  /** Those on this machine that can be connected here. */
-  found: { app: AiApp; name: string; is_connected: boolean }[]
+  /** Only one that is here, as it has run on this computer, can be connected. */
+  known: { app: AiApp; name: string; is_here: boolean; is_connected: boolean }[]
 }
 /** A tool that an AI app called. */
 export interface McpCall {

@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { CopyButton } from "@/components/ui/copy-button"
 import * as api from "@/lib/api"
 import type { AiApp, AiApps } from "@/lib/types"
+import { cn } from "@/lib/utils"
 
 /** How an AI app comes to the MCP server: with a button when its settings are known, and with what is to be copied for the others. */
 export function Connections() {
@@ -37,21 +38,21 @@ export function Connections() {
       {error !== null && <Failure error={error} />}
       {apps && (
         <div className="divide-y rounded-md border text-body">
-          {apps.found.map(({ app, name, is_connected: isConnected }) => (
+          {apps.known.map(({ app, name, is_here: isHere, is_connected: isConnected }) => (
             <div key={app} className="flex items-center gap-3 px-3 py-2.5">
-              <span className="min-w-0 flex-1">
+              <span className={cn("min-w-0 flex-1", !isHere && "opacity-50")}>
                 <span className="flex items-center gap-1.5 font-medium">
                   {name}
                   {isConnected && <CheckCircle2 role="img" aria-label={t("mcp.connected")} className="size-icon shrink-0 text-emerald-600 dark:text-emerald-400" />}
                 </span>
                 {changed.includes(app) && <span className="block text-label text-muted-foreground">{t("mcp.restartApp")}</span>}
               </span>
-              <Button variant="outline" size="sm" disabled={isBusy} onClick={() => void connect(app, !isConnected)}>
+              <Button variant="outline" size="sm" disabled={isBusy || !isHere} onClick={() => void connect(app, !isConnected)}>
                 {t(isConnected ? "mcp.disconnect" : "mcp.connect")}
               </Button>
             </div>
           ))}
-          <details open={apps.found.length === 0} className="group">
+          <details open={!apps.known.some((one) => one.is_here)} className="group">
             <summary className="flex min-h-target cursor-pointer list-none items-center gap-3 rounded-md px-3 py-2.5 font-medium outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
               <span className="flex-1">{t("mcp.otherApps")}</span>
               <span className="flex size-row-target items-center justify-center">
