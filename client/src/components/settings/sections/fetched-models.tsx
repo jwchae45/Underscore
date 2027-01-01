@@ -12,6 +12,7 @@ export function FormulaModel() {
   const { t } = useTranslation()
   const model = useAppStore((s) => s.formulaModel)
   const look = useAppStore((s) => s.refreshFormulaModel)
+  const isOnline = useAppStore((s) => s.taskChoices.formulas !== null)
   const { error, run } = useFetching(look, model?.state === "fetching")
   return (
     <>
@@ -20,7 +21,7 @@ export function FormulaModel() {
           name={t("scans.formulas")}
           about={t("setup.about.formulas")}
           model={model}
-          onFetch={() => void run(api.formulaFetch)}
+          onFetch={() => void run(isOnline ? api.formulaPlacesFetch : api.formulaFetch)}
           onRemove={() => void run(api.formulaRemove)}
           onStop={() => void run(api.formulaStopFetching)}
         />

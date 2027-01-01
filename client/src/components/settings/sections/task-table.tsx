@@ -46,7 +46,8 @@ interface RowProps {
   /** All rows of a task are one choice. */
   group: string
   name: string
-  license?: string | null
+  /** Below the name: the licence, or whose model it is. */
+  detail?: string | null
   isReady: boolean
   isChosen: boolean
   isDisabled?: boolean
@@ -58,7 +59,7 @@ interface RowProps {
   children?: ReactNode
 }
 
-export function TaskRow({ group, name, license, isReady, isChosen, isDisabled, onChoose, numbers, size, actions, children }: RowProps) {
+export function TaskRow({ group, name, detail, isReady, isChosen, isDisabled, onChoose, numbers, size, actions, children }: RowProps) {
   const { t } = useTranslation()
   return (
     <>
@@ -78,7 +79,7 @@ export function TaskRow({ group, name, license, isReady, isChosen, isDisabled, o
               <div className="truncate font-medium" title={name}>
                 {name}
               </div>
-              {license && <div className="truncate text-label text-muted-foreground">{license}</div>}
+              {detail && <div className="truncate text-label text-muted-foreground">{detail}</div>}
             </div>
             {isReady && <ReadyMark label={t("translator.installed")} />}
           </div>

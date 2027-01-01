@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::time::Duration;
-use yaml_rust2::YamlLoader;
+use yaml_rust2::{Yaml, YamlLoader};
 
 /// What a model of the user's choice is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -358,6 +358,7 @@ struct Repository {
     name: String,
     revision: String,
     files: Vec<HubFile>,
+    tags: Vec<String>,
     card: Value,
 }
 
@@ -386,9 +387,23 @@ impl From<&HubFile> for ChosenFile {
 
 const PATIENCE: Duration = Duration::from_secs(30);
 
-/// The licence that the page of a repository states.
-pub(super) async fn license_of(repository: &str) -> Result<Option<String>, CoreError> {
-    Ok(Repository::ask(repository).await?.license())
+/// What the page of a repository states of its model.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub(super) struct Page {
+    pub license: Option<String>,
+    /// `None` when the model has no other name than the repository.
+    pub model: Option<String>,
+}
+
+pub(super) async fn page_of(repository: &str) -> Result<Page, CoreError> {
+    let repository = Repository::ask(repository).await?;
+    Ok(Page {
+        license: repository.license(),
+        model: match repository.converted_from() {
+            Some(model) => Some(model),
+            None => repository.named_by_paddle().await?,
+        },
+    })
 }
 
 impl Repository {
@@ -398,6 +413,8 @@ impl Repository {
             id: String,
             sha: String,
             siblings: Vec<HubFile>,
+            #[serde(default)]
+            tags: Vec<String>,
             #[serde(default, rename = "cardData")]
             card: Value,
         }
@@ -420,6 +437,7 @@ impl Repository {
             name: described.id,
             revision: described.sha,
             files: described.siblings,
+            tags: described.tags,
             card: described.card,
         })
     }
@@ -443,15 +461,35 @@ impl Repository {
         }
     }
 
+    /// The model this one is in another format or precision, and not one that was trained further.
+    fn converted_from(&self) -> Option<String> {
+        let mut tags = self.tags.iter();
+        let model = tags.find_map(|tag| tag.strip_prefix("base_model:quantized:"))?;
+        Some(model.rsplit('/').next()?.to_owned())
+    }
+
+    async fn named_by_paddle(&self) -> Result<Option<String>, CoreError> {
+        let stated = self.paddle().await?;
+        let name = stated.as_ref().and_then(|stated| stated["Global"]["model_name"].as_str());
+        Ok(name.map(str::to_owned))
+    }
+
+    /// What PaddlePaddle writes beside its models, `None` in other repositories.
+    async fn paddle(&self) -> Result<Option<Yaml>, CoreError> {
+        const STATED: &str = "inference.yml";
+        let Some(stated) = self.read(STATED).await? else {
+            return Ok(None);
+        };
+        let stated = YamlLoader::load_from_str(&stated)
+            .map_err(|e| refused(format!("{STATED} of {} cannot be read: {e}", self.name)))?;
+        Ok(stated.into_iter().next())
+    }
+
     /// What the classes of a model that reads lines stand for.
     async fn alphabet(&self) -> Result<String, CoreError> {
-        const STATED: &str = "inference.yml";
         let name = &self.name;
         let silent = || refused(format!("{name} does not state which letters it reads"));
-        let stated = self.read(STATED).await?.ok_or_else(silent)?;
-        let stated = YamlLoader::load_from_str(&stated)
-            .map_err(|e| refused(format!("{STATED} of {name} cannot be read: {e}")))?;
-        let stated = stated.first().ok_or_else(silent)?;
+        let stated = self.paddle().await?.ok_or_else(silent)?;
         let steps = stated["PreProcess"]["transform_ops"].as_vec();
         let heights = steps.into_iter().flatten().filter_map(|step| {
             let shape = &step["RecResizeImg"]["image_shape"];

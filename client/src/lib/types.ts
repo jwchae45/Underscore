@@ -616,6 +616,8 @@ export interface Api extends ApiDraft {
   has_key: boolean
   /** What it can be chosen for. */
   tasks: Task[]
+  /** How long its vectors are, once it has made some. */
+  dimensions: number | null
 }
 /** Papago has an id and a secret, all others a key. What is left out stays as it is. */
 export type ApiKeys = Partial<Record<"key" | "id" | "secret", string>>
@@ -623,6 +625,8 @@ export type ModelId = OcrModel | "formulas" | "formula_places" | "meanings" | "t
 export interface ModelAbout {
   /** As its repository is called. */
   name: string
+  /** As `owner/name`. */
+  repository: string
   /** Null until it was read from there. */
   license: string | null
   /** How long the vectors for the search by meaning are. */
@@ -642,7 +646,8 @@ export interface KeyStatus { configured: boolean; fault: string | null }
 export type ExportMode = "flatten" | "ocg"
 export interface InstalledFont { id: string; name: string }
 
-export type OcrModel = "tiny" | "small" | "korean"
+/** `own_scans` is the one of the user's choice. */
+export type OcrModel = "tiny" | "small" | "korean" | "own_scans"
 /** Whether a model is on this computer. */
 export interface Presence {
   state: "ready" | "missing" | "fetching"
@@ -672,7 +677,8 @@ export interface Gpu { name: string; index: number | null }
 /** Of this machine, not of the library. Without a GPU the processor reads. */
 export interface OcrChoice { model: OcrModel; gpu: Gpu | null }
 /** A page without letters in its PDF, and what it was read with last. */
-export interface ScannedPage { page: number; model: OcrModel | null }
+/** `model` names what has read it, here or through an API. Null while it is not read. */
+export interface ScannedPage { page: number; model: string | null }
 /** Words of a scanned page that the correction reads in another way than the model. */
 export interface CorrectedWords { bounds: Bounds; read: string; corrected: string; applies: boolean }
 export interface PageArea { page: number; area: Bounds }

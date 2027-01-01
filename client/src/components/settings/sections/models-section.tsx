@@ -18,6 +18,9 @@ const TASKS: { task: Task; icon: ComponentType<{ className?: string }> }[] = [
 export function ModelsSection() {
   const { t } = useTranslation()
   const part = useAppStore((s) => s.settingsPart)
+  const askLicenses = useAppStore((s) => s.askLicenses)
+  // Without a network they are asked for again the next time.
+  useEffect(() => void askLicenses().catch(() => {}), [askLicenses])
   useEffect(() => {
     if (part) document.getElementById(part)?.scrollIntoView({ block: "start" })
   }, [part])

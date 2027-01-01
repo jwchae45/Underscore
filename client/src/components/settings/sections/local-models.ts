@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react"
 import * as api from "@/lib/api"
-import type { ModelId, ModelPurpose, Presence, Task } from "@/lib/types"
+import type { ModelChoice, ModelId, ModelPurpose, Presence, Task } from "@/lib/types"
 import { useAppStore } from "@/stores/app-store"
 import { useFetching } from "./use-fetching"
 
@@ -20,7 +20,7 @@ export interface LocalModel {
 }
 
 /** Brings the one that is in use here. */
-export const FETCH: Record<ModelPurpose, () => Promise<void>> = { translation: api.translationFetch, meanings: api.meaningFetch }
+const FETCH: Record<ModelPurpose, () => Promise<void>> = { translation: api.translationFetch, meanings: api.meaningFetch }
 
 const ofPurpose = (purpose: ModelPurpose, stop: () => Promise<void>) => async (): Promise<LocalModel[]> =>
   (await api.modelsHere(purpose)).map(({ chosen, is_used: isUsed, ...presence }) => {
@@ -65,12 +65,31 @@ const MODELS: Record<Task, () => Promise<LocalModel[]>> = {
   },
 }
 
+const addTo = (purpose: ModelPurpose) => async (choice: ModelChoice) => {
+  await api.modelChoose(purpose, choice)
+  await FETCH[purpose]()
+}
+
+/** Takes a model from Hugging Face for a task, and brings it here. */
+export const ADD: Partial<Record<Task, (choice: ModelChoice) => Promise<void>>> = {
+  translation: addTo("translation"),
+  meanings: addTo("meanings"),
+  scans: async (choice) => {
+    await api.ocrAdd(choice)
+    await api.ocrFetch("own_scans")
+  },
+}
+
+/** `places` is the part that finds formulas, which an API needs here too. */
 export function useLocalModels(task: Task) {
   const refreshTask = useAppStore((s) => s.refreshTask)
   const [models, setModels] = useState<LocalModel[] | null>(null)
+  const [places, setPlaces] = useState<Presence | null>(null)
   const look = useCallback(async () => {
     setModels(await MODELS[task]())
+    if (task === "formulas") setPlaces(await api.formulaPlacesModel())
     await refreshTask(task)
   }, [task, refreshTask])
-  return { models, ...useFetching(look, (models ?? []).some(({ presence }) => presence.state === "fetching")) }
+  const isFetching = places?.state === "fetching" || (models ?? []).some(({ presence }) => presence.state === "fetching")
+  return { models, places, ...useFetching(look, isFetching) }
 }

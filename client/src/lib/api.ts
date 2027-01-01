@@ -137,13 +137,15 @@ export const ocrGpus = () => call<T.Gpu[]>("ocr_gpus")
 export const ocrChoice = () => call<T.OcrChoice>("ocr_choice")
 export const ocrChoose = (choice: T.OcrChoice) => call<void>("ocr_choose", { choice })
 /** Resolves when the model is here or `ocrStopFetching` ended it. `ocrModels` tells how far it is. */
+/** Takes a model of a repository as `own_scans`, in place of the one before. */
+export const ocrAdd = (choice: T.ModelChoice) => call<void>("ocr_add", { ...choice })
 export const ocrFetch = (model: T.OcrModel) => call<void>("ocr_fetch", { model })
 export const ocrStopFetching = (model: T.OcrModel) => call<void>("ocr_stop_fetching", { model })
 export const ocrRemove = (model: T.OcrModel) => call<void>("ocr_remove", { model })
 /** The pages of a paper that have no letters in the PDF. */
 export const ocrPages = (paper_key: string) => call<T.ScannedPage[]>("ocr_pages", { paper_key })
 /** From then on the words of the page come out of `pdfTextLines` and the search. */
-export const ocrRead = (paper_key: string, page: number, model: T.OcrModel) =>
+export const ocrRead = (paper_key: string, page: number, model: T.OcrModel | null) =>
   call<void>("ocr_read", { paper_key, page, model })
 /** Null for a page that was read without a correction, until it is read again. */
 export const ocrCorrections = (paper_key: string, page: number) =>
@@ -205,6 +207,8 @@ export const translationInstruction = () => call<string>("translation_instructio
 /** An empty text is that of the app again. */
 export const setTranslationInstruction = (text: string) => call<string>("set_translation_instruction", { text })
 export const modelsAbout = () => call<Record<T.ModelId, T.ModelAbout>>("models_about")
+/** Reads the licences that are not known yet from the repositories. */
+export const askLicenses = () => call<Record<T.ModelId, T.ModelAbout>>("ask_licenses")
 export const modelTimes = () => call<T.ModelTime[]>("model_times")
 
 
@@ -226,6 +230,8 @@ export const vocabularyTake = (path: string, decided: T.Word[]) => call<T.Vocabu
 export const runningText = (paper_key: string, lines: string[]) => call<string>("running_text", { paper_key, lines })
 /** Stops the translation before. Gives `false` when it was stopped itself. */
 export const translate = (text: string, tell: (known: T.Translated) => void) => call<boolean>("translate", { text, told: new Channel(tell) })
+/** Whether there is anything that searches by meaning. */
+export const canAsk = () => call<boolean>("can_ask")
 export const meaningModel = () => call<T.Presence>("meaning_model")
 /** Returns when the model is here or when its fetching was stopped. */
 export const meaningFetch = () => call<void>("meaning_fetch")
@@ -235,6 +241,9 @@ export const meaningRemove = () => call<void>("meaning_remove")
 export const meaningAsk = (question: string, paper_key: string | null, most: number) =>
   call<T.Answers>("meaning_ask", { question, paper_key, most })
 export const formulaModel = () => call<T.Presence>("formula_model")
+/** What finds formulas, which is all that is needed here when an API reads them. */
+export const formulaPlacesModel = () => call<T.Presence>("formula_places_model")
+export const formulaPlacesFetch = () => call<void>("formula_places_fetch")
 /** Has all formulas of a paper read anew by who is chosen now. */
 export const formulaReadAgain = (paperKey: string) => call<void>("formula_read_again", { paper_key: paperKey })
 export const formulaFetch = () => call<void>("formula_fetch")

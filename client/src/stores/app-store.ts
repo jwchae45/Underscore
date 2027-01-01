@@ -87,11 +87,13 @@ interface AppState {
   /** The models that read scanned pages, once they were asked for. */
   ocrModels: OcrModelView[]
   refreshOcrModels: () => Promise<void>
-  /** What finds and reads formulas, once it was asked for. */
+  /** What has to be here for formulas to be read: all of the model, or the part that finds them for an API. */
   formulaModel: Presence | null
   refreshFormulaModel: () => Promise<void>
   /** What finds passages by what they mean. */
   meaningModel: Presence | null
+  /** Whether a question can be asked now, here or through an API. */
+  canAsk: boolean
   refreshMeaningModel: () => Promise<void>
   /** What translates English into Korean. */
   translationModel: Presence | null
@@ -103,6 +105,8 @@ interface AppState {
   /** What the repositories of the models say, once they were asked for. */
   modelsAbout: Record<ModelId, ModelAbout> | null
   refreshApis: () => Promise<void>
+  /** Reads the licences that are not known yet. */
+  askLicenses: () => Promise<void>
   /** Everything about the models for a task. */
   refreshTask: (task: Task) => Promise<void>
   setSettings: (settings: Settings) => void
@@ -173,6 +177,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   ocrModels: [],
   formulaModel: null,
   meaningModel: null,
+  canAsk: false,
   translationModel: null,
   apis: [],
   taskChoices: { translation: null, formulas: null, meanings: null, scans: null },
@@ -265,13 +270,20 @@ export const useAppStore = create<AppState>((set, get) => ({
   setSettings: (settings) => set({ settings }),
 
   refreshOcrModels: async () => set({ ocrModels: await api.ocrModels() }),
-  refreshFormulaModel: async () => set({ formulaModel: await api.formulaModel() }),
-  refreshMeaningModel: async () => set({ meaningModel: await api.meaningModel() }),
+  refreshFormulaModel: async () => {
+    const isOnline = (await api.taskChoice("formulas")) !== null
+    set({ formulaModel: await (isOnline ? api.formulaPlacesModel() : api.formulaModel()) })
+  },
+  refreshMeaningModel: async () => {
+    const [meaningModel, canAsk] = await Promise.all([api.meaningModel(), api.canAsk()])
+    set({ meaningModel, canAsk })
+  },
   refreshTranslationModel: async () => set({ translationModel: await api.translationModel() }),
   refreshApis: async () => {
     const [apis, modelsAbout, ...choices] = await Promise.all([api.apis(), api.modelsAbout(), ...TASKS.map(api.taskChoice)])
     set({ apis, modelsAbout, taskChoices: Object.fromEntries(TASKS.map((task, i) => [task, choices[i]])) as Record<Task, string | null> })
   },
+  askLicenses: async () => set({ modelsAbout: await api.askLicenses() }),
   refreshTask: async (task) => {
     const { refreshTranslationModel, refreshFormulaModel, refreshMeaningModel, refreshOcrModels, refreshApis } = get()
     const refresh = { translation: refreshTranslationModel, formulas: refreshFormulaModel, meanings: refreshMeaningModel, scans: refreshOcrModels }[task]
@@ -414,6 +426,3 @@ export function useSettings(): Settings {
 
 /** Whether there is anything that translates: a model on this computer or an API. */
 export const useCanTranslate = () => useAppStore((s) => s.taskChoices.translation !== null || s.translationModel?.state === "ready")
-
-/** Whether there is anything that searches by meaning. */
-export const useCanAsk = () => useAppStore((s) => s.taskChoices.meanings !== null || s.meaningModel?.state === "ready")

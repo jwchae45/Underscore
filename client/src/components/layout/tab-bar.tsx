@@ -29,6 +29,11 @@ export function TabBar({ project }: { project: Project }) {
   const ocrModels = useAppStore((s) => s.ocrModels)
   const refreshOcrModels = useAppStore((s) => s.refreshOcrModels)
   const modelsAbout = useAppStore((s) => s.modelsAbout)
+  const scanApi = useAppStore((s) => s.apis.find(({ id }) => id === s.taskChoices.scans))
+  const scanReaders = [
+    ...ocrModels.filter(({ state }) => state === "ready").map(({ model }) => ({ model, name: modelsAbout?.[model].name ?? "" })),
+    ...(scanApi ? [{ model: null, name: scanApi.model ?? scanApi.name }] : []),
+  ]
   const reader = useReader()
   const isScan = useReaderStore((s) => s.scanned.length > 0)
   useEffect(() => {
@@ -147,14 +152,12 @@ export function TabBar({ project }: { project: Project }) {
           }))
         : []),
       ...(isScan && isFocused(tab)
-        ? ocrModels
-            .filter(({ state }) => state === "ready")
-            .map(({ model }) => ({
-              kind: "action" as const,
-              label: t("menu.readAgain", { model: modelsAbout?.[model].name ?? "" }),
-              icon: ScanText,
-              run: () => reader.getState().readScanAgain(model),
-            }))
+        ? scanReaders.map(({ model, name }) => ({
+            kind: "action" as const,
+            label: t("menu.readAgain", { model: name }),
+            icon: ScanText,
+            run: () => reader.getState().readScanAgain(model),
+          }))
         : []),
       { kind: "action", label: t("menu.closeOthers"), isDisabled: others.length === 0, run: () => close(others) },
       SEPARATOR,

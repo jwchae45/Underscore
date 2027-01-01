@@ -1,7 +1,7 @@
-//! What is known of the models without anybody having written it down: the licence that the page of
-//! each states, and how long each took the last time on this machine.
+//! What is known of the models without anybody having written it down: the name and the licence that the page
+//! of each states, and how long each took the last time on this machine.
 
-use super::chosen::license_of;
+use super::chosen::{page_of, Page};
 use super::model::{Fetchable, FORMULA_PLACES, FORMULA_TEXT, MEANING, TRANSLATION};
 use super::service::Asked;
 use super::{Machine, OcrModel};
@@ -10,18 +10,19 @@ use crate::error::CoreError;
 use crate::facade::Core;
 use crate::papers::fs::atomic_write;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::PoisonError;
 use std::time::Duration;
 
-const LICENSES: &str = "model-licenses.json";
+const PAGES: &str = "model-pages.json";
 const TIMES: &str = "model-times.json";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ModelAbout {
     /// On Hugging Face, as `owner/name`.
     pub repository: String,
+    /// As its page names the model, and the repository until that was asked.
     pub name: String,
     /// As its page names it, `None` until that was asked.
     pub license: Option<String>,
@@ -170,7 +171,7 @@ impl Core {
     /// What is known without the network, by a name for each model.
     pub async fn models_about(&self) -> Result<BTreeMap<String, ModelAbout>, CoreError> {
         let machine = self.ocr_machine();
-        let licenses: BTreeMap<String, String> = machine.read_about(LICENSES);
+        let pages: BTreeMap<String, Page> = machine.read_about(PAGES);
         let mut all = BTreeMap::new();
         for (task, key, repository, version) in machine.known_models()? {
             let dimensions = match task {
@@ -178,8 +179,8 @@ impl Core {
                 _ => None,
             };
             let about = ModelAbout {
-                name: name_of(&repository),
-                license: licenses.get(&repository).cloned(),
+                name: name_of(&repository, &pages),
+                license: pages.get(&repository).and_then(|page| page.license.clone()),
                 repository,
                 dimensions,
             };
@@ -188,26 +189,28 @@ impl Core {
         Ok(all)
     }
 
-    /// Asks the pages of the models for the licences that are not known yet, and gives what
-    /// [`Self::models_about`] does then.
+    /// Asks the pages of the models that were not asked yet for their names and licences, and gives
+    /// what [`Self::models_about`] does then.
     pub async fn ask_licenses(&self) -> Result<BTreeMap<String, ModelAbout>, CoreError> {
-        let about = self.models_about().await?;
-        let unknown = about.into_values().filter(|one| one.license.is_none());
+        let machine = self.ocr_machine();
+        let pages: BTreeMap<String, Page> = machine.read_about(PAGES);
+        let all = machine.known_models()?.into_iter();
+        // Two models can be of one repository.
+        let all: BTreeSet<String> = all.map(|(_, _, repository, _)| repository).collect();
         let mut asked = tokio::task::JoinSet::new();
-        for ModelAbout { repository, .. } in unknown {
-            asked.spawn(async move { (license_of(&repository).await, repository) });
+        for repository in all.into_iter().filter(|one| !pages.contains_key(one)) {
+            asked.spawn(async move { (page_of(&repository).await, repository) });
         }
         let answers = asked.join_all().await;
-        let machine = self.ocr_machine();
         {
             let _one = machine.about.lock().unwrap_or_else(PoisonError::into_inner);
-            let mut licenses: BTreeMap<String, String> = machine.read_about(LICENSES);
+            let mut pages: BTreeMap<String, Page> = machine.read_about(PAGES);
             // One that could not be asked is asked the next time.
-            for (license, repository) in answers {
-                licenses.extend(license.ok().flatten().map(|license| (repository, license)));
+            for (page, repository) in answers {
+                pages.extend(page.ok().map(|page| (repository, page)));
             }
-            let licenses = serde_json::to_vec_pretty(&licenses)?;
-            atomic_write(&machine.about_file(LICENSES), &licenses)?;
+            let pages = serde_json::to_vec_pretty(&pages)?;
+            atomic_write(&machine.about_file(PAGES), &pages)?;
         }
         self.models_about().await
     }
@@ -217,6 +220,7 @@ impl Core {
         let machine = self.ocr_machine();
         let here = machine.known_models()?;
         let apis = self.apis().kept().await?;
+        let pages: BTreeMap<String, Page> = machine.read_about(PAGES);
         let view = |time: KeptTime| {
             let mut of_apis = apis.iter();
             let api = of_apis.find(|api| api.id == time.key && api.model_name() == time.model);
@@ -226,7 +230,7 @@ impl Core {
                 task: time.task,
                 model: match (api, own) {
                     (Some(api), _) => api.model.clone()?,
-                    (None, Some((_, _, repository, _))) => name_of(repository),
+                    (None, Some((_, _, repository, _))) => name_of(repository, &pages),
                     (None, None) => return None,
                 },
                 api_id: api.map(|api| api.id.clone()),
@@ -239,6 +243,8 @@ impl Core {
     }
 }
 
-fn name_of(repository: &str) -> String {
-    repository.rsplit('/').next().unwrap_or_default().to_owned()
+fn name_of(repository: &str, pages: &BTreeMap<String, Page>) -> String {
+    let stated = pages.get(repository).and_then(|page| page.model.as_deref());
+    let name = stated.or_else(|| repository.rsplit('/').next());
+    name.unwrap_or_default().to_owned()
 }

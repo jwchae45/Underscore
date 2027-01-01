@@ -223,8 +223,8 @@ interface ReaderState extends OpenTab {
   clear: () => void
   /** Stores what is typed into the paper that is open. When that fails, the user says whether to try again. */
   storeDrafts: () => Promise<void>
-  /** Reads all pages without letters again with a model, but not those it has read in full. */
-  readScanAgain: (model: OcrModel) => Promise<void>
+  /** Reads all pages without letters again, with a model on this computer or with null for the API that is chosen. */
+  readScanAgain: (model: OcrModel | null) => Promise<void>
   /** Lets the corrected words of an area count, or of the whole paper, or those the model read. */
   correctScan: (place: PageArea | null, isCorrected: boolean) => Promise<void>
   /** Shows what was read in the background when it is of this paper. */

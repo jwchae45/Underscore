@@ -9,6 +9,7 @@ import { OfferField } from "@/components/ui/offer-field"
 import { useOffers } from "@/hooks/use-offers"
 import * as api from "@/lib/api"
 import { megabytes } from "@/lib/format"
+import { licenseName } from "@/lib/license"
 import { BrowserIcon } from "@/lib/icons"
 import type { ModelChoice, ModelOffers } from "@/lib/types"
 
@@ -76,7 +77,7 @@ export function ModelPicker({ isBusy, onChoose }: Props) {
         <div className="space-y-1.5">
           <div className="flex items-center gap-1 text-label text-muted-foreground">
             <span className="min-w-0 flex-1 truncate">
-              {[offers.repository, offers.license].filter(Boolean).join(", ")}
+              {[offers.repository, offers.license && licenseName(offers.license)].filter(Boolean).join(", ")}
             </span>
             <IconButton size="row" label={t("models.page")} onClick={() => void openUrl(`https://huggingface.co/${offers.repository}`).catch(setError)}>
               <BrowserIcon />

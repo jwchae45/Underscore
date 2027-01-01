@@ -1,20 +1,23 @@
 import { useEffect, useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
+import { Pencil } from "lucide-react"
 import { Failure } from "@/components/failure"
+import { IconButton } from "@/components/ui/icon-button"
 import * as api from "@/lib/api"
 import { LANGUAGE_MODELS } from "@/lib/apis"
 import { megabytes } from "@/lib/format"
-import type { ModelAbout, ModelId, ModelPurpose, ModelTime, OcrModel, Task } from "@/lib/types"
+import { licenseName } from "@/lib/license"
+import type { ApiKind, ModelId, ModelTime, Presence, Task } from "@/lib/types"
 import { useAppStore } from "@/stores/app-store"
 import { ApiForm } from "./api-form"
 import { KeptField } from "./kept-field"
-import { FETCH, useLocalModels, type LocalModel } from "./local-models"
+import { ADD, useLocalModels, type LocalModel } from "./local-models"
 import { ModelActions } from "./model-actions"
 import { ModelPicker } from "./model-picker"
 import { AddButton, AddRow, TaskRow, TaskTable } from "./task-table"
 
 /** Words read right on faint scans of twelve pages in English and six in Korean, in percent. Null where the model does not know the letters. */
-const SCAN_ACCURACY: Record<OcrModel, { english: number; korean: number | null }> = {
+const SCAN_ACCURACY: Partial<Record<ModelId, { english: number; korean: number | null }>> = {
   tiny: { english: 98, korean: null },
   small: { english: 99, korean: null },
   korean: { english: 92, korean: 96 },
@@ -25,23 +28,24 @@ const seconds = (ms: number | null | undefined) => ms != null && `${(ms / 1000).
 
 interface Numbers {
   names: string[]
-  of: (time: ModelTime | undefined, local?: { id: ModelId; about?: ModelAbout }) => ReactNode[]
+  /** `id` is that of a model on this computer. */
+  of: (time: ModelTime | undefined, dimensions?: number | null, id?: ModelId) => ReactNode[]
 }
 
 const NUMBERS: Record<Task, Numbers> = {
   translation: { names: ["TTFT"], of: (time) => [seconds(time?.ttft_ms)] },
   formulas: { names: ["Latency"], of: (time) => [seconds(time?.latency_ms)] },
-  meanings: { names: ["Dim", "Latency"], of: (time, local) => [local?.about?.dimensions, seconds(time?.latency_ms)] },
+  meanings: { names: ["Dim", "Latency"], of: (time, dimensions) => [dimensions, seconds(time?.latency_ms)] },
   scans: {
     names: ["English", "Korean", "Latency"],
-    of: (time, local) => {
-      const accuracy = local && SCAN_ACCURACY[local.id as OcrModel]
+    of: (time, _, id) => {
+      const accuracy = id && SCAN_ACCURACY[id]
       return [accuracy && percent(accuracy.english), accuracy && percent(accuracy.korean), seconds(time?.latency_ms)]
     },
   },
 }
 
-const isPurpose = (task: Task): task is ModelPurpose => task === "translation" || task === "meanings"
+const sizeOf = ({ state, bytes, bytes_here }: Presence, size = bytes) => (state === "fetching" ? `${Math.floor((100 * bytes_here) / bytes)}%` : megabytes(size))
 
 interface Props {
   task: Task
@@ -52,27 +56,33 @@ interface Props {
 /** What can do a task, on this computer or through an API, and which of them does it. */
 export function TaskModels({ task, isLocalOnly = false }: Props) {
   const { t } = useTranslation()
-  const { models, isBusy, error, run } = useLocalModels(task)
+  const { models, places, isBusy, error, run } = useLocalModels(task)
   const choice = useAppStore((s) => s.taskChoices[task])
   const apis = useAppStore((s) => s.apis)
   const about = useAppStore((s) => s.modelsAbout)
   const [times, setTimes] = useState<ModelTime[]>([])
   const [adding, setAdding] = useState<"model" | "api" | null>(null)
+  const [isPromptOpen, setPromptOpen] = useState(false)
   useEffect(() => void api.modelTimes().then(setTimes, () => {}), [])
 
+  /** An API reads formulas, and a model on this computer finds them. */
+  const missing = task === "formulas" && places && places.state !== "ready" ? places : null
   const { names, of } = NUMBERS[task]
   const timeOf = (apiId: string | null, name: string | null | undefined) => times.find((time) => time.task === task && time.api_id === apiId && time.model === name)
+  const addModel = ADD[task]
+  const able = apis.filter(({ tasks }) => tasks.includes(task))
+  const hasPrompt = (id: string, kind: ApiKind) => task === "translation" && choice === id && LANGUAGE_MODELS.includes(kind)
   const add = (what: "model" | "api") => setAdding(adding === what ? null : what)
 
   const rowOf = ({ id, isUsed, presence, size, use, fetch, stop, remove }: LocalModel) => {
     const model = about?.[id]
-    const { state, bytes, bytes_here } = presence
+    const { state } = presence
     return (
       <TaskRow
         key={id}
         group={`task-${task}`}
         name={model?.name ?? ""}
-        license={model?.license}
+        detail={model?.license && licenseName(model.license)}
         isReady={state === "ready"}
         isChosen={choice === null && isUsed}
         isDisabled={state !== "ready" || isBusy}
@@ -82,8 +92,8 @@ export function TaskModels({ task, isLocalOnly = false }: Props) {
             await api.taskChoose(task, null)
           })
         }
-        numbers={of(timeOf(null, model?.name), { id, about: model })}
-        size={state === "fetching" ? `${Math.floor((100 * bytes_here) / bytes)}%` : megabytes(size)}
+        numbers={of(timeOf(null, model?.name), model?.dimensions, id)}
+        size={sizeOf(presence, size)}
         actions={remove && <ModelActions state={state} isDisabled={isBusy} onFetch={() => void run(fetch)} onStop={() => void run(stop)} onRemove={() => void run(remove)} />}
       />
     )
@@ -94,20 +104,31 @@ export function TaskModels({ task, isLocalOnly = false }: Props) {
       <TaskTable numbers={names}>
         {models?.map(rowOf)}
         {!isLocalOnly &&
-          apis
-            .filter(({ tasks }) => tasks.includes(task))
-            .map(({ id, kind, name, model }) => (
+          able
+            .map(({ id, kind, name, model, dimensions }) => (
               <TaskRow
                 key={id}
                 group={`task-${task}`}
                 name={model ?? name}
-                isReady
+                // Two servers can have the same model.
+                detail={able.some((other) => other.id !== id && other.model === model && model) ? name : null}
+                isReady={!missing}
                 isChosen={choice === id}
-                isDisabled={isBusy}
+                isDisabled={isBusy || missing !== null}
                 onChoose={() => void run(() => api.taskChoose(task, id))}
-                numbers={of(timeOf(id, model ?? name))}
+                numbers={of(timeOf(id, model ?? name), dimensions)}
+                size={missing && sizeOf(missing)}
+                actions={
+                  hasPrompt(id, kind) ? (
+                    <IconButton size="row" label={t("translator.instruction")} aria-expanded={isPromptOpen} onClick={() => setPromptOpen(!isPromptOpen)}>
+                      <Pencil />
+                    </IconButton>
+                  ) : missing && (
+                    <ModelActions state={missing.state} isDisabled={isBusy} onFetch={() => void run(api.formulaPlacesFetch)} onStop={() => void run(api.formulaStopFetching)} onRemove={() => {}} />
+                  )
+                }
               >
-                {task === "translation" && choice === id && LANGUAGE_MODELS.includes(kind) && <PromptField />}
+                {hasPrompt(id, kind) && isPromptOpen && <PromptField />}
               </TaskRow>
             ))}
         {!isLocalOnly && models && (
@@ -115,21 +136,18 @@ export function TaskModels({ task, isLocalOnly = false }: Props) {
             isAdding={adding !== null}
             actions={
               <>
-                {isPurpose(task) && <AddButton label={t("translator.addModel")} isOpen={adding === "model"} onClick={() => add("model")} />}
+                {addModel && <AddButton label={t("translator.addModel")} isOpen={adding === "model"} onClick={() => add("model")} />}
                 <AddButton label={t("apis.add")} isOpen={adding === "api"} onClick={() => add("api")} />
               </>
             }
           >
-            {adding === "model" && isPurpose(task) && (
+            {adding === "model" && addModel && (
               <ModelPicker
                 isBusy={isBusy}
-                onChoose={(model) =>
-                  void run(async () => {
-                    await api.modelChoose(task, model)
-                    setAdding(null)
-                    await FETCH[task]()
-                  })
-                }
+                onChoose={(model) => {
+                  setAdding(null)
+                  void run(() => addModel(model))
+                }}
               />
             )}
             {adding === "api" && <ApiForm task={task} onEnd={() => setAdding(null)} />}

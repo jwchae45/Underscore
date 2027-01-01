@@ -12,7 +12,7 @@ export const STEP_NAMES = {
   folder: "setup.steps.folder",
   look: "setup.steps.look",
   palette: "settings.palette.title",
-  services: "settings.categories.sources",
+  services: "settings.categories.apis",
   models: "settings.categories.models",
 } as const satisfies Record<SetupStep, string>
 

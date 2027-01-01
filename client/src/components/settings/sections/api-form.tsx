@@ -1,7 +1,6 @@
-import { useId, useState, type ReactNode } from "react"
+import { useEffect, useId, useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import { Loader2 } from "lucide-react"
-import { Failure } from "@/components/failure"
 import { Button } from "@/components/ui/button"
 import { Dropdown } from "@/components/ui/dropdown"
 import { Input } from "@/components/ui/input"
@@ -10,6 +9,7 @@ import { OfferField } from "@/components/ui/offer-field"
 import * as api from "@/lib/api"
 import { hasAddress, keysOf, kindsToAdd, LANGUAGE_MODELS, nameOfKind } from "@/lib/apis"
 import type { Api, ApiKeys, ApiKind, Task } from "@/lib/types"
+import { isImeComposing } from "@/lib/keyboard"
 import { useAppStore } from "@/stores/app-store"
 
 /** Where Ollama and LM Studio answer unless they are told otherwise. */
@@ -104,6 +104,18 @@ export function ApiForm({ stored, task, children, onEnd }: Props) {
     }
   }
 
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      const isListOpen = document.querySelector("[role=option], [role=menu], [role=alertdialog]") !== null
+      if (e.key !== "Escape" || isListOpen || isImeComposing(e)) return
+      // The settings around it would close too, with all that is typed.
+      e.stopImmediatePropagation()
+      onEnd()
+    }
+    window.addEventListener("keydown", onKeyDown, true)
+    return () => window.removeEventListener("keydown", onKeyDown, true)
+  }, [onEnd])
+
   const typedModel = model.trim().toLowerCase()
   return (
     <form
@@ -179,12 +191,13 @@ export function ApiForm({ stored, task, children, onEnd }: Props) {
         )}
       </div>
       {children}
-      {error !== null && <Failure error={error} className="text-body" />}
+      {error !== null && <p className="break-words text-body text-destructive">{api.errorMessage(error)}</p>}
       <div className="flex justify-end gap-2">
         <Button type="button" variant="outline" onClick={onEnd}>
           {t("common.cancel")}
         </Button>
         <Button type="submit" disabled={!isWhole || isBusy}>
+          {isBusy && <Loader2 className="animate-spin" />}
           {t(stored ? "common.save" : "apis.put")}
         </Button>
       </div>
