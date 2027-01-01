@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 #[cfg(windows)]
 use crate::shared_memory::SharedMemory;
+use underscore_core::apis::{Api, ApiDraft, ApiKeys, ApiKind, Task};
 use underscore_core::credentials::KeyStatus;
 use underscore_core::details::ProjectDetails;
 use underscore_core::export::{ExportMode, InstalledFont};
@@ -25,7 +26,7 @@ use underscore_core::background::BackgroundState;
 use underscore_core::ai_apps::{AiApp, AiApps};
 use underscore_core::mcp::{McpCall, McpChoice};
 use underscore_core::ocr::{
-    Answers, CorrectedWords, FloatArea, Formula, FormulaChoice, Gpu, LocalModel, ModelChoice, ModelKind, ModelView, OcrChoice, OcrModel, Offers, PageArea, PageFormulas, Presence, Purpose, ResourceState, ScannedPage, ServiceKey, Term, Translated, TranslationChoice,
+    Answers, CorrectedWords, FloatArea, Formula, Gpu, LocalModel, ModelAbout, ModelChoice, ModelKind, ModelTime, ModelView, OcrChoice, OcrModel, Offers, PageArea, PageFormulas, Presence, Purpose, ResourceState, ScannedPage, Term, Translated,
 };
 use underscore_core::arxiv::FoundPaper;
 use underscore_core::semantic_scholar::SemanticScholarUse;
@@ -834,21 +835,38 @@ pub async fn meaning_ask(
 }
 
 #[tauri::command(rename_all = "snake_case")]
+pub async fn models_about(state: State<'_, AppState>) -> Cmd<BTreeMap<String, ModelAbout>> {
+    Ok(state.core.models_about().await?)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn ask_licenses(state: State<'_, AppState>) -> Cmd<BTreeMap<String, ModelAbout>> {
+    Ok(state.core.ask_licenses().await?)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn model_times(state: State<'_, AppState>) -> Cmd<Vec<ModelTime>> {
+    Ok(state.core.model_times().await?)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn can_ask(state: State<'_, AppState>) -> Cmd<bool> {
+    Ok(state.core.meanings().can_ask().await)
+}
+
+#[tauri::command(rename_all = "snake_case")]
 pub async fn formula_model(state: State<'_, AppState>) -> Cmd<Presence> {
-    Ok(state.core.formulas().presence().await)
+    Ok(state.core.formulas().presence())
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub async fn formula_choice(state: State<'_, AppState>) -> Cmd<FormulaChoice> {
-    Ok(state.core.formulas().choice().await?)
+pub async fn formula_places_model(state: State<'_, AppState>) -> Cmd<Presence> {
+    Ok(state.core.formulas().presence_of_places())
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub async fn formula_choose(
-    state: State<'_, AppState>,
-    choice: FormulaChoice,
-) -> Cmd<FormulaChoice> {
-    Ok(state.core.formulas().choose(choice).await?)
+pub async fn formula_places_fetch(state: State<'_, AppState>) -> Cmd<()> {
+    Ok(state.core.formulas().fetch_places().await?)
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -1264,11 +1282,6 @@ pub async fn works_titled_so(state: State<'_, AppState>, typed: String) -> Cmd<V
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub async fn models_at(state: State<'_, AppState>, endpoint: String) -> Cmd<Vec<String>> {
-    Ok(state.core.models_at(&endpoint).await?)
-}
-
-#[tauri::command(rename_all = "snake_case")]
 pub async fn model_repositories(state: State<'_, AppState>, text: String) -> Cmd<Vec<String>> {
     Ok(state.core.model_choices().repositories(&text).await?)
 }
@@ -1370,31 +1383,55 @@ pub fn set_semantic_scholar_key(state: State<'_, AppState>, key: String) -> Cmd<
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub async fn translation_choice(state: State<'_, AppState>) -> Cmd<TranslationChoice> {
-    Ok(state.core.translations().choice().await?)
+pub async fn apis(state: State<'_, AppState>) -> Cmd<Vec<Api>> {
+    Ok(state.core.apis().all().await?)
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub async fn translation_choose(
+pub async fn api_put(state: State<'_, AppState>, api: ApiDraft, keys: ApiKeys) -> Cmd<Api> {
+    Ok(state.core.apis().put(api, keys).await?)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn api_remove(state: State<'_, AppState>, id: String) -> Cmd<()> {
+    Ok(state.core.apis().remove(&id).await?)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn api_models(
     state: State<'_, AppState>,
-    choice: TranslationChoice,
-) -> Cmd<TranslationChoice> {
-    Ok(state.core.translations().choose(choice).await?)
+    kind: ApiKind,
+    base_url: Option<String>,
+    key: Option<String>,
+    id: Option<String>,
+) -> Cmd<Vec<String>> {
+    let apis = state.core.apis();
+    let models = apis.models(kind, base_url.as_deref(), key.as_deref(), id.as_deref());
+    Ok(models.await?)
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub fn service_key_status(state: State<'_, AppState>, key: ServiceKey) -> KeyStatus {
-    state.core.credentials().service_key_status(key)
+pub async fn task_choice(state: State<'_, AppState>, task: Task) -> Cmd<Option<String>> {
+    Ok(state.core.apis().choice(task).await?)
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub fn set_service_key(state: State<'_, AppState>, key: ServiceKey, value: String) -> Cmd<()> {
-    Ok(state.core.credentials().set_service_key(key, &value)?)
+pub async fn task_choose(
+    state: State<'_, AppState>,
+    task: Task,
+    api_id: Option<String>,
+) -> Cmd<()> {
+    Ok(state.core.apis().choose(task, api_id.as_deref()).await?)
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub fn clear_service_key(state: State<'_, AppState>, key: ServiceKey) -> Cmd<()> {
-    Ok(state.core.credentials().clear_service_key(key)?)
+pub async fn translation_instruction(state: State<'_, AppState>) -> Cmd<String> {
+    Ok(state.core.translation_instruction().await?)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn set_translation_instruction(state: State<'_, AppState>, text: String) -> Cmd<()> {
+    Ok(state.core.set_translation_instruction(&text).await?)
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -1638,11 +1675,14 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         translation_start,
         translation_end,
         translation_stop,
-        translation_choice,
-        translation_choose,
-        service_key_status,
-        set_service_key,
-        clear_service_key,
+        apis,
+        api_put,
+        api_remove,
+        api_models,
+        task_choice,
+        task_choose,
+        translation_instruction,
+        set_translation_instruction,
         vocabulary,
         page_terms,
         vocabulary_listed,
@@ -1659,9 +1699,13 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         meaning_stop_fetching,
         meaning_remove,
         meaning_ask,
+        models_about,
+        ask_licenses,
+        model_times,
+        can_ask,
         formula_model,
-        formula_choice,
-        formula_choose,
+        formula_places_model,
+        formula_places_fetch,
         formula_read_again,
         formula_fetch,
         formula_stop_fetching,
@@ -1718,7 +1762,6 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         paper_at,
         is_address,
         works_titled_so,
-        models_at,
         model_repositories,
         arxiv_fetch,
         search_works,

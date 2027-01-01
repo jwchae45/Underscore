@@ -1,0 +1,240 @@
+//! What is known of the models without anybody having written it down: the licence that the page of
+//! each states, and how long each took the last time on this machine.
+
+use super::chosen::license_of;
+use super::model::{Fetchable, FORMULA_PLACES, FORMULA_TEXT, MEANING, TRANSLATION};
+use super::service::Asked;
+use super::{Machine, OcrModel};
+use crate::apis::Task;
+use crate::error::CoreError;
+use crate::facade::Core;
+use crate::papers::fs::atomic_write;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::sync::PoisonError;
+use std::time::Duration;
+
+const LICENSES: &str = "model-licenses.json";
+const TIMES: &str = "model-times.json";
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ModelAbout {
+    /// On Hugging Face, as `owner/name`.
+    pub repository: String,
+    pub name: String,
+    /// As its page names it, `None` until that was asked.
+    pub license: Option<String>,
+    /// The length of its vectors, known once it has read a page.
+    pub dimensions: Option<i64>,
+}
+
+/// How long a model took the last time, without the time it was loaded in.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ModelTime {
+    pub task: Task,
+    /// `None` for a model on this machine.
+    pub api_id: Option<String>,
+    /// As in [`ModelAbout::name`], or as the API names it.
+    pub model: String,
+    /// Until the first word of a translation.
+    pub ttft_ms: Option<f64>,
+    /// For a formula, and for a page of a scan or of passages.
+    pub latency_ms: Option<f64>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct KeptTime {
+    task: Task,
+    /// The id of an API, or the name of a model on this machine as in [`Core::models_about`].
+    key: String,
+    /// Which model it was, as that of an API or of the user's choice can change.
+    model: String,
+    ttft_ms: Option<f64>,
+    latency_ms: Option<f64>,
+}
+
+/// Something to be timed.
+pub(super) struct Timed {
+    task: Task,
+    key: String,
+    model: String,
+}
+
+impl Timed {
+    pub fn of_service(task: Task, service: &Asked) -> Timed {
+        Timed {
+            task,
+            key: service.api.clone(),
+            model: service.name.clone(),
+        }
+    }
+}
+
+impl Machine {
+    fn about_file(&self, name: &str) -> PathBuf {
+        self.choice_file.with_file_name(name)
+    }
+
+    /// The name here, the repository and the version of every model.
+    fn known_models(&self) -> Result<Vec<(Task, String, String, String)>, CoreError> {
+        let files = [
+            (Task::Formulas, "formulas", &FORMULA_TEXT),
+            (Task::Formulas, "formula_places", &FORMULA_PLACES),
+            (Task::Meanings, "meanings", &MEANING),
+            (Task::Translation, "translation", &TRANSLATION),
+        ];
+        let scans = OcrModel::ALL.map(|model| (Task::Scans, model.as_str(), model.letters()));
+        let all = scans.into_iter().chain(files);
+        let mut all: Vec<_> = all
+            .map(|(task, key, file)| {
+                (
+                    task,
+                    key.to_owned(),
+                    file.repository().to_owned(),
+                    file.id(),
+                )
+            })
+            .collect();
+        for (task, key, model) in [
+            (Task::Meanings, "own_meanings", Fetchable::Meanings),
+            (Task::Translation, "own_translation", Fetchable::Translation),
+        ] {
+            if let Some(own) = self.folders.kept_choice(model)? {
+                all.push((task, key.to_owned(), own.repository.clone(), own.id()));
+            }
+        }
+        Ok(all)
+    }
+
+    /// Of the app, or the one of the user's choice in its place.
+    pub(super) fn timed_here(&self, model: Fetchable) -> Result<Timed, CoreError> {
+        let is_own = self.folders.chosen(model)?.is_some();
+        let (task, key) = match model {
+            Fetchable::Translation if is_own => (Task::Translation, "own_translation"),
+            Fetchable::Meanings if is_own => (Task::Meanings, "own_meanings"),
+            Fetchable::Translation => (Task::Translation, model.name()),
+            Fetchable::Meanings => (Task::Meanings, model.name()),
+            Fetchable::Formulas | Fetchable::Places => (Task::Formulas, model.name()),
+            Fetchable::Print(_) => (Task::Scans, model.name()),
+        };
+        let mut known = self.known_models()?.into_iter();
+        let model = known.find(|(_, name, ..)| name == key);
+        Ok(Timed {
+            task,
+            key: key.to_owned(),
+            model: model.map(|(.., version)| version).unwrap_or_default(),
+        })
+    }
+
+    fn read_about<T: Default + serde::de::DeserializeOwned>(&self, name: &str) -> T {
+        // All of it can be found out again.
+        let kept = std::fs::read(self.about_file(name)).ok();
+        let kept = kept.and_then(|kept| serde_json::from_slice(&kept).ok());
+        kept.unwrap_or_default()
+    }
+
+    fn keep_time(&self, timed: Timed, ttft: Option<Duration>, latency: Option<Duration>) {
+        let _one = self.about.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut times: Vec<KeptTime> = self.read_about(TIMES);
+        let Timed { task, key, model } = timed;
+        times.retain(|time| (time.task, &time.key) != (task, &key));
+        let in_ms = |time: Duration| time.as_secs_f64() * 1000.0;
+        times.push(KeptTime {
+            task,
+            key,
+            model,
+            ttft_ms: ttft.map(in_ms),
+            latency_ms: latency.map(in_ms),
+        });
+        // A time that is not kept does not stop the work it was taken of.
+        if let Ok(times) = serde_json::to_vec_pretty(&times) {
+            let _ = atomic_write(&self.about_file(TIMES), &times);
+        }
+    }
+
+    pub(super) fn took(&self, timed: Timed, latency: Duration) {
+        self.keep_time(timed, None, Some(latency));
+    }
+
+    pub(super) fn began_after(&self, timed: Timed, ttft: Duration) {
+        self.keep_time(timed, Some(ttft), None);
+    }
+}
+
+impl Core {
+    /// What is known without the network, by a name for each model.
+    pub async fn models_about(&self) -> Result<BTreeMap<String, ModelAbout>, CoreError> {
+        let machine = self.ocr_machine();
+        let licenses: BTreeMap<String, String> = machine.read_about(LICENSES);
+        let mut all = BTreeMap::new();
+        for (task, key, repository, version) in machine.known_models()? {
+            let dimensions = match task {
+                Task::Meanings => self.meanings().length_of(&version).await?,
+                _ => None,
+            };
+            let about = ModelAbout {
+                name: name_of(&repository),
+                license: licenses.get(&repository).cloned(),
+                repository,
+                dimensions,
+            };
+            all.insert(key, about);
+        }
+        Ok(all)
+    }
+
+    /// Asks the pages of the models for the licences that are not known yet, and gives what
+    /// [`Self::models_about`] does then.
+    pub async fn ask_licenses(&self) -> Result<BTreeMap<String, ModelAbout>, CoreError> {
+        let about = self.models_about().await?;
+        let unknown = about.into_values().filter(|one| one.license.is_none());
+        let mut asked = tokio::task::JoinSet::new();
+        for ModelAbout { repository, .. } in unknown {
+            asked.spawn(async move { (license_of(&repository).await, repository) });
+        }
+        let answers = asked.join_all().await;
+        let machine = self.ocr_machine();
+        {
+            let _one = machine.about.lock().unwrap_or_else(PoisonError::into_inner);
+            let mut licenses: BTreeMap<String, String> = machine.read_about(LICENSES);
+            // One that could not be asked is asked the next time.
+            for (license, repository) in answers {
+                licenses.extend(license.ok().flatten().map(|license| (repository, license)));
+            }
+            let licenses = serde_json::to_vec_pretty(&licenses)?;
+            atomic_write(&machine.about_file(LICENSES), &licenses)?;
+        }
+        self.models_about().await
+    }
+
+    /// The last times of the models that are there now.
+    pub async fn model_times(&self) -> Result<Vec<ModelTime>, CoreError> {
+        let machine = self.ocr_machine();
+        let here = machine.known_models()?;
+        let apis = self.apis().kept().await?;
+        let view = |time: KeptTime| {
+            let mut of_apis = apis.iter();
+            let api = of_apis.find(|api| api.id == time.key && api.model_name() == time.model);
+            let mut here = here.iter();
+            let own = here.find(|(_, key, _, model)| (key, model) == (&time.key, &time.model));
+            Some(ModelTime {
+                task: time.task,
+                model: match (api, own) {
+                    (Some(api), _) => api.model.clone()?,
+                    (None, Some((_, _, repository, _))) => name_of(repository),
+                    (None, None) => return None,
+                },
+                api_id: api.map(|api| api.id.clone()),
+                ttft_ms: time.ttft_ms,
+                latency_ms: time.latency_ms,
+            })
+        };
+        let times: Vec<KeptTime> = machine.read_about(TIMES);
+        Ok(times.into_iter().filter_map(view).collect())
+    }
+}
+
+fn name_of(repository: &str) -> String {
+    repository.rsplit('/').next().unwrap_or_default().to_owned()
+}

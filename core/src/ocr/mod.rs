@@ -1,5 +1,6 @@
 //! Reads the pages of a PDF that have no letters, such as those of a scan.
 
+mod about;
 mod behind;
 mod chosen;
 mod correction;
@@ -33,9 +34,10 @@ use std::collections::{BTreeMap, HashMap};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::sync::Notify;
 
+pub use about::{ModelAbout, ModelTime};
 pub use chosen::{LocalModel, ModelChoice, ModelChoices, Offer, Offers, Purpose};
 pub use figure::FloatArea;
 pub use formula::{Formula, Formulas, PageFormulas};
@@ -46,7 +48,7 @@ pub(crate) use resources::in_background;
 pub use resources::{
     InMemory, MemoryUse, ModelInMemory, ModelKind, ResourceState, Resources,
 };
-pub use service::{FormulaChoice, Service, ServiceKey, TranslationChoice};
+pub(crate) use service::{able, models_of};
 pub use translation::{listed_words, Term, Translated, Translations};
 
 /// A printed line as it was read, in points from the top left of its page.
@@ -264,6 +266,8 @@ pub(crate) struct Machine {
     meanings: meaning::Kept,
     translation: translation::Kept,
     memory: resources::Memory,
+    /// Held while what is known of the models is written.
+    about: Mutex<()>,
 }
 
 const CHOICE_FILE: &str = "ocr.json";
@@ -293,6 +297,7 @@ impl Machine {
             meanings: Default::default(),
             translation: Default::default(),
             memory: resources::Memory::new(app_config_dir, stays),
+            about: Default::default(),
         }
     }
 
@@ -499,13 +504,16 @@ impl Ocr<'_> {
                         gpu: gpu.clone(),
                     }),
                 };
-                loaded.engine.read(&picture)
+                let began = Instant::now();
+                let read = loaded.engine.read(&picture)?;
+                Ok::<_, CoreError>((read, began.elapsed()))
             };
             (read(), room)
         });
         let (read, room) = read.await.map_err(|e| CoreError::Ocr(e.to_string()))?;
         machine.after_use(ModelKind::Scans, room);
-        let read = read?;
+        let (read, took) = read?;
+        machine.took(machine.timed_here(Fetchable::Print(model))?, took);
         let boxes: Vec<Bounds> = read.iter().map(|line| around(&line.corners)).collect();
         let points = |length: f32| length / scale as f32;
         let lines = order::reading_order(&boxes).into_iter().map(|at| {

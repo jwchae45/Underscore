@@ -13,7 +13,7 @@ import {
 } from "lucide-react"
 import { CaptureIcon, ContentsIcon, CropIcon, FormulaBoxIcon, FormulasIcon, HighlightIcon, NoteIcon, TextBoxIcon, ZoomInIcon, ZoomOutIcon } from "@/lib/icons"
 import { ModelButton } from "@/components/model-button"
-import { FormulaModel } from "@/components/settings/sections/scans-section"
+import { FormulaModel } from "@/components/settings/sections/fetched-models"
 import { TranslationModel } from "@/components/settings/sections/translation-model"
 import { Button } from "@/components/ui/button"
 import { IconButton } from "@/components/ui/icon-button"
@@ -286,7 +286,7 @@ export function QuickToolbar({ palette }: { palette: Palette }) {
                 <>
                   <TranslationModel />
                   <Button variant="ghost" size="sm" className="mt-1" onClick={() => openSettings("models")}>
-                    {t("settings.models.toTranslation")}
+                    {t("common.openSettings")}
                   </Button>
                 </>
               }

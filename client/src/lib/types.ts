@@ -541,22 +541,6 @@ export type Translated =
       /** As it is written in the vocabulary of the user or in the list. */
       word: Word
     }
-export type TranslationService = "deepl" | "google" | "papago" | "claude" | "openai" | "gemini" | "endpoint"
-export type ServiceKey = Exclude<TranslationService, "papago"> | "papago_id" | "papago_secret"
-export interface FormulaChoice {
-  /** Null for the model on this computer. */
-  service: Extract<TranslationService, "claude" | "openai" | "gemini" | "endpoint"> | null
-  models: Partial<Record<TranslationService, string>>
-}
-export interface TranslationChoice {
-  /** Null for the model on this computer. */
-  service: TranslationService | null
-  /** The language model of a service that has several. */
-  models: Partial<Record<TranslationService, string>>
-  instruction: string
-  /** The address of a server of the user, up to `/chat/completions`. */
-  endpoint: string
-}
 /** `at` is which word of the text it begins at. */
 export interface Term { at: number; word: Word }
 export interface Word {
@@ -613,6 +597,46 @@ export interface BackgroundState {
   /** It waits for the power to be back. */
   is_saving_energy: boolean
   is_saving_memory: boolean
+}
+export type ApiKind = "openai" | "claude" | "gemini" | "openai_compatible" | "deepl" | "google" | "papago" | "openalex" | "semantic_scholar"
+/** What a model does in the app. */
+export type Task = "translation" | "formulas" | "meanings" | "scans"
+export interface ApiDraft {
+  /** Null for a new one. */
+  id: string | null
+  kind: ApiKind
+  name: string
+  /** Only where it can be another one. */
+  base_url: string | null
+  /** Null for what has no models to choose from. */
+  model: string | null
+}
+export interface Api extends ApiDraft {
+  id: string
+  has_key: boolean
+  /** What it can be chosen for. */
+  tasks: Task[]
+}
+/** Papago has an id and a secret, all others a key. What is left out stays as it is. */
+export type ApiKeys = Partial<Record<"key" | "id" | "secret", string>>
+export type ModelId = OcrModel | "formulas" | "formula_places" | "meanings" | "translation" | "own_meanings" | "own_translation"
+export interface ModelAbout {
+  /** As its repository is called. */
+  name: string
+  /** Null until it was read from there. */
+  license: string | null
+  /** How long the vectors for the search by meaning are. */
+  dimensions: number | null
+}
+/** How long a model took the last time. */
+export interface ModelTime {
+  task: Task
+  /** Null for a model on this computer. */
+  api_id: string | null
+  model: string
+  ttft_ms: number | null
+  /** For a formula, or a page for the search by meaning and for scans. */
+  latency_ms: number | null
 }
 export interface KeyStatus { configured: boolean; fault: string | null }
 export type ExportMode = "flatten" | "ocg"

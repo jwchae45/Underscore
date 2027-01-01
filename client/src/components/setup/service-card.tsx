@@ -118,7 +118,6 @@ export function ServiceCard({ name, about, isOpenAtFirst = false, keyPage, readS
                   setKey(e.target.value)
                   setState({ kind: "idle" })
                 }}
-                placeholder={t("keys.placeholder")}
                 disabled={isAsking}
               />
               <Button type="submit" variant="outline" disabled={isAsking || !key.trim()}>

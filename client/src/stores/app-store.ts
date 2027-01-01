@@ -7,14 +7,14 @@ import i18n from "@/i18n"
 import { fetchPdf, pickPdf } from "@/lib/pdf-files"
 import { loadPrefs, savePrefs } from "@/lib/prefs"
 import { isToolHidden, type WidgetId } from "@/lib/sidebar"
-import type { AppInfo, Location, OcrModelView, Passage, Presence, Project, ProjectTab, PromotionOutcome, Settings, Tag, TranslationChoice } from "@/lib/types"
+import type { Api, AppInfo, Location, ModelAbout, ModelId, OcrModelView, Passage, Presence, Project, ProjectTab, PromotionOutcome, Settings, Tag, Task } from "@/lib/types"
 
 export type SettingsSection =
   | "general"
   | "reader"
   | "sidebar"
   | "storage"
-  | "sources"
+  | "apis"
   | "glossary"
   | "models"
   | "performance"
@@ -95,8 +95,16 @@ interface AppState {
   refreshMeaningModel: () => Promise<void>
   /** What translates English into Korean. */
   translationModel: Presence | null
-  translationChoice: TranslationChoice | null
   refreshTranslationModel: () => Promise<void>
+  /** The services that the app may ask. */
+  apis: Api[]
+  /** The id of the API that does a task, or null for a model on this computer. */
+  taskChoices: Record<Task, string | null>
+  /** What the repositories of the models say, once they were asked for. */
+  modelsAbout: Record<ModelId, ModelAbout> | null
+  refreshApis: () => Promise<void>
+  /** Everything about the models for a task. */
+  refreshTask: (task: Task) => Promise<void>
   setSettings: (settings: Settings) => void
   /** What the find bar of the paper that opens next starts with. */
   toFind: ToFind | null
@@ -146,6 +154,8 @@ async function showPromoted(get: () => AppState, set: (state: Partial<AppState>)
   if (get().project?.id === id) set({ project, tabs })
 }
 
+const TASKS: Task[] = ["translation", "formulas", "meanings", "scans"]
+
 export const useAppStore = create<AppState>((set, get) => ({
   info: null,
   isHeadless: false,
@@ -164,7 +174,9 @@ export const useAppStore = create<AppState>((set, get) => ({
   formulaModel: null,
   meaningModel: null,
   translationModel: null,
-  translationChoice: null,
+  apis: [],
+  taskChoices: { translation: null, formulas: null, meanings: null, scans: null },
+  modelsAbout: null,
   keysStored: 0,
   contentsOpen: prefs.contentsOpen,
   rightPanel: prefs.rightPanel,
@@ -201,6 +213,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     void get().refreshFormulaModel().catch(() => {})
     void get().refreshMeaningModel().catch(() => {})
     void get().refreshTranslationModel().catch(() => {})
+    void get().refreshApis().catch(() => {})
     void api.readTexts().catch(() => {})
   },
 
@@ -254,9 +267,15 @@ export const useAppStore = create<AppState>((set, get) => ({
   refreshOcrModels: async () => set({ ocrModels: await api.ocrModels() }),
   refreshFormulaModel: async () => set({ formulaModel: await api.formulaModel() }),
   refreshMeaningModel: async () => set({ meaningModel: await api.meaningModel() }),
-  refreshTranslationModel: async () => {
-    const [translationModel, translationChoice] = await Promise.all([api.translationModel(), api.translationChoice()])
-    set({ translationModel, translationChoice })
+  refreshTranslationModel: async () => set({ translationModel: await api.translationModel() }),
+  refreshApis: async () => {
+    const [apis, modelsAbout, ...choices] = await Promise.all([api.apis(), api.modelsAbout(), ...TASKS.map(api.taskChoice)])
+    set({ apis, modelsAbout, taskChoices: Object.fromEntries(TASKS.map((task, i) => [task, choices[i]])) as Record<Task, string | null> })
+  },
+  refreshTask: async (task) => {
+    const { refreshTranslationModel, refreshFormulaModel, refreshMeaningModel, refreshOcrModels, refreshApis } = get()
+    const refresh = { translation: refreshTranslationModel, formulas: refreshFormulaModel, meanings: refreshMeaningModel, scans: refreshOcrModels }[task]
+    await Promise.all([refresh(), refreshApis()])
   },
 
   openFound: async (paperKey, toFind) => {
@@ -393,5 +412,8 @@ export function useSettings(): Settings {
   return settings
 }
 
-/** Whether there is anything that translates: the model on this computer or a service. */
-export const useCanTranslate = () => useAppStore((s) => Boolean(s.translationChoice?.service) || s.translationModel?.state === "ready")
+/** Whether there is anything that translates: a model on this computer or an API. */
+export const useCanTranslate = () => useAppStore((s) => s.taskChoices.translation !== null || s.translationModel?.state === "ready")
+
+/** Whether there is anything that searches by meaning. */
+export const useCanAsk = () => useAppStore((s) => s.taskChoices.meanings !== null || s.meaningModel?.state === "ready")

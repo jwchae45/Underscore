@@ -1,0 +1,81 @@
+import { useTranslation } from "react-i18next"
+import { Failure } from "@/components/failure"
+import * as api from "@/lib/api"
+import { megabytes } from "@/lib/format"
+import type { Presence } from "@/lib/types"
+import { useAppStore } from "@/stores/app-store"
+import { ModelActions } from "./model-actions"
+import { ReadyMark } from "./ready-mark"
+import { useFetching } from "./use-fetching"
+
+export function FormulaModel() {
+  const { t } = useTranslation()
+  const model = useAppStore((s) => s.formulaModel)
+  const look = useAppStore((s) => s.refreshFormulaModel)
+  const { error, run } = useFetching(look, model?.state === "fetching")
+  return (
+    <>
+      {model && (
+        <FetchedModel
+          name={t("scans.formulas")}
+          about={t("setup.about.formulas")}
+          model={model}
+          onFetch={() => void run(api.formulaFetch)}
+          onRemove={() => void run(api.formulaRemove)}
+          onStop={() => void run(api.formulaStopFetching)}
+        />
+      )}
+      {error !== null && <Failure error={error} className="text-body" />}
+    </>
+  )
+}
+
+export function MeaningModel() {
+  const { t } = useTranslation()
+  const model = useAppStore((s) => s.meaningModel)
+  const look = useAppStore((s) => s.refreshMeaningModel)
+  const { error, run } = useFetching(look, model?.state === "fetching")
+  return (
+    <>
+      {model && (
+        <FetchedModel
+          name={t("scans.meaning")}
+          about={t("setup.about.meaning")}
+          model={model}
+          onFetch={() => void run(api.meaningFetch)}
+          onRemove={() => void run(api.meaningRemove)}
+          onStop={() => void run(api.meaningStopFetching)}
+        />
+      )}
+      {error !== null && <Failure error={error} className="text-body" />}
+    </>
+  )
+}
+
+interface Props {
+  /** What it does. */
+  name: string
+  about: string
+  model: Presence
+  onFetch: () => void
+  onRemove: () => void
+  onStop: () => void
+}
+
+/** A model that is introduced where its task is met first. */
+export function FetchedModel({ name, about, model: { state, bytes, bytes_here }, ...actions }: Props) {
+  const { t } = useTranslation()
+  return (
+    <div className="flex items-center gap-3 rounded-md border px-3 py-2.5 text-body">
+      <div className="min-w-0 flex-1">
+        <p className="flex items-center gap-1.5 font-medium">
+          {name}
+          {state === "ready" && <ReadyMark label={t("translator.installed")} />}
+        </p>
+        <p className="text-label text-muted-foreground">{about}</p>
+      </div>
+      <span className="tabular-nums">{state === "fetching" ? `${Math.floor((100 * bytes_here) / bytes)}%` : megabytes(bytes)}</span>
+      <ModelActions state={state} {...actions} />
+    </div>
+  )
+}

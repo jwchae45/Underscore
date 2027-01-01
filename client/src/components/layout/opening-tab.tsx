@@ -81,7 +81,6 @@ export function OpeningTab({ opening }: { opening: Opening }) {
               <Failure error={error} className="mt-1" />
               {workId && (
                 <>
-                  <p className="mt-2 text-label text-muted-foreground">{t("fetch.havePdf")}</p>
                   <div className="mt-3 flex gap-2">
                     <Button variant="outline" onClick={() => void openWorkFrom({ workId, title })}>
                       <FileText />

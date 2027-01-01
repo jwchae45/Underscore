@@ -1,5 +1,6 @@
 //! Finds the formulas and the figures in the pictures of pages and reads formulas as LaTeX.
 
+use super::about::Timed;
 use super::behind;
 use super::engine::{environment, failed, open, Threads};
 use super::figure::{areas, FloatArea, Region, RegionKind};
@@ -7,8 +8,9 @@ use super::model::{
     Fetchable, Folders, FORMULA_PICTURE, FORMULA_PLACES, FORMULA_TEXT, FORMULA_TOKENS,
 };
 use super::resize::{resize, CATMULL_ROM, TRIANGLE};
-use super::service::{Asked as AskedService, FormulaChoice};
-use super::{around, Machine, ModelKind, ModelState, Presence};
+use super::service::Asked as AskedService;
+use crate::apis::Task;
+use super::{around, Machine, ModelKind, Presence};
 use crate::error::{io_at, CoreError};
 use crate::facade::Core;
 use crate::geometry::Bounds;
@@ -30,6 +32,7 @@ use std::ops::Range;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Instant;
 
 /// The side of the picture of a page that formulas are looked for in.
 const PAGE_SIDE: u32 = 800;
@@ -147,39 +150,37 @@ impl Machine {
 }
 
 impl Formulas<'_> {
-    /// Of the models that are needed on this machine, which are fewer when a service reads.
-    pub async fn presence(&self) -> Presence {
-        self.core.ocr_machine().presence(self.needed().await)
+    pub fn presence(&self) -> Presence {
+        self.core.ocr_machine().presence(Fetchable::Formulas)
+    }
+
+    /// Of the part that finds formulas, figures and tables, which is all that is needed here when
+    /// a service reads the formulas.
+    pub fn presence_of_places(&self) -> Presence {
+        self.core.ocr_machine().presence(Fetchable::Places)
+    }
+
+    /// Whether all is on this machine that [`Self::on_page`] needs.
+    pub(crate) async fn can_look(&self) -> bool {
+        self.core.ocr_machine().folders.has(self.needed().await)
     }
 
     async fn needed(&self) -> Fetchable {
         // Without a library nothing was chosen.
-        match self.choice().await {
-            Ok(choice) if choice.service.is_some() => Fetchable::Places,
+        match self.core.apis().used(Task::Formulas).await {
+            Ok(Some(_)) => Fetchable::Places,
             _ => Fetchable::Formulas,
         }
     }
 
-    pub async fn choice(&self) -> Result<FormulaChoice, CoreError> {
-        self.core.formula_choice().await
-    }
-
-    /// Who reads the formulas that were not read yet, of all papers. An empty model is that of the
-    /// app again. Gives what is chosen now.
-    pub async fn choose(&self, choice: FormulaChoice) -> Result<FormulaChoice, CoreError> {
-        self.core.choose_formula(choice).await?;
-        self.core.background_queue().wake();
-        self.choice().await
-    }
-
-    /// Who would read formulas now, `None` when nobody can.
-    pub(crate) async fn reader(&self) -> Option<FormulaChoice> {
-        let can_read = match self.core.formula_service().await {
-            Ok(Some(_)) => true,
-            Ok(None) => self.presence().await.state == ModelState::Ready,
-            Err(_) => false,
-        };
-        self.choice().await.ok().filter(|_| can_read)
+    /// The id of who would read formulas now, empty for the models on this machine. `None` when
+    /// nobody can.
+    pub(crate) async fn reader(&self) -> Option<String> {
+        match self.core.asked(Task::Formulas).await {
+            Ok(Some(service)) => Some(service.name),
+            Ok(None) if self.can_look().await => Some(String::new()),
+            _ => None,
+        }
     }
 
     /// Forgets the LaTeX of a held paper, so that who is chosen now reads all of it anew.
@@ -211,8 +212,14 @@ impl Formulas<'_> {
     /// Brings the models onto this machine and returns when they are here, or when
     /// [`Self::stop_fetching`] ended it.
     pub async fn fetch(&self) -> Result<(), CoreError> {
-        let needed = self.needed().await;
-        self.core.ocr_machine().fetch(needed).await?;
+        self.core.ocr_machine().fetch(Fetchable::Formulas).await?;
+        self.core.background_queue().wake();
+        Ok(())
+    }
+
+    /// Like [`Self::fetch`], of the part that [`Self::presence_of_places`] tells of.
+    pub async fn fetch_places(&self) -> Result<(), CoreError> {
+        self.core.ocr_machine().fetch(Fetchable::Places).await?;
         self.core.background_queue().wake();
         Ok(())
     }
@@ -321,7 +328,7 @@ impl Formulas<'_> {
     /// The figures and tables of a page of a held paper. A page that was not searched yet is
     /// searched when the models are on this machine. Without them it has none.
     pub async fn floats(&self, paper_key: &str, page: i32) -> Result<Vec<FloatArea>, CoreError> {
-        if self.presence().await.state == ModelState::Ready {
+        if self.can_look().await {
             self.on_page(paper_key, page).await?;
         }
         let file = self.core.find().file_of(paper_key).await?;
@@ -389,9 +396,9 @@ impl Formulas<'_> {
         areas: Vec<Bounds>,
         asked: Asked,
     ) -> Result<Vec<String>, CoreError> {
-        if let Some((service, model)) = self.core.formula_service().await? {
+        if let Some(service) = self.core.asked(Task::Formulas).await? {
             return self
-                .read_by(&service, &model, paper_key, file, page, areas)
+                .read_by(&service, paper_key, file, page, areas)
                 .await;
         }
         let is_small = |area: &Bounds| (PIXELS / (area.w * area.h)).sqrt() < LEAST_SCALE;
@@ -421,12 +428,14 @@ impl Formulas<'_> {
                     _ => rows.into_iter().map(row).collect(),
                 });
             }
+            let began = Instant::now();
             reader.read(&formulas, asked, run, |at, latex| {
                 let mut left = left.lock().unwrap_or_else(PoisonError::into_inner);
                 left.retain(|area| *area != areas[at]);
                 // Nobody listens any more when the other side has failed.
                 let _ = sender.send((areas[at], latex));
-            })
+            })?;
+            Ok(began.elapsed().checked_div(areas.len() as u32))
         };
         let keeping = async {
             let mut all = Vec::new();
@@ -437,7 +446,11 @@ impl Formulas<'_> {
             Ok(all)
         };
         let reading = self.with_page(paper_key, file, page, asked, read);
-        let ((), all) = tokio::try_join!(reading, keeping)?;
+        let (each, all) = tokio::try_join!(reading, keeping)?;
+        if let Some(each) = each {
+            let machine = self.core.ocr_machine();
+            machine.took(machine.timed_here(Fetchable::Formulas)?, each);
+        }
         Ok(all)
     }
 
@@ -445,7 +458,6 @@ impl Formulas<'_> {
     async fn read_by(
         &self,
         service: &AskedService,
-        model: &str,
         paper_key: &str,
         file: &str,
         page: i32,
@@ -467,7 +479,12 @@ impl Formulas<'_> {
             };
             prints.iter().map(png).collect::<Result<Vec<_>, CoreError>>()
         });
-        let read = service.read_formulas(model, &pictures.await??).await?;
+        let pictures = pictures.await??;
+        let began = Instant::now();
+        let read = service.read_formulas(&pictures).await?;
+        let timed = Timed::of_service(Task::Formulas, service);
+        let each = began.elapsed() / pictures.len() as u32;
+        self.core.ocr_machine().took(timed, each);
         let mut all = Vec::new();
         for (area, latex) in areas.into_iter().zip(read) {
             if let Some(latex) = latex {

@@ -368,6 +368,11 @@ impl From<&HubFile> for ChosenFile {
 
 const PATIENCE: Duration = Duration::from_secs(30);
 
+/// The licence that the page of a repository states.
+pub(super) async fn license_of(repository: &str) -> Result<Option<String>, CoreError> {
+    Ok(Repository::ask(repository).await?.license())
+}
+
 impl Repository {
     async fn ask(name: &str) -> Result<Repository, CoreError> {
         #[derive(Deserialize)]

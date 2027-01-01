@@ -106,7 +106,6 @@ function ShownText({ box, isPointed, metrics, scale, invert, toDocument }: Props
       ref={shown}
       data-overlay
       data-text-box={box.id}
-      title={t("textboxes.hint")}
       className={cn(box.is_formula ? FORMULA_BOX : TEXT_BOX, "group absolute cursor-move select-none rounded-[1px] outline-1 outline-transparent hover:outline-sky-500", isPointed && "outline-2 outline-sky-500")}
       style={{ ...placed(place, box.is_formula, metrics, scale), fontSize: box.size_pt, color: shownColor(box.color, invert) }}
       onContextMenu={(e) => openMenu(e, textBoxMenu(reader, box, t))}

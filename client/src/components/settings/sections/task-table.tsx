@@ -1,0 +1,139 @@
+import type { ReactNode } from "react"
+import { useTranslation } from "react-i18next"
+import { Plus } from "lucide-react"
+import { cn } from "@/lib/utils"
+import { ReadyMark } from "./ready-mark"
+
+/** So many numbers stand between the name and the size in every table, so that its columns are in the same places. */
+const NUMBERS = 3
+const COLUMNS = NUMBERS + 4
+
+const filled = <T,>(cells: T[]) => [...Array<null>(NUMBERS - cells.length).fill(null), ...cells]
+
+interface TableProps {
+  /** The names of the numbers, the same in every language. */
+  numbers: string[]
+  children: ReactNode
+}
+
+export function TaskTable({ numbers, children }: TableProps) {
+  return (
+    <table className="w-full table-fixed border-separate border-spacing-0 rounded-md border text-body">
+      <colgroup>
+        <col className="w-12" />
+        <col />
+        <col span={NUMBERS} className="w-20" />
+        <col className="w-24" />
+        <col className="w-26" />
+      </colgroup>
+      <thead className="text-label text-muted-foreground">
+        <tr className="[&>th]:border-b [&>th]:px-2 [&>th]:py-2 [&>th]:text-right [&>th]:font-normal">
+          <th />
+          <th className="text-left!">Model</th>
+          {filled(numbers).map((number, i) => (
+            <th key={i}>{number}</th>
+          ))}
+          <th>Size</th>
+          <th />
+        </tr>
+      </thead>
+      <tbody className="[&>tr:not(:last-child)>td]:border-b">{children}</tbody>
+    </table>
+  )
+}
+
+interface RowProps {
+  /** All rows of a task are one choice. */
+  group: string
+  name: string
+  license?: string | null
+  isReady: boolean
+  isChosen: boolean
+  isDisabled?: boolean
+  onChoose: () => void
+  numbers: ReactNode[]
+  size?: ReactNode
+  actions?: ReactNode
+  /** What belongs to it, below. */
+  children?: ReactNode
+}
+
+export function TaskRow({ group, name, license, isReady, isChosen, isDisabled, onChoose, numbers, size, actions, children }: RowProps) {
+  const { t } = useTranslation()
+  return (
+    <>
+      <tr
+        className={cn(
+          "[&>td]:px-2 [&>td]:py-2 [&>td]:text-right [&>td]:tabular-nums [&>td:not(:nth-child(2))]:whitespace-nowrap",
+          isChosen && "[&>td]:bg-muted",
+          children && "[&>td]:border-b-0!",
+        )}
+      >
+        <td>
+          <input type="radio" name={group} aria-label={name} checked={isChosen} disabled={isDisabled} onChange={onChoose} className="mx-auto block size-4.5 accent-foreground" />
+        </td>
+        <td className="text-left!">
+          <div className="flex min-h-row-target items-center gap-2">
+            <div className="min-w-0">
+              <div className="truncate font-medium" title={name}>
+                {name}
+              </div>
+              {license && <div className="truncate text-label text-muted-foreground">{license}</div>}
+            </div>
+            {isReady && <ReadyMark label={t("translator.installed")} />}
+          </div>
+        </td>
+        {filled(numbers).map((number, i) => (
+          <td key={i}>{number}</td>
+        ))}
+        <td>{size}</td>
+        <td>
+          <div className="flex justify-end">{actions}</div>
+        </td>
+      </tr>
+      {children && (
+        <tr className={cn(isChosen && "[&>td]:bg-muted")}>
+          <td />
+          <td colSpan={COLUMNS - 1} className="pb-4 pl-2 pr-4 pt-1 [&_textarea]:bg-background">
+            {children}
+          </td>
+        </tr>
+      )}
+    </>
+  )
+}
+
+/** The last row, with what can be added. What is being added stands above the buttons. */
+export function AddRow({ isAdding, children, actions }: { isAdding: boolean; children: ReactNode; actions: ReactNode }) {
+  return (
+    <>
+      {isAdding && (
+        <tr>
+          <td colSpan={COLUMNS}>{children}</td>
+        </tr>
+      )}
+      <tr>
+        <td colSpan={COLUMNS}>
+          <div className="flex gap-1 px-2 py-1.5">{actions}</div>
+        </td>
+      </tr>
+    </>
+  )
+}
+
+export function AddButton({ label, isOpen, onClick }: { label: string; isOpen: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-expanded={isOpen}
+      onClick={onClick}
+      className={cn(
+        "flex h-row-target items-center gap-1.5 rounded-md px-2 text-body text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
+        isOpen && "bg-accent text-foreground",
+      )}
+    >
+      <Plus className="size-5 shrink-0" />
+      {label}
+    </button>
+  )
+}

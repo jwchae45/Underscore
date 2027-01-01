@@ -13,7 +13,6 @@ use underscore_core::marks::{
 use underscore_core::papers::LocalPaper;
 use underscore_core::find::Needle;
 use underscore_core::mcp::{McpCall, Undo, Undone};
-use underscore_core::ocr::ModelState;
 use underscore_core::pdf::text::{printed_lines, text_of_band};
 use underscore_core::undo::RowChange;
 use underscore_core::Core;
@@ -521,7 +520,7 @@ impl Server {
             return Err(format!("`most` goes from 1 to {MAX_PASSAGES}."));
         }
         let core = open(false).await?;
-        if core.meanings().presence().state != ModelState::Ready {
+        if !core.meanings().can_ask().await {
             return Err(
                 "The model that finds passages by meaning is not on this PC. The user can get it \
                  in the settings of Underscore. search_papers works without it."

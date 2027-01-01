@@ -4,7 +4,7 @@ import { Failure } from "@/components/failure"
 import * as api from "@/lib/api"
 import type { LocalModel } from "@/lib/types"
 import { useAppStore } from "@/stores/app-store"
-import { FetchedModel } from "./scans-section"
+import { FetchedModel } from "./fetched-models"
 import { useFetching } from "./use-fetching"
 
 /** The one that the app was made with. Others are added in the settings. */
@@ -29,7 +29,7 @@ export function TranslationModel() {
       {model && (
         <FetchedModel
           name={t("setup.translation")}
-          details={[t("setup.about.translation")]}
+          about={t("setup.about.translation")}
           model={model}
           onFetch={() => void run(fetch)}
           onRemove={() => void run(() => api.modelRemove("translation", false))}

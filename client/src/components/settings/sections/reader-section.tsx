@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { Checkbox } from "@/components/ui/checkbox"
 import { Dropdown } from "@/components/ui/dropdown"
 import { Label } from "@/components/ui/label"
 import * as api from "@/lib/api"
@@ -9,6 +8,7 @@ import type { DraftProps } from "../settings-draft"
 import { InvertField } from "./interface-fields"
 import { PaletteField } from "./palette-field"
 import { Part } from "./part"
+import { SwitchRow } from "./switch-row"
 
 const NOTE_FONT_SIZES = [6, 7, 8, 9, 10, 11, 12, 14, 16, 18]
 
@@ -23,18 +23,10 @@ export function ReaderSection({ draft, edit }: DraftProps) {
 
   return (
     <>
-      <Part title={t("settings.parts.view")}>
+      <div className="space-y-2">
         <InvertField draft={draft} edit={edit} />
-        <div className="flex items-center gap-3">
-          <Checkbox
-            id="main-on-left"
-            label={t("settings.interface.mainOnLeft")}
-            checked={draft.mainOnLeft}
-            onChange={(e) => edit({ mainOnLeft: e.target.checked })}
-          />
-          <Label htmlFor="main-on-left">{t("settings.interface.mainOnLeft")}</Label>
-        </div>
-      </Part>
+        <SwitchRow label={t("settings.interface.mainOnLeft")} isOn={draft.mainOnLeft} onChange={(mainOnLeft) => edit({ mainOnLeft })} />
+      </div>
       <Part title={t("settings.palette.title")}>
         <PaletteField draft={draft} edit={edit} isNamed={false} />
       </Part>

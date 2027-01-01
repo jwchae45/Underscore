@@ -5,7 +5,6 @@
     "close": "Close",
     "ok": "OK",
     "confirm": "Confirm",
-    "notice": "Notice",
     "loading": "Loading…",
     "save": "Save",
     "delete": "Delete",
@@ -49,14 +48,8 @@
     "changed_since": "This was changed again since, so it cannot be undone on its own."
   },
   "keys": {
-    "label": "API key",
-    "placeholder": "Paste a key",
-    "save": "Save key",
-    "clear": "Forget key",
-    "stored": "Key stored",
-    "missing": "No key",
-    "fault": "Keychain unavailable",
-    "clearMessage": "The key is removed from this computer. To use it again, you have to enter it again."
+    "label": "API Key",
+    "stored": "Key stored"
   },
   "nav": {
     "home": "Home",
@@ -99,7 +92,6 @@
     "places_one": "{{count}} place",
     "places_other": "{{count}} places",
     "lastOpened": "Last opened",
-    "tag": "Tag",
     "newTag": "New tag",
     "renameTag": "Rename tag",
     "deleteTag": "Delete tag",
@@ -186,9 +178,9 @@
     "none": "There is no formula in this area."
   },
   "resources": {
-    "limit": "Memory limit for models",
-    "defaultLimit": "Back to the default, {{limit}} GB",
-    "memory": "Memory",
+    "limit": "Memory limit",
+    "defaultLimit": "Default",
+    "memory": "Memory usage",
     "now": "Now",
     "peak": "Peak",
     "chart": "Memory: now {{now}}, peak {{peak}}",
@@ -198,7 +190,7 @@
     "minutesAgo_other": "{{count}} minutes ago",
     "waiting_one": "Goes on when the translation model leaves the memory. {{count}} page left in this paper",
     "waiting_other": "Goes on when the translation model leaves the memory. {{count}} pages left in this paper",
-    "onBattery": "Read papers ahead on battery too",
+    "onBattery": "Background work on battery",
     "reading_one": "{{what}}. {{count}} page of this paper left",
     "reading_other": "{{what}}. {{count}} pages of this paper left",
     "resting_one": "Goes on when plugged in, {{count}} page of this paper left",
@@ -213,24 +205,10 @@
   "scans": {
     "meaning": "Semantic search",
     "fetchAgain": "Fetch the formula model again",
-    "formulas": "Read formulas as LaTeX",
-    "formulasLicense": "Licensed under CC BY-NC-SA 4.0, not for commercial use.",
-    "model": "Model",
-    "english": "English",
-    "korean": "Korean",
-    "perPage": "One page",
-    "size": "Model size",
-    "default": "For new scans",
-    "unknown": "not read",
-    "seconds": "~{{seconds}}s",
-    "gpu": "Read on a GPU",
+    "formulas": "Formulas",
+    "gpu": "Use GPU for scans",
     "noGpu": "There is no GPU to use.",
-    "stop": "Stop fetching",
-    "models": {
-      "tiny": "Fast",
-      "small": "Accurate",
-      "korean": "Korean"
-    }
+    "stop": "Stop fetching"
   },
   "ingest": {
     "several": "Papers that are added together",
@@ -325,7 +303,6 @@
       "no_oa_location_carries_a_pdf_url": "No public PDF address is known."
     },
     "unidentified": "This reference could not be matched to a paper, so it cannot be opened.",
-    "havePdf": "If you have the PDF of this paper, you can open it from there.",
     "openOwn": "Open my own PDF…"
   },
   "extraction": {
@@ -431,26 +408,25 @@
   },
   "settings": {
     "title": "Settings",
-    "saved": "Saved.",
     "categories": {
       "general": "General",
-      "reader": "Reader",
+      "reader": "Viewer",
       "sidebar": "Sidebar",
       "storage": "Storage",
-      "sources": "Paper data",
       "glossary": "Glossary",
       "models": "Local models",
       "performance": "Performance",
       "mcp": "MCP",
       "developer": "Developer tools",
-      "shortcuts": "Shortcuts"
+      "shortcuts": "Shortcuts",
+      "apis": "API"
     },
     "developer": {
-      "showSetup": "Show the first start again"
+      "showSetup": "Show setup again"
     },
     "general": {
       "currentFolder": "Current folder",
-      "chooseAnother": "Move to another folder…",
+      "chooseAnother": "Change folder…",
       "moveHere": "Move here"
     },
     "openalex": {
@@ -458,7 +434,6 @@
       "usd": "Spent by this library today",
       "exhausted": "Budget",
       "exhaustedFor": "exhausted, retry in {{minutes}} min",
-      "baseUrl": "API base URL",
       "left": "Free credit left today",
       "leftOf": "{{left}} of {{daily}}",
       "renewed": "Renewed at"
@@ -494,11 +469,7 @@
     },
     "parts": {
       "about": "About",
-      "view": "View",
       "notes": "Notes and exports"
-    },
-    "models": {
-      "toTranslation": "Open Translation"
     },
     "semanticScholar": {
       "papers": "Papers asked about"
@@ -560,7 +531,7 @@
     "alsoInNotion": "Keep in Notion too"
   },
   "mcp": {
-    "isOn": "Let AI apps use the library",
+    "isOn": "MCP server",
     "days": "Keep the log for",
     "dayUnit": "days",
     "log": "Log",
@@ -657,32 +628,13 @@
     "copy": "Copy the translation"
   },
   "translator": {
-    "apis": "Translation APIs",
-    "llms": "LLM APIs",
-    "own": "Custom endpoint",
-    "default": "Default local model",
     "installed": "Installed",
     "download": "Download",
     "remove": "Delete from this computer",
-    "addModel": "Add a model from Hugging Face",
+    "addModel": "Add model",
     "connected": "Connected",
-    "endpoint": "OpenAI-compatible endpoint",
-    "address": "Base URL",
-    "about": {
-      "deepl": "DeepL may keep text sent with a free key and train on it.",
-      "gemini": "Google may use text sent with a free key, and people may read it.",
-      "endpoint": "Ollama, LM Studio, vLLM, OpenRouter and others"
-    },
-    "sent": "Each translation sends the selected text to {{name}}.",
-    "keys": {
-      "papago_id": "Client ID",
-      "papago_secret": "Client Secret",
-      "endpoint": "API key (optional)"
-    },
-    "model": "Model",
-    "instruction": "Instruction",
-    "reset": "Use the default",
-    "online": "Online"
+    "instruction": "Prompt",
+    "reset": "Use the default"
   },
   "textboxes": {
     "add": "Add a text box",
@@ -692,7 +644,6 @@
     "text": "Text",
     "size": "Size of the text",
     "plain": "Black",
-    "hint": "Click to edit, drag to move",
     "red": "Red",
     "yellow": "Yellow",
     "green": "Green",
@@ -702,23 +653,19 @@
   "models": {
     "repository": "Part of a name on Hugging Face",
     "look": "Look",
-    "license": "licence {{name}}",
-    "noLicense": "no licence named",
     "page": "See it on Hugging Face",
-    "use": "Use",
-    "inUse": "In use",
     "now": "Memory now",
     "peak": "Most since the start",
     "no": "Not in memory",
     "yes": "In memory",
     "working": "In use",
-    "files": "files of {{size}}",
+    "files": "{{size}}",
     "free": "Take out of memory",
     "load": "Load into memory",
     "kinds": {
-      "scans": "Reading scans",
+      "scans": "Scans",
       "meanings": "Semantic search",
-      "formulas": "Reading formulas",
+      "formulas": "Formulas",
       "translation": "Translation"
     }
   },
@@ -800,18 +747,26 @@
     "file": "File of the glossary"
   },
   "shortcuts": {
-    "settings": "Open the settings",
-    "find": "Find in the paper",
-    "back": "Back to where you read",
-    "ahead": "Ahead again",
+    "settings": "Settings",
+    "find": "Find",
+    "back": "Back",
+    "ahead": "Forward",
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",
-    "zoomReset": "Zoom to 100%",
+    "zoomReset": "Actual size",
     "undo": "Undo",
     "redo": "Redo",
     "nextTab": "Next tab",
     "previousTab": "Previous tab",
     "closeTab": "Close tab",
-    "drop": "Put down the tool or selection, close a window"
+    "drop": "Cancel"
+  },
+  "apis": {
+    "add": "Add API",
+    "remove": "Delete API",
+    "put": "Add",
+    "kind": "Type",
+    "name": "Name",
+    "compatible": "OpenAI compatible"
   }
 }

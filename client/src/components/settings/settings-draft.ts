@@ -11,7 +11,6 @@ import { useZoomStore } from "@/stores/zoom-store"
 
 /** What the sections edit. */
 export interface SettingsDraft {
-  openalexBaseUrl: string
   palette: Palette
   sidebarTools: SidebarTool[]
   paperInverted: boolean
@@ -31,7 +30,6 @@ export interface DraftProps {
 export function draftOf(settings: Settings): SettingsDraft {
   const { theme, zoomLevel, mainOnLeft } = loadPrefs()
   return {
-    openalexBaseUrl: settings.openalex_base_url,
     palette: settings.palette,
     sidebarTools: sidebarTools(settings),
     paperInverted: isPaperInverted(settings),
@@ -46,7 +44,6 @@ export function draftOf(settings: Settings): SettingsDraft {
 
 function patchOf(draft: SettingsDraft): SettingsPatch {
   return {
-    openalex_base_url: draft.openalexBaseUrl,
     palette: draft.palette,
     widget_order: sidebarSetting(draft.sidebarTools),
     paper_rendering: paperRenderingSetting(draft.paperInverted),

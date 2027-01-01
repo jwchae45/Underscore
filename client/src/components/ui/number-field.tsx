@@ -41,7 +41,7 @@ export function NumberField({ id, label, unit, step, value, onStore, isNamed = t
         onKeyDown={(e) => e.key === "Enter" && store()}
         className="w-28 text-right tabular-nums"
       />
-      <span className="w-8 text-muted-foreground">{unit}</span>
+      <span className="w-6 text-right text-muted-foreground">{unit}</span>
     </div>
   )
 }

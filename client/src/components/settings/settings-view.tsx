@@ -4,9 +4,9 @@ import {
   Cpu,
   FileText,
   Gauge,
-  GraduationCap,
   HardDrive,
   Keyboard,
+  KeyRound,
   PanelRight,
   Plug,
   Settings2,
@@ -27,32 +27,46 @@ import { useAppDialogStore } from "@/stores/app-dialog-store"
 import { useAppStore, useSettings, type SettingsSection } from "@/stores/app-store"
 import { useStoredDraft, type DraftProps } from "./settings-draft"
 import { DeveloperSection } from "./sections/developer-section"
+import { ApisSection } from "./sections/apis-section"
 import { GeneralSection } from "./sections/general-section"
 import { ModelsSection } from "./sections/models-section"
 import { PerformanceSection } from "./sections/performance-section"
 import { ReaderSection } from "./sections/reader-section"
 import { ShortcutsSection } from "./sections/shortcuts-section"
 import { SidebarSection } from "./sections/sidebar-section"
-import { SourcesSection } from "./sections/sources-section"
 import { StorageSection } from "./sections/storage-section"
 
 /**
  * One that is eager is read while another is shown, so that it does not grow under the eyes when it is chosen. The others
  * ask the network, or are hardly ever chosen.
  */
-const SECTIONS: { id: SettingsSection; icon: LucideIcon; isEager?: true }[] = [
-  { id: "general", icon: Settings2, isEager: true },
-  { id: "reader", icon: FileText, isEager: true },
-  { id: "sidebar", icon: PanelRight, isEager: true },
-  { id: "storage", icon: HardDrive },
-  { id: "sources", icon: GraduationCap },
-  { id: "glossary", icon: TermsIcon },
-  { id: "models", icon: Cpu, isEager: true },
-  { id: "performance", icon: Gauge, isEager: true },
-  { id: "mcp", icon: Plug, isEager: true },
-  { id: "shortcuts", icon: Keyboard, isEager: true },
-  { id: "developer", icon: Wrench },
+interface Section {
+  id: SettingsSection
+  icon: LucideIcon
+  isEager?: true
+}
+
+/** With a space between the groups. */
+const GROUPS: Section[][] = [
+  [
+    { id: "general", icon: Settings2, isEager: true },
+    { id: "performance", icon: Gauge, isEager: true },
+    { id: "shortcuts", icon: Keyboard, isEager: true },
+  ],
+  [
+    { id: "reader", icon: FileText, isEager: true },
+    { id: "sidebar", icon: PanelRight, isEager: true },
+    { id: "glossary", icon: TermsIcon },
+    { id: "storage", icon: HardDrive },
+  ],
+  [
+    { id: "models", icon: Cpu, isEager: true },
+    { id: "apis", icon: KeyRound, isEager: true },
+    { id: "mcp", icon: Plug, isEager: true },
+    { id: "developer", icon: Wrench },
+  ],
 ]
+const SECTIONS = GROUPS.flat()
 
 interface ContentProps extends DraftProps {
   id: SettingsSection
@@ -70,8 +84,8 @@ const Content = memo(function Content({ id, draft, edit, onMoving }: ContentProp
       return <SidebarSection draft={draft} edit={edit} />
     case "storage":
       return <StorageSection onMoving={onMoving} />
-    case "sources":
-      return <SourcesSection draft={draft} edit={edit} />
+    case "apis":
+      return <ApisSection />
     case "glossary":
       return <GlossaryPanel />
     case "models":
@@ -122,35 +136,39 @@ export function SettingsView({ section }: { section: SettingsSection }) {
         role="dialog"
         aria-modal
         aria-label={t("settings.title")}
-        className="flex h-full max-h-180 w-full max-w-5xl overflow-hidden rounded-2xl border bg-background shadow-2xl"
+        className="flex h-full max-h-180 w-full max-w-6xl overflow-hidden rounded-2xl border bg-background shadow-2xl"
       >
         <aside className="flex w-60 shrink-0 flex-col border-r bg-muted/30">
           <h1 className="mb-2 mt-6 flex h-target items-center px-5 text-title">{t("settings.title")}</h1>
           <nav className="thin-scroll flex-1 overflow-y-auto pb-3 pl-2 pr-[calc(--spacing(2)-var(--scrollbar-size))]">
-            {SECTIONS.filter(({ id }) => id !== "developer" || id === section).map(({ id, icon: Icon }) => (
-              <button
-                key={id}
-                type="button"
-                aria-current={id === section || undefined}
-                disabled={isMoving}
-                onClick={() => openSettings(id)}
-                className={cn(
-                  "flex h-row-target w-full items-center gap-3 rounded-md px-3 text-left text-body outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
-                  id === section
-                    ? "bg-foreground/12 font-medium text-foreground"
-                    : "text-muted-foreground hover:bg-accent hover:text-foreground",
-                )}
-              >
-                <Icon className="size-icon shrink-0" />
-                <span className="truncate">{t(`settings.categories.${id}`)}</span>
-              </button>
+            {GROUPS.map((group, i) => (
+              <div key={i} className="not-first:mt-4">
+                {group.filter(({ id }) => id !== "developer" || id === section).map(({ id, icon: Icon }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-current={id === section || undefined}
+                    disabled={isMoving}
+                    onClick={() => openSettings(id)}
+                    className={cn(
+                      "flex h-row-target w-full items-center gap-3 rounded-md px-3 text-left text-body outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
+                      id === section
+                        ? "bg-foreground/12 font-medium text-foreground"
+                        : "text-muted-foreground hover:bg-accent hover:text-foreground",
+                    )}
+                  >
+                    <Icon className="size-icon shrink-0" />
+                    <span className="truncate">{t(`settings.categories.${id}`)}</span>
+                  </button>
+                ))}
+              </div>
             ))}
           </nav>
         </aside>
         <div className="flex min-w-0 flex-1 flex-col">
           {SECTIONS.filter(({ id, isEager }) => id === section || isEager || seen.has(id)).map(({ id }) => (
             <div key={id} hidden={id !== section} className="thin-scroll flex-1 overflow-y-auto py-6 pl-8 pr-[calc(--spacing(8)-var(--scrollbar-size))]">
-              <div className="mx-auto max-w-2xl space-y-6">
+              <div className="mx-auto max-w-4xl space-y-6">
                 <div className="flex items-center justify-between">
                   <h2 className="text-title">{t(`settings.categories.${id}`)}</h2>
                   <Button

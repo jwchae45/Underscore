@@ -2,7 +2,6 @@ import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { ZoomInIcon, ZoomOutIcon } from "@/lib/icons"
 import { Button } from "@/components/ui/button"
-import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Segmented } from "@/components/ui/segmented"
@@ -12,6 +11,7 @@ import { isImeComposing } from "@/lib/keyboard"
 import { applyTheme, type AppTheme } from "@/lib/theme"
 import { MAX_ZOOM_LEVEL, MIN_ZOOM_LEVEL, ZOOM_STEP, clampZoomLevel, roundZoomLevel } from "@/stores/zoom-store"
 import type { DraftProps } from "../settings-draft"
+import { SwitchRow } from "./switch-row"
 
 /** `isBeside` puts the name before a short control, as in a list of settings, and not above it. */
 interface Placed {
@@ -68,17 +68,7 @@ export function ZoomField({ draft, edit, isBeside }: DraftProps & Placed) {
 
 export function InvertField({ draft, edit }: DraftProps) {
   const { t } = useTranslation()
-  return (
-    <div className="flex items-center gap-3">
-      <Checkbox
-        id="paper-inverted"
-        label={t("reader.invert")}
-        checked={draft.paperInverted}
-        onChange={(e) => edit({ paperInverted: e.target.checked })}
-      />
-      <Label htmlFor="paper-inverted">{t("reader.invert")}</Label>
-    </div>
-  )
+  return <SwitchRow label={t("reader.invert")} isOn={draft.paperInverted} onChange={(paperInverted) => edit({ paperInverted })} />
 }
 
 /** Percents, with or without the sign, as the nearest level allowed. Null when they are no number above 0. */

@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Dropdown } from "@/components/ui/dropdown"
 import { ModelButton } from "@/components/model-button"
-import { MeaningModel } from "@/components/settings/sections/scans-section"
+import { MeaningModel } from "@/components/settings/sections/fetched-models"
 import { UpdateButton } from "@/components/update-button"
 import { IconButton } from "@/components/ui/icon-button"
 import { personName } from "@/lib/format"
@@ -18,7 +18,7 @@ import { useSteady } from "@/hooks/use-steady"
 import { cn } from "@/lib/utils"
 import { useAppDialog } from "@/stores/app-dialog-store"
 import { isPending, useAddingStore } from "@/stores/adding-store"
-import { isFormulaModelStale, useAppStore } from "@/stores/app-store"
+import { isFormulaModelStale, useAppStore, useCanAsk } from "@/stores/app-store"
 import { ClosePassages, FoundPapers, useLibrarySearch } from "./found-papers"
 import { ProjectList } from "./project-list"
 import { COLUMNS, LINE, STATUSES, type RowActions, type SelectHow } from "./project-row"
@@ -68,7 +68,7 @@ export function HomeScreen() {
   const [isAscending, setAscending] = useState(() => loadPrefs().isOrderAscending)
   const [status, setStatus] = useState<ProjectStatus | null>(null)
   const [typed, setTyped] = useState("")
-  const canAsk = useAppStore((s) => s.meaningModel?.state === "ready")
+  const canAsk = useCanAsk()
   const [isAsking, setAsking] = useState(false)
   /** What is looked for by its meaning, in place of the names and the text. */
   const question = canAsk && isAsking ? typed.trim() : ""

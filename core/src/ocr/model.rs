@@ -220,6 +220,11 @@ impl From<&&ModelFile> for Wanted {
 }
 
 impl ModelFile {
+    /// On Hugging Face.
+    pub fn repository(&self) -> &'static str {
+        self.source.0
+    }
+
     /// The name of a model, another one for each version of it.
     pub fn id(&self) -> String {
         let (repository, revision, path) = self.source;

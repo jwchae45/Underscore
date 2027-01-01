@@ -13,16 +13,14 @@ import { BrowserIcon } from "@/lib/icons"
 import type { ModelChoice, ModelOffers } from "@/lib/types"
 
 interface Props {
-  /** The one that was chosen last. */
-  chosen: ModelChoice | null
   isBusy: boolean
   onChoose: (choice: ModelChoice) => void
 }
 
 /** Takes a model of the user's choice from Hugging Face. */
-export function ModelPicker({ chosen, isBusy, onChoose }: Props) {
+export function ModelPicker({ isBusy, onChoose }: Props) {
   const { t } = useTranslation()
-  const [typed, setTyped] = useState(chosen?.repository ?? "")
+  const [typed, setTyped] = useState("")
   const [offers, setOffers] = useState<ModelOffers | null>(null)
   const [isLooking, setLooking] = useState(false)
   const [error, setError] = useState<unknown>(null)
@@ -44,7 +42,7 @@ export function ModelPicker({ chosen, isBusy, onChoose }: Props) {
   }
 
   return (
-    <div className="space-y-3 border-t px-3 py-3">
+    <div className="space-y-3 bg-muted/50 p-4 [&_input]:bg-background [&_ul]:bg-background">
       <form
         className="flex gap-2"
         onSubmit={(e) => {
@@ -78,27 +76,24 @@ export function ModelPicker({ chosen, isBusy, onChoose }: Props) {
         <div className="space-y-1.5">
           <div className="flex items-center gap-1 text-label text-muted-foreground">
             <span className="min-w-0 flex-1 truncate">
-              {offers.repository}, {offers.license ? t("models.license", { name: offers.license }) : t("models.noLicense")}
+              {[offers.repository, offers.license].filter(Boolean).join(", ")}
             </span>
             <IconButton size="row" label={t("models.page")} onClick={() => void openUrl(`https://huggingface.co/${offers.repository}`).catch(setError)}>
               <BrowserIcon />
             </IconButton>
           </div>
           <ul className="thin-scroll max-h-60 divide-y overflow-y-auto rounded-md border">
-            {offers.models.map(({ file, bytes }) => {
-              const isChosen = chosen?.repository === offers.repository && chosen.file === file
-              return (
+            {offers.models.map(({ file, bytes }) => (
                 <li key={file} className="flex items-center gap-3 px-3 py-1.5">
                   <span className="min-w-0 flex-1 truncate" title={file}>
                     {file}
                   </span>
                   <span className="shrink-0 tabular-nums text-muted-foreground">{megabytes(bytes)}</span>
-                  <Button size="sm" variant="outline" disabled={isBusy || isChosen} onClick={() => onChoose({ repository: offers.repository, file })}>
-                    {t(isChosen ? "models.inUse" : "models.use")}
+                  <Button size="sm" variant="outline" disabled={isBusy} onClick={() => onChoose({ repository: offers.repository, file })}>
+                    {t("apis.put")}
                   </Button>
                 </li>
-              )
-            })}
+            ))}
           </ul>
         </div>
       )}

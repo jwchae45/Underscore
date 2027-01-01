@@ -99,7 +99,7 @@ export function NotionSetup({ workspaces, hasDatabase, onDone }: Props) {
           </Button>
         </div>
         <div className="flex gap-2">
-          <Input id="notion-token" type="password" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} placeholder={t("keys.placeholder")} disabled={isBusy} />
+          <Input id="notion-token" type="password" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} disabled={isBusy} />
           <Button type="submit" disabled={isBusy || !token.trim()}>
             {t("notion.connect")}
           </Button>

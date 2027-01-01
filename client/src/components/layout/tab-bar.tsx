@@ -28,6 +28,7 @@ export function TabBar({ project }: { project: Project }) {
   const identifying = useAppStore((s) => s.identifying)
   const ocrModels = useAppStore((s) => s.ocrModels)
   const refreshOcrModels = useAppStore((s) => s.refreshOcrModels)
+  const modelsAbout = useAppStore((s) => s.modelsAbout)
   const reader = useReader()
   const isScan = useReaderStore((s) => s.scanned.length > 0)
   useEffect(() => {
@@ -150,7 +151,7 @@ export function TabBar({ project }: { project: Project }) {
             .filter(({ state }) => state === "ready")
             .map(({ model }) => ({
               kind: "action" as const,
-              label: t("menu.readAgain", { model: t(`scans.models.${model}`) }),
+              label: t("menu.readAgain", { model: modelsAbout?.[model].name ?? "" }),
               icon: ScanText,
               run: () => reader.getState().readScanAgain(model),
             }))

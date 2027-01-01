@@ -2,6 +2,7 @@
 
 pub mod address;
 pub mod ai_apps;
+pub mod apis;
 pub mod arxiv;
 pub mod background;
 pub mod credentials;

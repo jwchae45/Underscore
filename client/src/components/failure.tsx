@@ -12,7 +12,7 @@ interface Props {
 
 const ABOUT_A_KEY = ["credential", "no_key", "no_service_key", "key_rejected"]
 
-export function Failure({ error, keySection = "sources", className }: Props) {
+export function Failure({ error, keySection = "apis", className }: Props) {
   const { t } = useTranslation()
   const openSettings = useAppStore((s) => s.openSettings)
   const code = errorCode(error)

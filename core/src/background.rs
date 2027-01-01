@@ -1,8 +1,9 @@
 //! Reads the papers of the projects without being asked, so that they are read when they are opened.
 
+use crate::apis::Task;
 use crate::error::{CoreError, ErrorDto};
 use crate::facade::Core;
-use crate::ocr::{in_background, FormulaChoice, ModelState};
+use crate::ocr::in_background;
 use crate::turn::Turn;
 use serde::Serialize;
 use starship_battery::{Manager, State};
@@ -29,14 +30,14 @@ pub enum Reading {
     Formulas,
 }
 
-/// The models on this machine that papers are read with, besides the one for scans.
+/// The models that papers are read with, besides the one for scans.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Models {
     /// Whether formulas can be looked for.
     places: bool,
-    /// Who reads them.
-    formulas: Option<FormulaChoice>,
-    /// The name of the one in use.
+    /// Who reads them, empty for the models on this machine.
+    formulas: Option<String>,
+    /// The name of the one that finds passages.
     meanings: Option<String>,
 }
 
@@ -214,12 +215,9 @@ impl Background<'_> {
 
     async fn models(&self) -> Models {
         Models {
-            places: self.core.formulas().presence().await.state == ModelState::Ready,
+            places: self.core.formulas().can_look().await,
             formulas: self.core.formulas().reader().await,
-            meanings: match self.core.meanings().presence().state {
-                ModelState::Ready => self.core.meanings().model().ok(),
-                _ => None,
-            },
+            meanings: self.core.meanings().reader().await,
         }
     }
 
@@ -282,9 +280,16 @@ impl Background<'_> {
                 }
             });
             let read = read.await;
-            let by_service = models.formulas.as_ref().is_some_and(|f| f.service.is_some());
+            let task = match kind {
+                Reading::Formulas => Some(Task::Formulas),
+                Reading::Meanings => Some(Task::Meanings),
+                _ => None,
+            };
             // What a service refuses for one page it refuses for the next.
-            let is_refused = read.is_err() && kind == Reading::Formulas && by_service;
+            let is_refused = match task.filter(|_| read.is_err()) {
+                Some(task) => matches!(self.core.apis().used(task).await, Ok(Some(_))),
+                None => false,
+            };
             tell(read.err());
             left.retain(|one| *one != (kind, page) && !(is_refused && one.0 == kind));
             let is_first = matches!(self.next().await, Ok(Some(first)) if first == paper_key);

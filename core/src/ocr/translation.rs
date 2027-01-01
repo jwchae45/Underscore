@@ -1,14 +1,15 @@
 //! Translates English text of a paper into Korean, with the words of a list for its terms.
 
+use super::about::Timed;
 use super::chosen::{require_known, How, Purpose};
 use super::engine::{
     environment, failed, nothing_kept, numbers_of, open, open_graph, Threads, PAST,
 };
 use super::model::{Fetchable, Folders, TRANSLATION, TRANSLATION_TOKENS, TRANSLATION_WEIGHTS};
 use super::scored::{with_scored_from, SCORED_FROM};
-use super::service::TranslationChoice;
 use super::table::Table;
 use super::{return_freed_memory, ModelKind, Presence};
+use crate::apis::Task;
 use crate::error::CoreError;
 use crate::facade::Core;
 use crate::vocabulary::Word;
@@ -18,7 +19,8 @@ use serde::Serialize;
 use std::borrow::Cow;
 use std::ops::Range;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, LazyLock};
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
+use std::time::Instant;
 use tokenizers::{DecodeOptions, EncodeOptions, Tokenizer};
 
 /// More are hardly faster.
@@ -119,9 +121,8 @@ impl Translations<'_> {
     /// it is not on this machine.
     /// With a service there is nothing to load, and it fails with `NoServiceKey` without a key.
     pub async fn start(&self) -> Result<(), CoreError> {
-        let choice = self.choice().await?;
-        match choice.service {
-            Some(service) => self.core.asked_service(service, &choice).map(drop),
+        match self.core.asked(Task::Translation).await? {
+            Some(_) => Ok(()),
             None => self.with_model(|_| Ok(())).await,
         }
     }
@@ -156,14 +157,18 @@ impl Translations<'_> {
             tell(Translated::Term(term.clone()));
         }
         let goes_on = move || asked.load(Ordering::SeqCst) == own;
-        let choice = self.choice().await?;
-        if let Some(service) = choice.service {
-            let asked = self.core.asked_service(service, &choice)?;
-            return asked
-                .translate(&text, &places, &choice, &goes_on, &tell)
+        if let Some(service) = self.core.asked(Task::Translation).await? {
+            let instruction = self.core.translation_instruction().await?;
+            let timed = Timed::of_service(Task::Translation, &service);
+            let tell = timing(self.core.clone(), timed, Instant::now(), tell);
+            return service
+                .translate(&text, &places, &instruction, &goes_on, &tell)
                 .await;
         }
+        let core = self.core.clone();
+        let timed = core.ocr_machine().timed_here(Fetchable::Translation)?;
         self.with_model(move |model| {
+            let tell = timing(core, timed, Instant::now(), tell);
             let translated = model.translate(&text, &terms, &goes_on, &tell)?;
             Ok(translated.is_some())
         })
@@ -181,19 +186,6 @@ impl Translations<'_> {
             &text,
             &self.core.vocabulary().words()?,
         )))
-    }
-
-    pub async fn choice(&self) -> Result<TranslationChoice, CoreError> {
-        self.core.translation_choice().await
-    }
-
-    /// An empty model or instruction is that of the app again. Gives what is chosen now.
-    pub async fn choose(&self, choice: TranslationChoice) -> Result<TranslationChoice, CoreError> {
-        let chosen = self.core.choose_translation(choice).await?;
-        if chosen.service.is_some() {
-            self.end().await;
-        }
-        Ok(chosen)
     }
 
     fn kept(&self) -> &Kept {
@@ -219,6 +211,24 @@ impl Translations<'_> {
         let (done, room) = done.await.map_err(failed)?;
         machine.after_use(ModelKind::Translation, room);
         done
+    }
+}
+
+/// Keeps how long the first words of a translation took.
+fn timing(
+    core: Core,
+    timed: Timed,
+    began: Instant,
+    tell: impl Fn(Translated) + Send + Sync + 'static,
+) -> impl Fn(Translated) + Send + Sync + 'static {
+    let timed = Mutex::new(Some(timed));
+    move |told| {
+        let is_first = matches!(&told, Translated::Text { text } if !text.is_empty());
+        let mut timed = timed.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(timed) = timed.take_if(|_| is_first) {
+            core.ocr_machine().began_after(timed, began.elapsed());
+        }
+        tell(told);
     }
 }
 
@@ -347,38 +357,40 @@ impl Translator {
         if self.only_translates {
             return text.to_owned();
         }
-        // The model was published with both wordings. With the English one it gives the terms back in
-        // place of the text more often.
-        let (reference, means, end, task) = if self.is_own {
-            (
-                "参考下面的翻译：\n",
-                "翻译成",
-                "",
-                "将以下文本翻译为韩语，注意只需要输出翻译后的结果，不要额外解释：\n\n",
-            )
-        } else {
-            (
-                "Reference the following translations:\n",
-                "translates to",
-                "\n",
-                "Translate the following text into Korean. Note that you must ONLY output the \
-                 translated result without any additional explanation:\n\n",
-            )
+        // A reading in the place of the English would be written down, and misspelled.
+        let korean = |term: &Term| match term.stays {
+            true => term.english.clone(),
+            false => term.korean.clone(),
         };
-        let mut question = String::new();
-        if !terms.is_empty() {
-            question.push_str(reference);
-            for term in terms {
-                // A reading in the place of the English would be written down, and misspelled.
-                let korean = match term.stays {
-                    true => &term.english,
-                    false => &term.korean,
+        let list = |means: &str| -> String {
+            let line = |term: &Term| format!("{} {means} {}\n", term.english, korean(term));
+            terms.iter().map(line).collect()
+        };
+        match (self.is_own, terms.is_empty()) {
+            (true, true) => format!(
+                "将以下文本翻译为韩语，注意只需要输出翻译后的结果，不要额外解释：\n\n{text}"
+            ),
+            // The model was published with a wording for terms too. With that it at times gives the
+            // list back before the text, or in its place. This is the one for what is known about a
+            // text.
+            (true, false) => format!(
+                "【背景信息】\n{}\n请结合背景信息将以下文本翻译为韩语。\n\n【待翻译文本】\n{text}",
+                list("翻译成")
+            ),
+            (false, _) => {
+                let reference = match terms.is_empty() {
+                    true => String::new(),
+                    false => format!(
+                        "Reference the following translations:\n{}\n",
+                        list("translates to")
+                    ),
                 };
-                question.push_str(&format!("{} {means} {korean}\n", term.english));
+                format!(
+                    "{reference}Translate the following text into Korean. Note that you must ONLY \
+                     output the translated result without any additional explanation:\n\n{text}"
+                )
             }
-            question.push_str(end);
         }
-        question + task + text
     }
 
     /// `None` when it was stopped.
@@ -390,34 +402,8 @@ impl Translator {
         tell: &impl Fn(Translated),
     ) -> Result<Option<()>, CoreError> {
         let question = self.question(text, terms);
-        let Some(answer) = self.answer(&question, terms, goes_on, tell)? else {
-            return Ok(None);
-        };
-        // The model at times gives the terms back in place of the text. An answer without them is
-        // then longer, unless the text is no more than a term itself.
-        if !terms.is_empty() && has_only_terms(&answer, terms) && !has_only_terms(text, terms) {
-            let question = self.question(text, &[]);
-            let Some(other) = self.answer(&question, terms, goes_on, tell)? else {
-                return Ok(None);
-            };
-            let count = |text: &str| text.split_whitespace().count();
-            if count(&other) <= count(&answer) {
-                tell(Translated::Text { text: answer });
-            }
-        }
-        Ok(Some(()))
-    }
-
-    /// Tells the answer as far as it is written. `None` when it was stopped.
-    fn answer(
-        &mut self,
-        question: &str,
-        terms: &[Term],
-        goes_on: &impl Fn() -> bool,
-        tell: &impl Fn(Translated),
-    ) -> Result<Option<String>, CoreError> {
         let mut written = self.nothing()?;
-        let mut next = self.read(&mut written, &self.asked(question), goes_on)?;
+        let mut next = self.read(&mut written, &self.asked(&question), goes_on)?;
         let mut answer = Vec::new();
         while let Some(token) = next {
             let is_end = self.ends.contains(&token) || answer.len() == LONGEST;
@@ -425,15 +411,14 @@ impl Translator {
                 answer.push(token);
             }
             let text = self.text(&answer)?;
-            let text = in_english(text.trim(), terms, is_end);
-            let text = with_particles(&text, terms, is_end);
-            if is_end {
-                tell(Translated::Text { text: text.clone() });
-                return Ok(Some(text));
-            }
             // A letter can take several tokens.
-            if !text.ends_with(char::REPLACEMENT_CHARACTER) {
+            if is_end || !text.ends_with(char::REPLACEMENT_CHARACTER) {
+                let text = in_english(text.trim(), terms, is_end);
+                let text = with_particles(&text, terms, is_end);
                 tell(Translated::Text { text });
+            }
+            if is_end {
+                return Ok(Some(()));
             }
             next = self.run(&mut written, &[token], true, goes_on)?;
         }
@@ -526,19 +511,6 @@ impl Translator {
         }
         Ok(next)
     }
-}
-
-/// Whether a text is made of terms alone.
-fn has_only_terms(text: &str, terms: &[Term]) -> bool {
-    let parts_of = |text: &str| parts(&words_of(text)).into_iter().map(|(_, part)| part);
-    let given: Vec<String> = terms
-        .iter()
-        .flat_map(|term| match term.stays {
-            true => parts_of(&term.english),
-            false => parts_of(&term.korean),
-        })
-        .collect();
-    parts_of(text).all(|part| given.contains(&part))
 }
 
 /// Puts the terms that stay English in the place of their reading, which the model writes at times.

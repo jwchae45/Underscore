@@ -5,8 +5,9 @@ import { Failure } from "@/components/failure"
 import { draftOf, storeDraft, type DraftProps } from "@/components/settings/settings-draft"
 import { InvertField, ThemeField, ZoomField } from "@/components/settings/sections/interface-fields"
 import { PaletteField } from "@/components/settings/sections/palette-field"
-import { FormulaModel, MeaningModel, ScanModels } from "@/components/settings/sections/scans-section"
+import { FormulaModel, MeaningModel } from "@/components/settings/sections/fetched-models"
 import { PapersFolderSection } from "@/components/settings/sections/papers-folder-section"
+import { TaskModels } from "@/components/settings/sections/task-models"
 import { TranslationModel } from "@/components/settings/sections/translation-model"
 import { Button } from "@/components/ui/button"
 import * as api from "@/lib/api"
@@ -123,7 +124,7 @@ function Models() {
           {t("setup.scans")}
         </summary>
         <div className="pt-3">
-          <ScanModels />
+          <TaskModels task="scans" isLocalOnly />
         </div>
       </details>
     </div>

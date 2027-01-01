@@ -17,7 +17,7 @@ export function ModelsWidget() {
   const { resources, look } = useResources()
   const isTranslating = useTranslationStore((s) => s.isOn)
   const toggleTranslation = useTranslationStore((s) => s.toggle)
-  const isTranslatedHere = useAppStore((s) => s.translationChoice?.service === null)
+  const isTranslatedHere = useAppStore((s) => s.taskChoices.translation === null)
   const [error, setError] = useState<unknown>(null)
 
   async function run(work: () => Promise<void>) {

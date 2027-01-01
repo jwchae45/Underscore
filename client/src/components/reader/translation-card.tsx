@@ -26,7 +26,7 @@ export function TranslationCard({ paperKey, metrics, scale, scroller }: Props) {
   const korean = useTranslationStore((s) => s.korean)
   const error = useTranslationStore((s) => s.error)
   const close = useTranslationStore((s) => s.close)
-  const service = useAppStore((s) => s.translationChoice?.service ?? null)
+  const isPapago = useAppStore((s) => s.apis.some(({ id, kind }) => id === s.taskChoices.translation && kind === "papago"))
   if (!place) return null
   const at = inColumn(metrics.pages[place.page - 1], place.area)
   return (
@@ -40,7 +40,7 @@ export function TranslationCard({ paperKey, metrics, scale, scroller }: Props) {
     >
       <div className="flex items-start gap-1">
         <div className="thin-scroll max-h-80 min-w-0 flex-1 overflow-y-auto py-1.5 leading-relaxed">
-          {error !== null ? <Failure error={error} keySection="models" /> : korean || <Loader2 className="size-icon animate-spin text-muted-foreground" />}
+          {error !== null ? <Failure error={error} /> : korean || <Loader2 className="size-icon animate-spin text-muted-foreground" />}
         </div>
         <CopyButton label={t("translation.copy")} text={korean} />
         <IconButton size="row" label={t("common.close")} onClick={close}>
@@ -48,7 +48,7 @@ export function TranslationCard({ paperKey, metrics, scale, scroller }: Props) {
         </IconButton>
       </div>
       {/* Naver asks for its name and a link wherever a translation of Papago is shown. */}
-      {service === "papago" && (
+      {isPapago && (
         <button type="button" onClick={() => void openUrl("https://papago.naver.com")} className="mt-2 text-label text-muted-foreground underline-offset-2 hover:underline">
           Papago
         </button>

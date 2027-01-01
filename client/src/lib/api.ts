@@ -191,12 +191,22 @@ export const translationStart = () => call<void>("translation_start")
 export const translationEnd = () => call<void>("translation_end")
 export const translationStop = () => call<void>("translation_stop")
 
-export const translationChoice = () => call<T.TranslationChoice>("translation_choice")
-/** An empty model or instruction is that of the app again. */
-export const translationChoose = (choice: T.TranslationChoice) => call<T.TranslationChoice>("translation_choose", { choice })
-export const serviceKeyStatus = (key: T.ServiceKey) => call<T.KeyStatus>("service_key_status", { key })
-export const setServiceKey = (key: T.ServiceKey, value: string) => call<void>("set_service_key", { key, value })
-export const clearServiceKey = (key: T.ServiceKey) => call<void>("clear_service_key", { key })
+export const apis = () => call<T.Api[]>("apis")
+export const apiPut = (api: T.ApiDraft, keys: T.ApiKeys) => call<T.Api>("api_put", { api, keys })
+/** A task that used it goes back to this computer. */
+export const apiRemove = (id: string) => call<void>("api_remove", { id })
+/** The names of the models that a service tells. Without a key that of the stored API is taken. */
+export const apiModels = (kind: T.ApiKind, base_url: string | null, key: string | null, id: string | null) =>
+  call<string[]>("api_models", { kind, base_url, key, id })
+/** The id of an API, or null for this computer. */
+export const taskChoice = (task: T.Task) => call<string | null>("task_choice", { task })
+export const taskChoose = (task: T.Task, api_id: string | null) => call<void>("task_choose", { task, api_id })
+export const translationInstruction = () => call<string>("translation_instruction")
+/** An empty text is that of the app again. */
+export const setTranslationInstruction = (text: string) => call<string>("set_translation_instruction", { text })
+export const modelsAbout = () => call<Record<T.ModelId, T.ModelAbout>>("models_about")
+export const modelTimes = () => call<T.ModelTime[]>("model_times")
+
 
 /** The terms that stand on a page, in the order of its text. */
 export const pageTerms = (paperKey: string, page: number) => call<T.Term[]>("page_terms", { paper_key: paperKey, page })
@@ -225,10 +235,6 @@ export const meaningRemove = () => call<void>("meaning_remove")
 export const meaningAsk = (question: string, paper_key: string | null, most: number) =>
   call<T.Answers>("meaning_ask", { question, paper_key, most })
 export const formulaModel = () => call<T.Presence>("formula_model")
-/** Returns when the models are here or when their fetching was stopped. */
-export const formulaChoice = () => call<T.FormulaChoice>("formula_choice")
-/** An empty model is that of the app again. */
-export const formulaChoose = (choice: T.FormulaChoice) => call<T.FormulaChoice>("formula_choose", { choice })
 /** Has all formulas of a paper read anew by who is chosen now. */
 export const formulaReadAgain = (paperKey: string) => call<void>("formula_read_again", { paper_key: paperKey })
 export const formulaFetch = () => call<void>("formula_fetch")
@@ -330,7 +336,6 @@ export const venuesCalled = (typed: string) => call<T.FoundVenue[]>("venues_call
 export const paperAt = (address: string) => call<T.FoundPaper>("paper_at", { address })
 export const isAddress = (text: string) => call<boolean>("is_address", { text })
 export const worksTitledSo = (typed: string) => call<T.CalledWork[]>("works_titled_so", { typed })
-export const modelsAt = (endpoint: string) => call<string[]>("models_at", { endpoint })
 export const modelRepositories = (text: string) => call<string[]>("model_repositories", { text })
 export const arxivFetch = (arxiv_id: string) => call<T.LocalPaper>("arxiv_fetch", { arxiv_id })
 export const openalexResolveReferences = (paper_key: string) =>

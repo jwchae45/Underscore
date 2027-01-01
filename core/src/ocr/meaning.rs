@@ -1,11 +1,13 @@
 //! Finds passages of the papers by what they mean.
 
+use super::about::Timed;
 use super::behind;
 use super::chosen::{require_known, How, Pooling, Purpose};
 use super::engine::{environment, failed, nothing_kept, numbers_of, open, Threads, PAST};
 use super::model::{Fetchable, Folders, MEANING, MEANING_TOKENS, MEANING_WEIGHTS};
 use super::pieces::Pieces;
-use super::{ModelKind, Presence};
+use super::{ModelKind, ModelState, Presence};
+use crate::apis::Task;
 use crate::error::CoreError;
 use crate::facade::Core;
 use crate::geometry::Bounds;
@@ -15,11 +17,14 @@ use serde::Serialize;
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::Instant;
 use tokenizers::{EncodeOptions, Tokenizer};
 
 /// About the most tokens of a passage. A PDF does not tell where a paragraph ends, so passages are
 /// whole lines without regard to it.
 const PASSAGE: usize = 128;
+/// The same in words, for a service that does not tell its tokens.
+const PASSAGE_IN_WORDS: usize = 96;
 /// How the model was taught to tell a question from what may answer it.
 const QUESTION: &str = "task: search result | query: ";
 const ANSWER: &str = "title: none | text: ";
@@ -114,7 +119,40 @@ impl Meanings<'_> {
     }
 
     /// The name of the model whose vectors count.
-    pub(crate) fn model(&self) -> Result<String, CoreError> {
+    async fn model(&self) -> Result<String, CoreError> {
+        match self.core.apis().used(Task::Meanings).await? {
+            Some(api) => Ok(api.model_name()),
+            None => self.model_here(),
+        }
+    }
+
+    /// The name of the model whose vectors count, `None` when it cannot be asked now.
+    pub(crate) async fn reader(&self) -> Option<String> {
+        match self.core.asked(Task::Meanings).await {
+            Ok(Some(service)) => Some(service.name),
+            Ok(None) if self.presence().state == ModelState::Ready => self.model_here().ok(),
+            _ => None,
+        }
+    }
+
+    /// Whether [`Self::ask`] has a model to ask.
+    pub async fn can_ask(&self) -> bool {
+        self.reader().await.is_some()
+    }
+
+    /// How many numbers a vector of a model has, `None` when it has read nothing.
+    pub(crate) async fn length_of(&self, model: &str) -> Result<Option<i64>, CoreError> {
+        let length = sqlx::query_scalar(
+            "SELECT length(vectors) / json_array_length(passages) FROM meanings \
+             WHERE model = ? AND passages <> '[]' LIMIT 1",
+        );
+        let length = length.bind(model);
+        Ok(length
+            .fetch_optional(self.core.library()?.store.pool())
+            .await?)
+    }
+
+    fn model_here(&self) -> Result<String, CoreError> {
         let folders = &self.core.ocr_machine().folders;
         let chosen = folders.chosen(Fetchable::Meanings)?;
         Ok(chosen.map_or_else(|| MEANING.id(), |chosen| chosen.id()))
@@ -134,7 +172,7 @@ impl Meanings<'_> {
         let read: Vec<i32> =
             sqlx::query_scalar("SELECT page FROM meanings WHERE file = ? AND model = ?")
                 .bind(&file)
-                .bind(self.model()?)
+                .bind(self.model().await?)
                 .fetch_all(self.core.library()?.store.pool())
                 .await?;
         let pages = 1..=self.core.find().pages(paper_key).await?.len() as i32;
@@ -149,19 +187,46 @@ impl Meanings<'_> {
         let Some(text) = text.cloned() else {
             return Err(CoreError::InvalidInput(format!("there is no page {page}")));
         };
-        let divided = text.clone();
-        let model = self.model()?;
-        let passages = self.with_model(move |r| r.divide(&divided)).await?;
+        let model = self.model().await?;
         let mut vectors: Vec<u8> = Vec::new();
-        // One at a time, so that a question comes in between.
-        for &lines in &passages {
-            let answer = text_of(&text, lines);
-            let vector = self
-                .with_model(move |r| r.vector(&r.answer(&answer)))
-                .await?;
-            vectors.extend(shortened(&vector));
-        }
-        if self.model()? != model {
+        let machine = self.core.ocr_machine();
+        let began = Instant::now();
+        let passages = match self.core.asked(Task::Meanings).await? {
+            Some(service) => {
+                let words = |line: &str| Ok(line.split_whitespace().count());
+                let passages = divide(&text, PASSAGE_IN_WORDS, words)?;
+                let texts = passages.iter().map(|lines| text_of(&text, *lines));
+                let texts: Vec<String> = texts.collect();
+                for vector in service.vectors(&texts).await? {
+                    vectors.extend(shortened(&vector));
+                }
+                if !passages.is_empty() {
+                    let timed = Timed::of_service(Task::Meanings, &service);
+                    machine.took(timed, began.elapsed());
+                }
+                passages
+            }
+            None => {
+                let divided = text.clone();
+                let passages = self.with_model(move |r| r.divide(&divided)).await?;
+                // After the model was loaded.
+                let began = Instant::now();
+                // One at a time, so that a question comes in between.
+                for &lines in &passages {
+                    let answer = text_of(&text, lines);
+                    let vector = self
+                        .with_model(move |r| r.vector(&r.answer(&answer)))
+                        .await?;
+                    vectors.extend(shortened(&vector));
+                }
+                if !passages.is_empty() {
+                    let timed = machine.timed_here(Fetchable::Meanings)?;
+                    machine.took(timed, began.elapsed());
+                }
+                passages
+            }
+        };
+        if self.model().await? != model {
             return Ok(());
         }
         let mut tx = self.core.library()?.store.begin().await?;
@@ -207,10 +272,14 @@ impl Meanings<'_> {
             None => find.held_files().await?,
         };
         let asked = question.trim().to_owned();
-        let model = self.model()?;
-        let asked = self
-            .with_model(move |reader| reader.vector(&reader.question(&asked)))
-            .await?;
+        let model = self.model().await?;
+        let asked = match self.core.asked(Task::Meanings).await? {
+            Some(service) => service.vectors(&[asked]).await?.remove(0),
+            None => {
+                self.with_model(move |reader| reader.vector(&reader.question(&asked)))
+                    .await?
+            }
+        };
         let mut held: HashMap<String, (String, Option<String>)> = HashMap::new();
         for (file, paper_key, title) in files {
             held.entry(file).or_insert((paper_key, title));
@@ -267,7 +336,7 @@ impl Meanings<'_> {
         machine.require(Fetchable::Meanings)?;
         let (mut loaded, room) = machine.take(Fetchable::Meanings, &machine.meanings).await;
         let folders = machine.folders.clone();
-        let model = self.model()?;
+        let model = self.model_here()?;
         let done = behind::run(move || {
             // Another process may have chosen another one.
             *loaded = loaded.take().filter(|loaded| loaded.reader.id == model);
@@ -291,6 +360,36 @@ impl Meanings<'_> {
 fn text_of(page: &str, (first, last): Lines) -> String {
     let lines = page.split('\n').skip(first).take(last + 1 - first);
     lines.collect::<Vec<_>>().join(" ")
+}
+
+/// Into passages of about the same length, as a short rest at the end of a page, such as its foot,
+/// would be close to every question.
+fn divide(
+    page: &str,
+    most: usize,
+    length_of: impl Fn(&str) -> Result<usize, CoreError>,
+) -> Result<Vec<Lines>, CoreError> {
+    let mut lengths = Vec::new();
+    for (at, line) in page.split('\n').enumerate() {
+        let length = length_of(line)?;
+        if !line.trim().is_empty() {
+            lengths.push((at, length));
+        }
+    }
+    let all: usize = lengths.iter().map(|(_, length)| length).sum();
+    let count = all.div_ceil(most).max(1);
+    let mut passages: Vec<(usize, Lines)> = Vec::new();
+    let mut before = 0;
+    for (at, length) in lengths {
+        // The passage that the middle of the line falls into.
+        let passage = (2 * before + length) * count / (2 * all).max(1);
+        before += length;
+        match passages.last_mut() {
+            Some((last, lines)) if *last == passage => lines.1 = at,
+            _ => passages.push((passage, (at, at))),
+        }
+    }
+    Ok(passages.into_iter().map(|(_, lines)| lines).collect())
 }
 
 /// A vector with a byte for each number, which finds the same passages. The length says nothing.
@@ -437,30 +536,8 @@ impl Reader {
         format!("{}{text}", self.answer)
     }
 
-    /// Into passages of about the same length, as a short rest at the end of a page, such as its
-    /// foot, would be close to every question.
     fn divide(&self, page: &str) -> Result<Vec<Lines>, CoreError> {
-        let mut lengths = Vec::new();
-        for (at, line) in page.split('\n').enumerate() {
-            let length = self.tokens.of(line)?.len();
-            if !line.trim().is_empty() {
-                lengths.push((at, length));
-            }
-        }
-        let all: usize = lengths.iter().map(|(_, length)| length).sum();
-        let count = all.div_ceil(PASSAGE).max(1);
-        let mut passages: Vec<(usize, Lines)> = Vec::new();
-        let mut before = 0;
-        for (at, length) in lengths {
-            // The passage that the middle of the line falls into.
-            let passage = (2 * before + length) * count / (2 * all).max(1);
-            before += length;
-            match passages.last_mut() {
-                Some((last, lines)) if *last == passage => lines.1 = at,
-                _ => passages.push((passage, (at, at))),
-            }
-        }
-        Ok(passages.into_iter().map(|(_, lines)| lines).collect())
+        divide(page, PASSAGE, |line| Ok(self.tokens.of(line)?.len()))
     }
 
     fn vector(&mut self, text: &str) -> Result<Vec<f32>, CoreError> {

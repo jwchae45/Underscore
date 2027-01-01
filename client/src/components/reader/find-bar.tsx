@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next"
 import { ChevronDown, ChevronUp, Lightbulb, Search, Sigma, X } from "lucide-react"
 import { Failure } from "@/components/failure"
 import { ModelButton } from "@/components/model-button"
-import { MeaningModel } from "@/components/settings/sections/scans-section"
+import { MeaningModel } from "@/components/settings/sections/fetched-models"
 import { IconButton } from "@/components/ui/icon-button"
 import * as api from "@/lib/api"
 import { hasLatex } from "@/lib/formulas"
@@ -11,7 +11,7 @@ import { isImeComposing } from "@/lib/keyboard"
 import { shortcutOf } from "@/lib/shortcuts"
 import type { Passage } from "@/lib/types"
 import { cn } from "@/lib/utils"
-import { useAppStore } from "@/stores/app-store"
+import { useAppStore, useCanAsk } from "@/stores/app-store"
 import { usePane, usePaneStore, useReader, useReaderStore, type Matches } from "@/stores/reader-store"
 import { union } from "./viewer-geometry"
 
@@ -57,7 +57,7 @@ export function FindBar() {
   const [kind, setKind] = useState<Matches["kind"]>(asked?.passage ? "meaning" : "text")
   const isLatex = kind === "latex"
   const isMeaning = kind === "meaning"
-  const canAsk = useAppStore((s) => s.meaningModel?.state === "ready")
+  const canAsk = useCanAsk()
   /** Not all pages of the paper are read for their meaning yet. */
   const [isUnread, setUnread] = useState(false)
   const formulas = useReaderStore((s) => s.formulas)

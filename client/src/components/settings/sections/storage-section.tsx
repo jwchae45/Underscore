@@ -1,11 +1,10 @@
-import { useEffect, useId, useState, type ReactNode } from "react"
+import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { openUrl } from "@tauri-apps/plugin-opener"
 import { Failure } from "@/components/failure"
 import { BackupBar } from "@/components/storage/backup-bar"
 import { PaperSizes } from "@/components/storage/paper-sizes"
 import { Button } from "@/components/ui/button"
-import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
 import { NumberField } from "@/components/ui/number-field"
 import * as api from "@/lib/api"
@@ -17,34 +16,9 @@ import { NotionSetup } from "./notion-setup"
 import { PapersFolderSection } from "./papers-folder-section"
 import { Part } from "./part"
 import { Rows } from "./rows"
+import { SwitchRow } from "./switch-row"
 
 const BYTES_PER_GB = 1e9
-
-interface OptionProps {
-  label: string
-  isOn: boolean
-  onChange: (isOn: boolean) => void
-  /** At the end of the line, while it is on. */
-  value?: ReactNode
-  /** What there is to set while it is on. */
-  children?: ReactNode
-}
-
-function Option({ label, isOn, onChange, value, children }: OptionProps) {
-  const id = useId()
-  return (
-    <div className="space-y-4">
-      <div className="flex min-h-target items-center gap-3">
-        <Checkbox id={id} label={label} checked={isOn} onChange={(e) => onChange(e.target.checked)} />
-        <Label htmlFor={id} className="flex-1">
-          {label}
-        </Label>
-        {isOn && value}
-      </div>
-      {isOn && children && <div className="space-y-4 pl-7.5">{children}</div>}
-    </div>
-  )
-}
 
 /** The folder of the papers, what of them is in Notion too, and how much stays here then. Every change counts at once. */
 export function StorageSection({ onMoving }: { onMoving: (isMoving: boolean) => void }) {
@@ -99,11 +73,11 @@ export function StorageSection({ onMoving }: { onMoving: (isMoving: boolean) => 
         <Rows rows={[[t("storage.papersHere"), t("storage.papersAndSize", { count: state.papers_here, size: megabytes(state.bytes_here) })]]} />
       </Part>
       <Part title={t("storage.notion")}>
-        <Option label={t("storage.keepAll")} isOn={storage.primary === "notion" || connecting === "all"} onChange={keepAll}>
+        <SwitchRow label={t("storage.keepAll")} isOn={storage.primary === "notion" || connecting === "all"} onChange={keepAll}>
           {connecting === "all" ? (
             setup
           ) : (
-            <Option
+            <SwitchRow
               label={t("storage.limit")}
               isOn={storage.is_limited}
               onChange={(is_limited) => void change({ is_limited })}
@@ -120,10 +94,10 @@ export function StorageSection({ onMoving }: { onMoving: (isMoving: boolean) => 
               }
             >
               <NumberField id="storage-often" label={t("storage.often")} unit={t("storage.paperUnit")} step={1} value={storage.often} onStore={(often) => void change({ often: Math.round(often) })} />
-              <Option label={t("storage.onlyKept")} isOn={storage.removes_only_kept} onChange={(removes_only_kept) => void change({ removes_only_kept })} />
-            </Option>
+              <SwitchRow label={t("storage.onlyKept")} isOn={storage.removes_only_kept} onChange={(removes_only_kept) => void change({ removes_only_kept })} />
+            </SwitchRow>
           )}
-        </Option>
+        </SwitchRow>
         {connection && (
           <>
             <Rows
