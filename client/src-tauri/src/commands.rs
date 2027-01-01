@@ -25,7 +25,7 @@ use underscore_core::background::BackgroundState;
 use underscore_core::ai_apps::{AiApp, AiApps};
 use underscore_core::mcp::{McpCall, McpChoice};
 use underscore_core::ocr::{
-    Answers, CorrectedWords, FloatArea, Formula, Gpu, LocalModel, ModelChoice, ModelKind, ModelView, OcrChoice, OcrModel, Offers, PageArea, PageFormulas, Presence, Purpose, ResourceState, ScannedPage, ServiceKey, Term, Translated, TranslationChoice,
+    Answers, CorrectedWords, FloatArea, Formula, FormulaChoice, Gpu, LocalModel, ModelChoice, ModelKind, ModelView, OcrChoice, OcrModel, Offers, PageArea, PageFormulas, Presence, Purpose, ResourceState, ScannedPage, ServiceKey, Term, Translated, TranslationChoice,
 };
 use underscore_core::arxiv::FoundPaper;
 use underscore_core::semantic_scholar::SemanticScholarUse;
@@ -835,7 +835,25 @@ pub async fn meaning_ask(
 
 #[tauri::command(rename_all = "snake_case")]
 pub async fn formula_model(state: State<'_, AppState>) -> Cmd<Presence> {
-    Ok(state.core.formulas().presence())
+    Ok(state.core.formulas().presence().await)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn formula_choice(state: State<'_, AppState>) -> Cmd<FormulaChoice> {
+    Ok(state.core.formulas().choice().await?)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn formula_choose(
+    state: State<'_, AppState>,
+    choice: FormulaChoice,
+) -> Cmd<FormulaChoice> {
+    Ok(state.core.formulas().choose(choice).await?)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn formula_read_again(state: State<'_, AppState>, paper_key: String) -> Cmd<()> {
+    Ok(state.core.formulas().read_again(&paper_key).await?)
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -1642,6 +1660,9 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         meaning_remove,
         meaning_ask,
         formula_model,
+        formula_choice,
+        formula_choose,
+        formula_read_again,
         formula_fetch,
         formula_stop_fetching,
         formula_remove,

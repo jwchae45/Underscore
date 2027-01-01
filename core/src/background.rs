@@ -2,7 +2,7 @@
 
 use crate::error::{CoreError, ErrorDto};
 use crate::facade::Core;
-use crate::ocr::{in_background, ModelState};
+use crate::ocr::{in_background, FormulaChoice, ModelState};
 use crate::turn::Turn;
 use serde::Serialize;
 use starship_battery::{Manager, State};
@@ -32,7 +32,10 @@ pub enum Reading {
 /// The models on this machine that papers are read with, besides the one for scans.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Models {
-    formulas: bool,
+    /// Whether formulas can be looked for.
+    places: bool,
+    /// Who reads them.
+    formulas: Option<FormulaChoice>,
     /// The name of the one in use.
     meanings: Option<String>,
 }
@@ -209,9 +212,10 @@ impl Background<'_> {
             .unwrap_or(false)
     }
 
-    fn models(&self) -> Models {
+    async fn models(&self) -> Models {
         Models {
-            formulas: self.core.formulas().presence().state == ModelState::Ready,
+            places: self.core.formulas().presence().await.state == ModelState::Ready,
+            formulas: self.core.formulas().reader().await,
             meanings: match self.core.meanings().presence().state {
                 ModelState::Ready => self.core.meanings().model().ok(),
                 _ => None,
@@ -229,7 +233,7 @@ impl Background<'_> {
         )
         .fetch_all(library.store.pool())
         .await?;
-        let models = self.models();
+        let models = self.models().await;
         let known = self.core.background_queue().known();
         let looked_at = known.looked_at.iter().map(|(paper_key, _)| paper_key);
         let mut papers = looked_at.cloned().chain(used);
@@ -239,7 +243,7 @@ impl Background<'_> {
     /// Reads what is left of a paper, until there is another one to be read before it.
     async fn read(&self, paper_key: &str, goes_on: &impl Fn() -> bool, tell: &impl Fn(PageRead)) {
         let queue = self.core.background_queue();
-        let models = self.models();
+        let models = self.models().await;
         let changes = {
             let mut known = queue.known();
             known.done.remove(paper_key);
@@ -267,7 +271,8 @@ impl Background<'_> {
                     Reading::Places => {
                         let formulas = self.core.formulas();
                         let found = formulas.on_page_in_background(paper_key, page).await?;
-                        if found.iter().any(|formula| formula.latex.is_none()) {
+                        let is_read = found.iter().all(|formula| formula.latex.is_some());
+                        if models.formulas.is_some() && !is_read {
                             left.push((Reading::Formulas, page));
                         }
                         Ok(())
@@ -277,10 +282,13 @@ impl Background<'_> {
                 }
             });
             let read = read.await;
+            let by_service = models.formulas.as_ref().is_some_and(|f| f.service.is_some());
+            // What a service refuses for one page it refuses for the next.
+            let is_refused = read.is_err() && kind == Reading::Formulas && by_service;
             tell(read.err());
-            left.retain(|one| *one != (kind, page));
+            left.retain(|one| *one != (kind, page) && !(is_refused && one.0 == kind));
             let is_first = matches!(self.next().await, Ok(Some(first)) if first == paper_key);
-            let is_same = self.models() == models;
+            let is_same = self.models().await == models;
             if !is_first || !is_same || !goes_on() || self.is_saving_energy().await {
                 return;
             }
@@ -305,14 +313,14 @@ impl Background<'_> {
             let unread = self.core.meanings().unread(paper_key).await?;
             left.extend(unread.into_iter().map(|page| (Reading::Meanings, page)));
         }
-        if models.formulas {
+        if models.places {
             let searched = self.core.formulas().pages(paper_key).await?;
             let pages = 1..=self.core.find().pages(paper_key).await?.len() as i32;
             let unsearched = pages.filter(|page| !searched.iter().any(|s| s.page == *page));
             left.extend(unsearched.map(|page| (Reading::Places, page)));
-            let unread = searched
-                .iter()
-                .filter(|s| s.formulas.iter().any(|f| f.latex.is_none()));
+            let unread = searched.iter().filter(|s| {
+                models.formulas.is_some() && s.formulas.iter().any(|f| f.latex.is_none())
+            });
             left.extend(unread.map(|s| (Reading::Formulas, s.page)));
         }
         Ok(left)

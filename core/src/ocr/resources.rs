@@ -48,7 +48,7 @@ impl ModelKind {
         match model {
             Fetchable::Print(_) => ModelKind::Scans,
             Fetchable::Meanings => ModelKind::Meanings,
-            Fetchable::Formulas => ModelKind::Formulas,
+            Fetchable::Formulas | Fetchable::Places => ModelKind::Formulas,
             Fetchable::Translation => ModelKind::Translation,
         }
     }
@@ -104,6 +104,10 @@ impl Resources<'_> {
     pub fn state(&self) -> Result<ResourceState, CoreError> {
         let machine = self.core.ocr_machine();
         let print = Fetchable::Print(self.core.ocr().choice()?.model);
+        let formulas = match machine.folders.has(Fetchable::Formulas) {
+            true => Fetchable::Formulas,
+            false => Fetchable::Places,
+        };
         let models = [
             (ModelKind::Scans, print, machine.state(ModelKind::Scans)),
             (
@@ -113,7 +117,7 @@ impl Resources<'_> {
             ),
             (
                 ModelKind::Formulas,
-                Fetchable::Formulas,
+                formulas,
                 machine.state(ModelKind::Formulas),
             ),
             (

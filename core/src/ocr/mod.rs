@@ -46,7 +46,7 @@ pub(crate) use resources::in_background;
 pub use resources::{
     InMemory, MemoryUse, ModelInMemory, ModelKind, ResourceState, Resources,
 };
-pub use service::{Service, ServiceKey, TranslationChoice};
+pub use service::{FormulaChoice, Service, ServiceKey, TranslationChoice};
 pub use translation::{listed_words, Term, Translated, Translations};
 
 /// A printed line as it was read, in points from the top left of its page.

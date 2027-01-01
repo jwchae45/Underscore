@@ -226,6 +226,11 @@ export const meaningAsk = (question: string, paper_key: string | null, most: num
   call<T.Answers>("meaning_ask", { question, paper_key, most })
 export const formulaModel = () => call<T.Presence>("formula_model")
 /** Returns when the models are here or when their fetching was stopped. */
+export const formulaChoice = () => call<T.FormulaChoice>("formula_choice")
+/** An empty model is that of the app again. */
+export const formulaChoose = (choice: T.FormulaChoice) => call<T.FormulaChoice>("formula_choose", { choice })
+/** Has all formulas of a paper read anew by who is chosen now. */
+export const formulaReadAgain = (paperKey: string) => call<void>("formula_read_again", { paper_key: paperKey })
 export const formulaFetch = () => call<void>("formula_fetch")
 export const formulaStopFetching = () => call<void>("formula_stop_fetching")
 export const formulaRemove = () => call<void>("formula_remove")

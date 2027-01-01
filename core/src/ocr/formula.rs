@@ -7,15 +7,16 @@ use super::model::{
     Fetchable, Folders, FORMULA_PICTURE, FORMULA_PLACES, FORMULA_TEXT, FORMULA_TOKENS,
 };
 use super::resize::{resize, CATMULL_ROM, TRIANGLE};
-use super::{
-    around, Machine, ModelKind, ModelState, Presence,
-};
+use super::service::{Asked as AskedService, FormulaChoice};
+use super::{around, Machine, ModelKind, ModelState, Presence};
 use crate::error::{io_at, CoreError};
 use crate::facade::Core;
 use crate::geometry::Bounds;
 use crate::pdf::text::Letter;
+use base64::engine::general_purpose::STANDARD;
+use base64::Engine;
 use image::imageops::crop_imm;
-use image::{GrayImage, ImageBuffer, Luma};
+use image::{GrayImage, ImageBuffer, ImageFormat, Luma};
 use imageproc::distance_transform::Norm;
 use imageproc::map::map_colors;
 use imageproc::morphology::dilate;
@@ -24,6 +25,7 @@ use ort::session::{RunOptions, Session};
 use ort::value::{DynValue, Tensor};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use std::io::Cursor;
 use std::ops::Range;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -145,20 +147,79 @@ impl Machine {
 }
 
 impl Formulas<'_> {
-    pub fn presence(&self) -> Presence {
-        self.core.ocr_machine().presence(Fetchable::Formulas)
+    /// Of the models that are needed on this machine, which are fewer when a service reads.
+    pub async fn presence(&self) -> Presence {
+        self.core.ocr_machine().presence(self.needed().await)
+    }
+
+    async fn needed(&self) -> Fetchable {
+        // Without a library nothing was chosen.
+        match self.choice().await {
+            Ok(choice) if choice.service.is_some() => Fetchable::Places,
+            _ => Fetchable::Formulas,
+        }
+    }
+
+    pub async fn choice(&self) -> Result<FormulaChoice, CoreError> {
+        self.core.formula_choice().await
+    }
+
+    /// Who reads the formulas that were not read yet, of all papers. An empty model is that of the
+    /// app again. Gives what is chosen now.
+    pub async fn choose(&self, choice: FormulaChoice) -> Result<FormulaChoice, CoreError> {
+        self.core.choose_formula(choice).await?;
+        self.core.background_queue().wake();
+        self.choice().await
+    }
+
+    /// Who would read formulas now, `None` when nobody can.
+    pub(crate) async fn reader(&self) -> Option<FormulaChoice> {
+        let can_read = match self.core.formula_service().await {
+            Ok(Some(_)) => true,
+            Ok(None) => self.presence().await.state == ModelState::Ready,
+            Err(_) => false,
+        };
+        self.choice().await.ok().filter(|_| can_read)
+    }
+
+    /// Forgets the LaTeX of a held paper, so that who is chosen now reads all of it anew.
+    pub async fn read_again(&self, paper_key: &str) -> Result<(), CoreError> {
+        let file = self.core.find().file_of(paper_key).await?;
+        let mut tx = self.core.library()?.store.begin().await?;
+        let kept: Vec<(i32, String)> =
+            sqlx::query_as("SELECT page, found FROM formulas WHERE file = ?")
+                .bind(&file)
+                .fetch_all(&mut *tx)
+                .await?;
+        for (page, found) in kept {
+            let mut formulas: Vec<Formula> = serde_json::from_str(&found)?;
+            for formula in &mut formulas {
+                formula.latex = None;
+            }
+            sqlx::query("UPDATE formulas SET found = ? WHERE file = ? AND page = ?")
+                .bind(serde_json::to_string(&formulas)?)
+                .bind(&file)
+                .bind(page)
+                .execute(&mut *tx)
+                .await?;
+        }
+        tx.commit().await?;
+        self.core.background_queue().again(paper_key);
+        Ok(())
     }
 
     /// Brings the models onto this machine and returns when they are here, or when
     /// [`Self::stop_fetching`] ended it.
     pub async fn fetch(&self) -> Result<(), CoreError> {
-        self.core.ocr_machine().fetch(Fetchable::Formulas).await?;
+        let needed = self.needed().await;
+        self.core.ocr_machine().fetch(needed).await?;
         self.core.background_queue().wake();
         Ok(())
     }
 
     pub fn stop_fetching(&self) {
         self.core.ocr_machine().stop_fetching(Fetchable::Formulas);
+        self.core.ocr_machine().stop_fetching(Fetchable::Places);
     }
 
     /// Takes the models off this machine. What they have read stays.
@@ -260,7 +321,7 @@ impl Formulas<'_> {
     /// The figures and tables of a page of a held paper. A page that was not searched yet is
     /// searched when the models are on this machine. Without them it has none.
     pub async fn floats(&self, paper_key: &str, page: i32) -> Result<Vec<FloatArea>, CoreError> {
-        if self.presence().state == ModelState::Ready {
+        if self.presence().await.state == ModelState::Ready {
             self.on_page(paper_key, page).await?;
         }
         let file = self.core.find().file_of(paper_key).await?;
@@ -328,6 +389,11 @@ impl Formulas<'_> {
         areas: Vec<Bounds>,
         asked: Asked,
     ) -> Result<Vec<String>, CoreError> {
+        if let Some((service, model)) = self.core.formula_service().await? {
+            return self
+                .read_by(&service, &model, paper_key, file, page, areas)
+                .await;
+        }
         let is_small = |area: &Bounds| (PIXELS / (area.w * area.h)).sqrt() < LEAST_SCALE;
         let letters = match areas.iter().any(is_small) {
             true => self.core.pdf().letters(paper_key, page).await?,
@@ -372,6 +438,43 @@ impl Formulas<'_> {
         };
         let reading = self.with_page(paper_key, file, page, asked, read);
         let ((), all) = tokio::try_join!(reading, keeping)?;
+        Ok(all)
+    }
+
+    /// Like [`Self::read_areas`], by a service, which gets all of them in one request.
+    async fn read_by(
+        &self,
+        service: &AskedService,
+        model: &str,
+        paper_key: &str,
+        file: &str,
+        page: i32,
+        areas: Vec<Bounds>,
+    ) -> Result<Vec<String>, CoreError> {
+        if areas.is_empty() {
+            return Ok(Vec::new());
+        }
+        let (picture, scale) = self.core.pdf().shades(paper_key, page).await?;
+        let prints = areas.clone();
+        let pictures = behind::run(move || {
+            let png = |area: &Bounds| {
+                let mut png = Cursor::new(Vec::new());
+                let print = own_print(&picture, *area, scale)?.picture;
+                print
+                    .write_to(&mut png, ImageFormat::Png)
+                    .map_err(failed)?;
+                Ok(STANDARD.encode(png.into_inner()))
+            };
+            prints.iter().map(png).collect::<Result<Vec<_>, CoreError>>()
+        });
+        let read = service.read_formulas(model, &pictures.await??).await?;
+        let mut all = Vec::new();
+        for (area, latex) in areas.into_iter().zip(read) {
+            if let Some(latex) = latex {
+                self.keep(file, page, area, &latex).await?;
+                all.push(latex);
+            }
+        }
         Ok(all)
     }
 
@@ -431,7 +534,8 @@ impl Formulas<'_> {
             + 'static,
     ) -> Result<T, CoreError> {
         let machine = self.core.ocr_machine();
-        machine.require(Fetchable::Formulas)?;
+        let needed = self.needed().await;
+        machine.require(needed)?;
         // Before the options of a run, which are made by the library that this loads.
         environment(&machine.folders)?;
         loop {
@@ -449,7 +553,7 @@ impl Formulas<'_> {
             }
             let (own, task) = (work.clone(), task.clone());
             let done = self
-                .with_models(paper_key, file, page, move |reader, picture, scale| {
+                .with_models(needed, paper_key, file, page, move |reader, picture, scale| {
                     task(reader, picture, scale, &own.run)
                 })
                 .await;
@@ -461,13 +565,14 @@ impl Formulas<'_> {
 
     async fn with_models<T: Send + 'static>(
         &self,
+        needed: Fetchable,
         paper_key: &str,
         file: &str,
         page: i32,
         work: impl FnOnce(&mut Reader, &GrayImage, f64) -> Result<T, CoreError> + Send + 'static,
     ) -> Result<T, CoreError> {
         let machine = self.core.ocr_machine();
-        let (mut loaded, room) = machine.take(Fetchable::Formulas, &machine.formulas).await;
+        let (mut loaded, room) = machine.take(needed, &machine.formulas).await;
         let shown = loaded.as_mut().and_then(|loaded| loaded.shown.take());
         let shown = match shown.filter(|shown| shown.file == file && shown.page == page) {
             Some(shown) => shown,
@@ -484,10 +589,17 @@ impl Formulas<'_> {
         let folders = machine.folders.clone();
         let done = behind::run(move || {
             let work = || {
+                // Somebody else may have been chosen to read since.
+                let is_same = |one: &mut Loaded| {
+                    one.reader.writer.is_some() == (needed == Fetchable::Formulas)
+                };
+                if !loaded.as_mut().is_some_and(is_same) {
+                    *loaded = None;
+                }
                 let loaded = match &mut *loaded {
                     Some(loaded) => loaded,
                     empty => empty.insert(Loaded {
-                        reader: Reader::open(&folders)?,
+                        reader: Reader::open(&folders, needed)?,
                         shown: None,
                     }),
                 };
@@ -702,6 +814,11 @@ struct Print {
 
 struct Reader {
     places: Session,
+    /// `None` when a service reads.
+    writer: Option<Writer>,
+}
+
+struct Writer {
     picture: Session,
     /// Two, as each writes one formula at a time.
     text: [Session; 2],
@@ -709,16 +826,21 @@ struct Reader {
 }
 
 impl Reader {
-    fn open(folders: &Folders) -> Result<Reader, CoreError> {
+    fn open(folders: &Folders, needed: Fetchable) -> Result<Reader, CoreError> {
         let environment = environment(folders)?;
         let open = |file, threads| open(environment, &folders.find(file)?, None, threads);
         // The steps of the writing are so small that more threads take longer for them.
         let text = || open(&FORMULA_TEXT, Threads::Some(1));
+        let writer = || {
+            Ok::<_, CoreError>(Writer {
+                picture: open(&FORMULA_PICTURE, Threads::Behind)?,
+                text: [text()?, text()?],
+                tokens: tokens(&folders.find(&FORMULA_TOKENS)?)?,
+            })
+        };
         Ok(Reader {
             places: open(&FORMULA_PLACES, Threads::Behind)?,
-            picture: open(&FORMULA_PICTURE, Threads::Behind)?,
-            text: [text()?, text()?],
-            tokens: tokens(&folders.find(&FORMULA_TOKENS)?)?,
+            writer: (needed == Fetchable::Formulas).then(writer).transpose()?,
         })
     }
 
@@ -787,7 +909,10 @@ impl Reader {
             .iter()
             .map(|rows| Mutex::new(vec![None; rows.len()]))
             .collect();
-        let (seer, tokens) = (Mutex::new(&mut self.picture), &self.tokens);
+        let Some(writer) = &mut self.writer else {
+            return Err(failed("the model that reads formulas is not open"));
+        };
+        let (seer, tokens) = (Mutex::new(&mut writer.picture), &writer.tokens);
         let work = |writer: &mut Session| -> Result<(), CoreError> {
             loop {
                 let row = next.lock().unwrap_or_else(PoisonError::into_inner).next();
@@ -814,7 +939,7 @@ impl Reader {
                 }
             }
         };
-        let [first, second] = &mut self.text;
+        let [first, second] = &mut writer.text;
         if formulas.iter().map(Vec::len).sum::<usize>() < 2 {
             return work(first);
         }

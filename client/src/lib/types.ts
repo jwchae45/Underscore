@@ -543,6 +543,11 @@ export type Translated =
     }
 export type TranslationService = "deepl" | "google" | "papago" | "claude" | "openai" | "gemini" | "endpoint"
 export type ServiceKey = Exclude<TranslationService, "papago"> | "papago_id" | "papago_secret"
+export interface FormulaChoice {
+  /** Null for the model on this computer. */
+  service: Extract<TranslationService, "claude" | "openai" | "gemini" | "endpoint"> | null
+  models: Partial<Record<TranslationService, string>>
+}
 export interface TranslationChoice {
   /** Null for the model on this computer. */
   service: TranslationService | null

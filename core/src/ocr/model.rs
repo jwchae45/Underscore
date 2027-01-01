@@ -191,6 +191,8 @@ pub(super) enum Fetchable {
     Print(OcrModel),
     /// What finds the formulas of a page and reads them.
     Formulas,
+    /// Of these, what finds them, for when a service reads them.
+    Places,
     /// What compares passages with a question.
     Meanings,
     /// What translates English into Korean.
@@ -253,6 +255,7 @@ impl Fetchable {
                 &FORMULA_TEXT,
                 &FORMULA_TOKENS,
             ],
+            Fetchable::Places => &[&FORMULA_PLACES],
             Fetchable::Meanings => &[&MEANING, &MEANING_WEIGHTS, &MEANING_TOKENS],
             Fetchable::Translation => &[&TRANSLATION, &TRANSLATION_WEIGHTS, &TRANSLATION_TOKENS],
         }
@@ -274,6 +277,7 @@ impl Fetchable {
         match self {
             Fetchable::Print(model) => model.as_str(),
             Fetchable::Formulas => "formulas",
+            Fetchable::Places => "places",
             Fetchable::Meanings => "meanings",
             Fetchable::Translation => "translation",
         }

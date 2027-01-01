@@ -369,7 +369,12 @@ impl Translator {
         if !terms.is_empty() {
             question.push_str(reference);
             for term in terms {
-                question.push_str(&format!("{} {means} {}\n", term.english, term.korean));
+                // A reading in the place of the English would be written down, and misspelled.
+                let korean = match term.stays {
+                    true => &term.english,
+                    false => &term.korean,
+                };
+                question.push_str(&format!("{} {means} {korean}\n", term.english));
             }
             question.push_str(end);
         }
@@ -397,6 +402,7 @@ impl Translator {
             // A letter can take several tokens.
             if is_end || !text.ends_with(char::REPLACEMENT_CHARACTER) {
                 let text = in_english(text.trim(), terms, is_end);
+                let text = with_particles(&text, terms, is_end);
                 tell(Translated::Text { text });
             }
             if is_end {
@@ -495,9 +501,8 @@ impl Translator {
     }
 }
 
-/// Puts the terms that stay English in the place of their Korean. The model does not leave them
-/// English when it is told to, but it does write the Korean it was given. What may still become a
-/// term is left out until the end.
+/// Puts the terms that stay English in the place of their reading, which the model writes at times.
+/// What may still become a term is left out until the end.
 fn in_english(text: &str, terms: &[Term], is_end: bool) -> String {
     let mut stay: Vec<&Term> = terms.iter().filter(|term| term.stays).collect();
     stay.sort_by_key(|term| std::cmp::Reverse(term.korean.len()));
@@ -544,6 +549,82 @@ fn begins_with(text: &str, korean: &str) -> Begins {
     Begins::Whole(length)
 }
 
+/// A particle of Korean after a consonant, and after a vowel.
+const PARTICLES: [(&str, &str); 5] = [
+    ("은", "는"),
+    ("이", "가"),
+    ("을", "를"),
+    ("과", "와"),
+    ("으로", "로"),
+];
+
+/// The particles after the terms that stay English follow how these are said, which the model
+/// cannot tell from the letters.
+fn with_particles(text: &str, terms: &[Term], is_end: bool) -> String {
+    let mut said: Vec<&Term> = terms.iter().filter(|term| term.stays).collect();
+    said.sort_by_key(|term| std::cmp::Reverse(term.english.len()));
+    let mut done = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(letter) = rest.chars().next() {
+        let term = said.iter().find_map(|term| {
+            let (written, after) = rest.split_at_checked(term.english.len())?;
+            let is_same = written.eq_ignore_ascii_case(&term.english);
+            is_same.then_some((written, after, last_sound(&term.korean)?))
+        });
+        let Some((written, after, last)) = term else {
+            done.push(letter);
+            rest = &rest[letter.len_utf8()..];
+            continue;
+        };
+        done.push_str(written);
+        rest = after;
+        for (consonant, vowel) in PARTICLES {
+            let Some((found, after)) = [consonant, vowel]
+                .into_iter()
+                .find_map(|one| Some((one, rest.strip_prefix(one)?)))
+            else {
+                continue;
+            };
+            // Otherwise it may be the beginning of another word.
+            if after
+                .chars()
+                .next()
+                .map_or(is_end, |next| !next.is_alphanumeric())
+            {
+                let is_vowel = match last {
+                    Sound::Vowel => true,
+                    Sound::L => vowel == "로",
+                    Sound::Consonant => false,
+                };
+                done.push_str(if is_vowel { vowel } else { consonant });
+                rest = &rest[found.len()..];
+            }
+            break;
+        }
+    }
+    done
+}
+
+enum Sound {
+    Vowel,
+    L,
+    Consonant,
+}
+
+/// What a word in Hangul ends with.
+fn last_sound(word: &str) -> Option<Sound> {
+    let last = u32::from(word.chars().next_back()?);
+    // Each syllable of Unicode has 28 forms, the first without a consonant at its end.
+    let syllables = 0xac00..=0xd7a3;
+    syllables
+        .contains(&last)
+        .then(|| match (last - 0xac00) % 28 {
+            0 => Sound::Vowel,
+            8 => Sound::L,
+            _ => Sound::Consonant,
+        })
+}
+
 /// Kana and Chinese characters.
 fn is_foreign(letter: char) -> bool {
     matches!(letter, '\u{3040}'..='\u{30ff}' | '\u{3400}'..='\u{4dbf}' | '\u{4e00}'..='\u{9fff}')
@@ -585,7 +666,6 @@ fn listed(word: Word) -> Listed {
     } = &word;
     let sound = korean.strip_prefix(english.as_str());
     let sound = sound.and_then(|rest| rest.strip_prefix(" (")?.strip_suffix(')'));
-    // Without a sound the model is given the English, which it mostly keeps then.
     let stays = sound.is_some() || korean == english;
     let parts = parts(&words_of(english)).into_iter();
     Listed {
