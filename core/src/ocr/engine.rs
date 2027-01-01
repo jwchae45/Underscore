@@ -297,6 +297,35 @@ impl Engine {
     }
 
     pub fn read(&mut self, picture: &GrayImage) -> Result<Vec<Line>, CoreError> {
+        let lines = self.look(picture)?.into_iter();
+        let lines = lines.filter(|line| !line.letters.is_empty());
+        Ok(lines.map(|line| self.corrected(line)).collect())
+    }
+
+    /// The lines with what this model takes them for, and each in a picture of its own, for
+    /// somebody else to read.
+    pub fn cut(&mut self, picture: &GrayImage) -> Result<Vec<(Line, GrayImage)>, CoreError> {
+        let cut = |line: Seen| {
+            let q = line.corners;
+            let side = |a, b| (distance(a, b).round() as u32).max(1);
+            let (width, height) = (side(q[0], q[1]), side(q[0], q[3]));
+            let own = GrayImage::from_fn(width, height, |x, y| {
+                let part = |at: u32, of: u32| (at as f32 + 0.5) / of as f32;
+                let (px, py) = within(&q, part(x, width), part(y, height));
+                Luma([shade(picture, (px - 0.5, py - 0.5)).round() as u8])
+            });
+            let line = Line {
+                corners: q,
+                letters: line.letters,
+                corrected: None,
+            };
+            (line, own)
+        };
+        Ok(self.look(picture)?.into_iter().map(cut).collect())
+    }
+
+    /// Every line in the way it is read best.
+    fn look(&mut self, picture: &GrayImage) -> Result<Vec<Seen>, CoreError> {
         let found = self.find_lines(picture)?;
         let ways: Vec<(usize, Corners)> = (found.into_iter().enumerate())
             .flat_map(|(line, q)| ways_to_read(q).into_iter().map(move |way| (line, way)))
@@ -309,9 +338,7 @@ impl Engine {
         };
         read.sort_by(|a, b| (a.0.cmp(&b.0)).then(sure(&b.1).total_cmp(&sure(&a.1))));
         read.dedup_by_key(|(line, _)| *line);
-        let lines = read.into_iter().map(|(_, line)| line);
-        let lines = lines.filter(|line| !line.letters.is_empty());
-        Ok(lines.map(|line| self.corrected(line)).collect())
+        Ok(read.into_iter().map(|(_, line)| line).collect())
     }
 
     fn corrected(&mut self, line: Seen) -> Line {
@@ -496,6 +523,57 @@ fn largest(numbers: &[f32]) -> f32 {
         }
     }
     most.iter().chain(rest).copied().fold(f32::MIN, larger)
+}
+
+/// A text of a line, with its letters where `seen` has the same ones. Nobody tells where the others
+/// are, so they are spread evenly between those.
+pub(super) fn placed(text: &str, seen: &[Letter]) -> Vec<Letter> {
+    let text: Vec<char> = text
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
+        .collect();
+    // How many letters the rest from a letter of each on has in common.
+    let mut common = vec![vec![0_u32; seen.len() + 1]; text.len() + 1];
+    for i in (0..text.len()).rev() {
+        for j in (0..seen.len()).rev() {
+            common[i][j] = match text[i] == seen[j].0 {
+                true => common[i + 1][j + 1] + 1,
+                false => common[i + 1][j].max(common[i][j + 1]),
+            };
+        }
+    }
+    let mut known: Vec<(usize, f32)> = Vec::new();
+    let (mut i, mut j) = (0, 0);
+    while i < text.len() && j < seen.len() {
+        if text[i] == seen[j].0 {
+            known.push((i, (seen[j].1 + seen[j].2) / 2.0));
+            (i, j) = (i + 1, j + 1);
+        } else if common[i + 1][j] >= common[i][j + 1] {
+            i += 1;
+        } else {
+            j += 1;
+        }
+    }
+    let mut centers: Vec<(char, f32, f32)> = Vec::with_capacity(text.len());
+    let ends = known.iter().map(|known| Some(*known)).chain([None]);
+    let mut before: Option<(usize, f32)> = None;
+    for after in ends {
+        let first = before.map_or(0, |(at, _)| at + 1);
+        let last = after.map_or(text.len(), |(at, _)| at);
+        // The edge of a line is half a letter from the middle of the next, a letter is a whole one.
+        let (from, to) = (before.map_or(0.0, |b| b.1), after.map_or(1.0, |a| a.1));
+        let lead = if before.is_some() { 1.0 } else { 0.5 };
+        let trail = if after.is_some() { 1.0 } else { 0.5 };
+        let steps = (last - first) as f32 - 1.0 + lead + trail;
+        for (n, letter) in text[first..last].iter().enumerate() {
+            centers.push((*letter, from + (to - from) * (n as f32 + lead) / steps, 1.0));
+        }
+        centers.extend(after.map(|(at, center)| (text[at], center, 1.0)));
+        before = after;
+    }
+    laid_out(&centers)
 }
 
 /// Letters with their centers and how sure they are, each reaching half way to the next.

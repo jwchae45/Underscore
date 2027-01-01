@@ -30,9 +30,11 @@ pub enum Reading {
     Formulas,
 }
 
-/// The models that papers are read with, besides the one for scans.
+/// The models that papers are read with.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Models {
+    /// Who reads scans, `None` when an API is chosen that cannot be asked.
+    scans: Option<String>,
     /// Whether formulas can be looked for.
     places: bool,
     /// Who reads them, empty for the models on this machine.
@@ -215,6 +217,7 @@ impl Background<'_> {
 
     async fn models(&self) -> Models {
         Models {
+            scans: self.core.ocr().reader().await,
             places: self.core.formulas().can_look().await,
             formulas: self.core.formulas().reader().await,
             meanings: self.core.meanings().reader().await,
@@ -283,7 +286,8 @@ impl Background<'_> {
             let task = match kind {
                 Reading::Formulas => Some(Task::Formulas),
                 Reading::Meanings => Some(Task::Meanings),
-                _ => None,
+                Reading::Scan => Some(Task::Scans),
+                Reading::Places => None,
             };
             // What a service refuses for one page it refuses for the next.
             let is_refused = match task.filter(|_| read.is_err()) {
@@ -313,6 +317,7 @@ impl Background<'_> {
         self.core.extraction().view(paper_key).await?;
         let scanned = self.core.ocr().pages(paper_key).await?;
         let unread = scanned.iter().filter(|scan| scan.model.is_none());
+        let unread = unread.filter(|_| models.scans.is_some());
         let mut left: Vec<_> = unread.map(|scan| (Reading::Scan, scan.page)).collect();
         if models.meanings.is_some() {
             let unread = self.core.meanings().unread(paper_key).await?;
@@ -347,8 +352,7 @@ impl Background<'_> {
     }
 
     async fn read_scan(&self, paper_key: &str, page: i32) -> Result<(), CoreError> {
-        let ocr = self.core.ocr();
-        ocr.read(paper_key, page, ocr.choice()?.model).await
+        self.core.ocr().read(paper_key, page, None).await
     }
 
     async fn read_formulas(&self, paper_key: &str, page: i32) -> Result<(), CoreError> {

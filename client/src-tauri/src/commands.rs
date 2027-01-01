@@ -567,7 +567,7 @@ pub async fn ocr_read(
     state: State<'_, AppState>,
     paper_key: String,
     page: i32,
-    model: OcrModel,
+    model: Option<OcrModel>,
 ) -> Cmd<()> {
     Ok(state.core.ocr().read(&paper_key, page, model).await?)
 }

@@ -10,15 +10,13 @@ use super::model::{
 use super::resize::{resize, CATMULL_ROM, TRIANGLE};
 use super::service::Asked as AskedService;
 use crate::apis::Task;
-use super::{around, Machine, ModelKind, Presence};
+use super::{around, png_of, Machine, ModelKind, Presence};
 use crate::error::{io_at, CoreError};
 use crate::facade::Core;
 use crate::geometry::Bounds;
 use crate::pdf::text::Letter;
-use base64::engine::general_purpose::STANDARD;
-use base64::Engine;
 use image::imageops::crop_imm;
-use image::{GrayImage, ImageBuffer, ImageFormat, Luma};
+use image::{GrayImage, ImageBuffer, Luma};
 use imageproc::distance_transform::Norm;
 use imageproc::map::map_colors;
 use imageproc::morphology::dilate;
@@ -27,7 +25,6 @@ use ort::session::{RunOptions, Session};
 use ort::value::{DynValue, Tensor};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::io::Cursor;
 use std::ops::Range;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -470,12 +467,7 @@ impl Formulas<'_> {
         let prints = areas.clone();
         let pictures = behind::run(move || {
             let png = |area: &Bounds| {
-                let mut png = Cursor::new(Vec::new());
-                let print = own_print(&picture, *area, scale)?.picture;
-                print
-                    .write_to(&mut png, ImageFormat::Png)
-                    .map_err(failed)?;
-                Ok(STANDARD.encode(png.into_inner()))
+                png_of(&own_print(&picture, *area, scale)?.picture)
             };
             prints.iter().map(png).collect::<Result<Vec<_>, CoreError>>()
         });

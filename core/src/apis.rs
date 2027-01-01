@@ -79,11 +79,14 @@ impl ApiKind {
 
     fn tasks(self) -> &'static [Task] {
         match self {
-            ApiKind::Openai | ApiKind::Gemini | ApiKind::OpenaiCompatible => {
-                &[Task::Translation, Task::Formulas, Task::Meanings]
-            }
+            ApiKind::Openai | ApiKind::Gemini | ApiKind::OpenaiCompatible => &[
+                Task::Translation,
+                Task::Formulas,
+                Task::Meanings,
+                Task::Scans,
+            ],
             // It has no embeddings.
-            ApiKind::Claude => &[Task::Translation, Task::Formulas],
+            ApiKind::Claude => &[Task::Translation, Task::Formulas, Task::Scans],
             ApiKind::Deepl | ApiKind::Google | ApiKind::Papago => &[Task::Translation],
             ApiKind::Openalex | ApiKind::SemanticScholar => &[],
         }

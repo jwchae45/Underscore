@@ -20,6 +20,7 @@ mod service;
 mod table;
 mod translation;
 
+use crate::apis::Task;
 use crate::error::{io_at, CoreError};
 use crate::facade::Core;
 use crate::find::page_text;
@@ -27,10 +28,16 @@ use crate::geometry::{union_bounds, Bounds};
 use crate::pdf::text::{has_letters, Direction, Glyph, TextLine};
 use crate::util::now;
 use difference::different_words;
-use engine::{within, Corners, Engine, Letter};
+use about::Timed;
+use base64::engine::general_purpose::STANDARD;
+use base64::Engine as _;
+use engine::{placed, within, Corners, Engine, Letter, Line};
+use image::{GrayImage, ImageFormat};
 use model::{Fetchable, Folders};
 use serde::{Deserialize, Serialize};
+use service::Asked;
 use std::collections::{BTreeMap, HashMap};
+use std::io::Cursor;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -224,8 +231,9 @@ pub struct Presence {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ScannedPage {
     pub page: i32,
-    /// What it was read with last, `None` when nothing has read it.
-    pub model: Option<OcrModel>,
+    /// What it was read with last, `None` when nothing has read it. The name of a model on this
+    /// machine, or of one of an API with the service before it.
+    pub model: Option<String>,
 }
 
 /// Words that the correction reads in another way than the model.
@@ -410,6 +418,15 @@ impl Ocr<'_> {
         Ok(())
     }
 
+    /// The name of who would read a scan now, `None` when that is an API that cannot be asked.
+    pub(crate) async fn reader(&self) -> Option<String> {
+        match self.core.asked(Task::Scans).await {
+            Ok(Some(service)) => Some(service.name),
+            Ok(None) => Some(self.choice().ok()?.model.as_str().to_owned()),
+            Err(_) => None,
+        }
+    }
+
     pub fn models(&self) -> Vec<ModelView> {
         let machine = self.core.ocr_machine();
         let view = |model: OcrModel| ModelView {
@@ -458,14 +475,14 @@ impl Ocr<'_> {
                 .bind(&file)
                 .fetch_all(self.core.library()?.store.pool())
                 .await?;
-        let mut pages: BTreeMap<i32, Option<OcrModel>> = (1..)
+        let mut pages: BTreeMap<i32, Option<String>> = (1..)
             .zip(&texts)
             .filter(|(_, text)| text.trim().is_empty())
             .map(|(page, _)| (page, None))
             .collect();
         for (page, name) in read {
-            let known = OcrModel::ALL.into_iter().find(|m| m.as_str() == name);
-            pages.insert(page, known);
+            let is_known = name.contains('/') || OcrModel::ALL.iter().any(|m| m.as_str() == name);
+            pages.insert(page, is_known.then_some(name));
         }
         let pages = pages.into_iter();
         Ok(pages
@@ -475,8 +492,26 @@ impl Ocr<'_> {
 
     /// Reads a page of a held paper, instead of what another model read of it before. From then on its words
     /// are where the letters of a PDF are. Fails with `InvalidInput` for a page that has letters.
-    pub async fn read(&self, paper_key: &str, page: i32, model: OcrModel) -> Result<(), CoreError> {
+    /// Without a model the one that is chosen reads it, which can be that of an API.
+    pub async fn read(
+        &self,
+        paper_key: &str,
+        page: i32,
+        model: Option<OcrModel>,
+    ) -> Result<(), CoreError> {
         let machine = self.core.ocr_machine();
+        let service = match model {
+            Some(_) => None,
+            None => self.core.asked(Task::Scans).await?,
+        };
+        let model = match (&service, model) {
+            (None, Some(model)) => model,
+            (None, None) => self.choice()?.model,
+            // It finds the lines, and comes with the app.
+            (Some(_), _) => OcrModel::Tiny,
+        };
+        let by = service.as_ref().map_or(model.as_str(), |service| &service.name);
+        let is_corrected = service.is_none() && model.is_corrected();
         machine.require(Fetchable::Print(model))?;
         if has_letters(&self.core.pdf().printed(paper_key, page).await?) {
             return Err(CoreError::InvalidInput(format!(
@@ -486,12 +521,13 @@ impl Ocr<'_> {
         let (mut loaded, room) = machine.take(Fetchable::Print(model), &machine.loaded).await;
         // Two readers of a paper ask for the same page.
         let kept = self.kept(paper_key, page).await?;
-        if kept.is_some_and(|(with, lines)| with == model.as_str() && is_whole(&lines, model)) {
+        if kept.is_some_and(|(with, lines)| with == by && is_whole(&lines, is_corrected)) {
             return Ok(());
         }
         let (picture, scale) = self.core.pdf().shades(paper_key, page).await?;
         let folders = self.core.ocr_machine().folders.clone();
         let gpu = self.choice()?.gpu;
+        let is_cut = service.is_some();
         let read = tokio::task::spawn_blocking(move || {
             let is_same = |loaded: &Loaded| loaded.model == model && loaded.gpu == gpu;
             *loaded = loaded.take().filter(is_same);
@@ -505,15 +541,27 @@ impl Ocr<'_> {
                     }),
                 };
                 let began = Instant::now();
-                let read = loaded.engine.read(&picture)?;
-                Ok::<_, CoreError>((read, began.elapsed()))
+                let (read, pictures) = match is_cut {
+                    true => loaded.engine.cut(&picture)?.into_iter().unzip(),
+                    false => (loaded.engine.read(&picture)?, Vec::new()),
+                };
+                Ok::<_, CoreError>((read, pictures, began.elapsed()))
             };
             (read(), room)
         });
         let (read, room) = read.await.map_err(|e| CoreError::Ocr(e.to_string()))?;
         machine.after_use(ModelKind::Scans, room);
-        let (read, took) = read?;
-        machine.took(machine.timed_here(Fetchable::Print(model))?, took);
+        let (mut read, pictures, mut took) = read?;
+        let timed = match &service {
+            Some(service) => {
+                let began = Instant::now();
+                read = read_by(service, read, pictures).await?;
+                took += began.elapsed();
+                Timed::of_service(Task::Scans, service)
+            }
+            None => machine.timed_here(Fetchable::Print(model))?,
+        };
+        machine.took(timed, took);
         let boxes: Vec<Bounds> = read.iter().map(|line| around(&line.corners)).collect();
         let points = |length: f32| length / scale as f32;
         let lines = order::reading_order(&boxes).into_iter().map(|at| {
@@ -525,17 +573,22 @@ impl Ocr<'_> {
             )
         });
         let lines: Vec<ReadLine> = lines.collect();
-        self.keep(paper_key, page, model, &lines).await?;
-        if !self.is_left(paper_key, model).await? {
+        self.keep(paper_key, page, by, &lines).await?;
+        if !self.is_left(paper_key, by, is_corrected).await? {
             self.unload(|_| true).await?;
         }
         Ok(())
     }
 
     /// Whether a page of a paper is still to be read with a model.
-    async fn is_left(&self, paper_key: &str, model: OcrModel) -> Result<bool, CoreError> {
+    async fn is_left(
+        &self,
+        paper_key: &str,
+        by: &str,
+        is_corrected: bool,
+    ) -> Result<bool, CoreError> {
         let pages = self.pages(paper_key).await?;
-        if pages.iter().any(|page| page.model != Some(model)) {
+        if pages.iter().any(|page| page.model.as_deref() != Some(by)) {
             return Ok(true);
         }
         let file = self.core.find().file_of(paper_key).await?;
@@ -548,7 +601,7 @@ impl Ocr<'_> {
         .await?
         .into_iter();
         kept.try_fold(false, |is_left, lines| {
-            Ok(is_left || !is_whole(&serde_json::from_str::<Vec<ReadLine>>(&lines)?, model))
+            Ok(is_left || !is_whole(&serde_json::from_str::<Vec<ReadLine>>(&lines)?, is_corrected))
         })
     }
 
@@ -571,7 +624,7 @@ impl Ocr<'_> {
         &self,
         paper_key: &str,
         page: i32,
-        model: OcrModel,
+        by: &str,
         lines: &[ReadLine],
     ) -> Result<(), CoreError> {
         let file = self.core.find().file_of(paper_key).await?;
@@ -581,7 +634,7 @@ impl Ocr<'_> {
         )
         .bind(&file)
         .bind(page)
-        .bind(model.as_str())
+        .bind(by)
         .bind(serde_json::to_string(lines)?)
         .bind(now())
         .execute(&mut *tx)
@@ -698,9 +751,38 @@ impl Ocr<'_> {
     }
 }
 
+/// The lines with the text that a service reads in their pictures. One that its answer leaves out
+/// stays as the model on this machine has read it.
+async fn read_by(
+    service: &Asked,
+    lines: Vec<Line>,
+    pictures: Vec<GrayImage>,
+) -> Result<Vec<Line>, CoreError> {
+    if lines.is_empty() {
+        return Ok(lines);
+    }
+    let pictures = pictures.iter().map(png_of).collect::<Result<Vec<_>, _>>()?;
+    let texts = service.read_lines(&pictures).await?;
+    let lines = lines.into_iter().zip(texts).map(|(mut line, text)| {
+        if let Some(text) = text {
+            line.letters = placed(&text, &line.letters);
+        }
+        line
+    });
+    Ok(lines.filter(|line| !line.letters.is_empty()).collect())
+}
+
+/// In base64, as services take it.
+fn png_of(picture: &GrayImage) -> Result<String, CoreError> {
+    let mut png = Cursor::new(Vec::new());
+    let written = picture.write_to(&mut png, ImageFormat::Png);
+    written.map_err(engine::failed)?;
+    Ok(STANDARD.encode(png.into_inner()))
+}
+
 /// Whether nothing is missing of what a model can read.
-fn is_whole(lines: &[ReadLine], model: OcrModel) -> bool {
-    !model.is_corrected() || lines.iter().all(|line| line.changes.is_some())
+fn is_whole(lines: &[ReadLine], is_corrected: bool) -> bool {
+    !is_corrected || lines.iter().all(|line| line.changes.is_some())
 }
 
 /// Puts the lines of pages into the text of their file that is searched, when it is read already.
