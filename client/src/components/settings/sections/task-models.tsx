@@ -1,20 +1,21 @@
 import { useEffect, useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
-import { Pencil } from "lucide-react"
+import { Pencil, Plus, Trash2 } from "lucide-react"
 import { Failure } from "@/components/failure"
 import { IconButton } from "@/components/ui/icon-button"
 import * as api from "@/lib/api"
 import { LANGUAGE_MODELS } from "@/lib/apis"
 import { megabytes } from "@/lib/format"
 import { licenseName } from "@/lib/license"
-import type { ApiKind, ModelId, ModelTime, Presence, Task } from "@/lib/types"
+import { loadPrefs, savePrefs } from "@/lib/prefs"
+import type { Api, ApiKind, ModelId, ModelTime, Presence, Task } from "@/lib/types"
 import { useAppStore } from "@/stores/app-store"
-import { ApiForm } from "./api-form"
+import { NEW_API } from "./apis-section"
 import { KeptField } from "./kept-field"
 import { ADD, useLocalModels, type LocalModel } from "./local-models"
 import { ModelActions } from "./model-actions"
 import { ModelPicker } from "./model-picker"
-import { AddButton, AddRow, TaskRow, TaskTable } from "./task-table"
+import { AddButton, AddMenu, AddRow, TaskRow, TaskTable } from "./task-table"
 
 /** Words read right on faint scans of twelve pages in English and six in Korean, in percent. Null where the model does not know the letters. */
 const SCAN_ACCURACY: Partial<Record<ModelId, { english: number; korean: number | null }>> = {
@@ -62,7 +63,9 @@ export function TaskModels({ task, isLocalOnly = false }: Props) {
   const about = useAppStore((s) => s.modelsAbout)
   const askLicenses = useAppStore((s) => s.askLicenses)
   const [times, setTimes] = useState<ModelTime[]>([])
-  const [adding, setAdding] = useState<"model" | "api" | null>(null)
+  const [adding, setAdding] = useState(false)
+  const openSettings = useAppStore((s) => s.openSettings)
+  const [listed, setListed] = useState(() => loadPrefs().taskApis[task] ?? [])
   const [isPromptOpen, setPromptOpen] = useState(false)
   useEffect(() => void api.modelTimes().then(setTimes, () => {}), [])
 
@@ -73,7 +76,24 @@ export function TaskModels({ task, isLocalOnly = false }: Props) {
   const addModel = ADD[task]
   const able = apis.filter(({ tasks }) => tasks.includes(task))
   const hasPrompt = (id: string, kind: ApiKind) => task === "translation" && choice === id && LANGUAGE_MODELS.includes(kind)
-  const add = (what: "model" | "api") => setAdding(adding === what ? null : what)
+  const isListed = ({ id }: Api) => id === choice || listed.includes(id)
+
+  function list(ids: string[]) {
+    setListed(ids)
+    savePrefs({ taskApis: { ...loadPrefs().taskApis, [task]: ids } })
+  }
+  /** The one that did it until now stays in the table. */
+  const keep = (...ids: string[]) => list([...new Set([...listed, ...(choice ? [choice] : []), ...ids])])
+
+  function addApi(id: string) {
+    keep(id)
+    if (!missing) void run(() => api.taskChoose(task, id))
+  }
+
+  function takeOff(id: string) {
+    list(listed.filter((one) => one !== id))
+    if (choice === id) void run(() => api.taskChoose(task, null))
+  }
 
   const rowOf = ({ id, isUsed, presence, size, use, fetch, stop, remove }: LocalModel) => {
     const model = about?.[id]
@@ -87,12 +107,13 @@ export function TaskModels({ task, isLocalOnly = false }: Props) {
         isReady={state === "ready"}
         isChosen={choice === null && isUsed}
         isDisabled={state !== "ready" || isBusy}
-        onChoose={() =>
+        onChoose={() => {
+          keep()
           void run(async () => {
             await use()
             await api.taskChoose(task, null)
           })
-        }
+        }}
         numbers={of(timeOf(null, model?.name), model?.dimensions, id)}
         size={sizeOf(presence, size)}
         actions={remove && <ModelActions state={state} isDisabled={isBusy} onFetch={() => void run(fetch)} onStop={() => void run(stop)} onRemove={() => void run(remove)} />}
@@ -106,6 +127,7 @@ export function TaskModels({ task, isLocalOnly = false }: Props) {
         {models?.map(rowOf)}
         {!isLocalOnly &&
           able
+            .filter(isListed)
             .map(({ id, kind, name, model, dimensions }) => (
               <TaskRow
                 key={id}
@@ -116,17 +138,23 @@ export function TaskModels({ task, isLocalOnly = false }: Props) {
                 isReady={!missing}
                 isChosen={choice === id}
                 isDisabled={isBusy || missing !== null}
-                onChoose={() => void run(() => api.taskChoose(task, id))}
+                onChoose={() => addApi(id)}
                 numbers={of(timeOf(id, model ?? name), dimensions)}
                 size={missing && sizeOf(missing)}
                 actions={
-                  hasPrompt(id, kind) ? (
-                    <IconButton size="row" label={t("translator.instruction")} aria-expanded={isPromptOpen} onClick={() => setPromptOpen(!isPromptOpen)}>
-                      <Pencil />
+                  <>
+                    {hasPrompt(id, kind) && (
+                      <IconButton size="row" label={t("translator.instruction")} aria-expanded={isPromptOpen} onClick={() => setPromptOpen(!isPromptOpen)}>
+                        <Pencil />
+                      </IconButton>
+                    )}
+                    {missing && (
+                      <ModelActions state={missing.state} isDisabled={isBusy} onFetch={() => void run(api.formulaPlacesFetch)} onStop={() => void run(api.formulaStopFetching)} onRemove={() => {}} />
+                    )}
+                    <IconButton size="row" isDestructive label={t("apis.takeOff")} disabled={isBusy} onClick={() => takeOff(id)}>
+                      <Trash2 />
                     </IconButton>
-                  ) : missing && (
-                    <ModelActions state={missing.state} isDisabled={isBusy} onFetch={() => void run(api.formulaPlacesFetch)} onStop={() => void run(api.formulaStopFetching)} onRemove={() => {}} />
-                  )
+                  </>
                 }
               >
                 {hasPrompt(id, kind) && isPromptOpen && <PromptField />}
@@ -134,19 +162,25 @@ export function TaskModels({ task, isLocalOnly = false }: Props) {
             ))}
         {!isLocalOnly && models && (
           <AddRow
-            isAdding={adding !== null}
+            isAdding={adding}
             actions={
               <>
-                {addModel && <AddButton label={t("translator.addModel")} isOpen={adding === "model"} onClick={() => add("model")} />}
-                <AddButton label={t("apis.add")} isOpen={adding === "api"} onClick={() => add("api")} />
+                {addModel && <AddButton label={t("translator.addModel")} isOpen={adding} onClick={() => setAdding(!adding)} />}
+                <AddMenu
+                  label={t("apis.add")}
+                  sections={[
+                    able.filter((one) => !isListed(one)).map(({ id, name, model }) => ({ label: model ?? name, detail: model ? name : undefined, run: () => addApi(id) })),
+                    [{ label: t("apis.addNew"), icon: Plus, run: () => openSettings("apis", NEW_API) }],
+                  ]}
+                />
               </>
             }
           >
-            {adding === "model" && addModel && (
+            {adding && addModel && (
               <ModelPicker
                 isBusy={isBusy}
                 onChoose={(model) => {
-                  setAdding(null)
+                  setAdding(false)
                   void run(async () => {
                     await addModel(model)
                     void askLicenses().catch(() => {})
@@ -154,7 +188,6 @@ export function TaskModels({ task, isLocalOnly = false }: Props) {
                 }}
               />
             )}
-            {adding === "api" && <ApiForm task={task} onEnd={() => setAdding(null)} />}
           </AddRow>
         )}
       </TaskTable>

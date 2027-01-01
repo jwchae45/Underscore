@@ -750,6 +750,8 @@
     "put": "추가",
     "kind": "종류",
     "name": "이름",
-    "compatible": "OpenAI 호환"
+    "compatible": "OpenAI 호환",
+    "addNew": "새 API 추가",
+    "takeOff": "목록에서 제거"
   }
 }

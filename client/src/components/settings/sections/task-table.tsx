@@ -1,6 +1,7 @@
 import type { ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import { Plus } from "lucide-react"
+import { Dropdown, type DropdownItem } from "@/components/ui/dropdown"
 import { cn } from "@/lib/utils"
 import { ReadyMark } from "./ready-mark"
 
@@ -24,7 +25,7 @@ export function TaskTable({ numbers, children }: TableProps) {
         <col />
         <col span={NUMBERS} className="w-20" />
         <col className="w-24" />
-        <col className="w-26" />
+        <col className="w-32" />
       </colgroup>
       <thead className="text-label text-muted-foreground">
         <tr className="[&>th]:border-b [&>th]:px-2 [&>th]:py-2 [&>th]:text-right [&>th]:font-normal">
@@ -122,16 +123,27 @@ export function AddRow({ isAdding, children, actions }: { isAdding: boolean; chi
   )
 }
 
+const ADD_LOOK = "flex h-row-target items-center gap-1.5 rounded-md px-2 text-body text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+
+/** Like `AddButton`, with what there is to add in a list. */
+export function AddMenu({ label, sections }: { label: string; sections: DropdownItem[][] }) {
+  return (
+    <Dropdown label={label} sections={sections} hasNoArrow isPlain className={cn(ADD_LOOK, "mx-0 data-popup-open:text-foreground")}>
+      <span className="flex items-center gap-1.5">
+        <Plus className="size-5 shrink-0" />
+        {label}
+      </span>
+    </Dropdown>
+  )
+}
+
 export function AddButton({ label, isOpen, onClick }: { label: string; isOpen: boolean; onClick: () => void }) {
   return (
     <button
       type="button"
       aria-expanded={isOpen}
       onClick={onClick}
-      className={cn(
-        "flex h-row-target items-center gap-1.5 rounded-md px-2 text-body text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
-        isOpen && "bg-accent text-foreground",
-      )}
+      className={cn(ADD_LOOK, isOpen && "bg-accent text-foreground")}
     >
       <Plus className="size-5 shrink-0" />
       {label}

@@ -1,5 +1,5 @@
 import i18n from "@/i18n"
-import type { Api, ApiKeys, ApiKind, Task } from "./types"
+import type { Api, ApiKeys, ApiKind } from "./types"
 
 /** In the order of every list. */
 const API_KINDS: ApiKind[] = ["openai", "claude", "gemini", "openai_compatible", "deepl", "google", "papago", "openalex", "semantic_scholar"]
@@ -23,13 +23,6 @@ export const hasAddress = (kind: ApiKind) => kind === "openai_compatible" || kin
 
 export const keysOf = (kind: ApiKind): (keyof ApiKeys)[] => (kind === "papago" ? ["id", "secret"] : ["key"])
 
-const TASKS: Record<Task, ApiKind[]> = {
-  translation: ["openai", "claude", "gemini", "openai_compatible", "deepl", "google", "papago"],
-  formulas: LANGUAGE_MODELS,
-  meanings: ["openai", "gemini", "openai_compatible"],
-  scans: LANGUAGE_MODELS,
-}
-
-/** What can still be added, for one task or at all. */
-export const kindsToAdd = (apis: Api[], task: Task | null) =>
-  (task ? TASKS[task] : API_KINDS).filter((kind) => LANGUAGE_MODELS.includes(kind) || !apis.some((api) => api.kind === kind))
+/** What can still be added. */
+export const kindsToAdd = (apis: Api[]) =>
+  API_KINDS.filter((kind) => LANGUAGE_MODELS.includes(kind) || !apis.some((api) => api.kind === kind))

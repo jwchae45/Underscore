@@ -16,6 +16,9 @@ import { AddButton } from "./task-table"
 
 const COLUMNS = 4
 
+/** The part of the settings to open for adding one. */
+export const NEW_API = "new-api"
+
 /** All services that the app asks, with their keys. */
 export function ApisSection() {
   const { t } = useTranslation()
@@ -24,8 +27,12 @@ export function ApisSection() {
   const refreshApis = useAppStore((s) => s.refreshApis)
   /** The id of the one that is changed, or a new one. */
   const [open, setOpen] = useState<string | null>(null)
+  const part = useAppStore((s) => s.settingsPart)
   const [error, setError] = useState<unknown>(null)
   useEffect(() => void refreshApis().catch(setError), [refreshApis])
+  useEffect(() => {
+    if (part === NEW_API) setOpen("new")
+  }, [part])
   const turn = (id: string) => setOpen(open === id ? null : id)
 
   async function remove({ id, name }: Api) {
@@ -70,7 +77,7 @@ export function ApisSection() {
               </td>
             </tr>
           )}
-          {kindsToAdd(apis, null).length > 0 && (
+          {kindsToAdd(apis).length > 0 && (
             <tr>
               <td colSpan={COLUMNS} className="px-2 py-1.5">
                 <AddButton label={t("apis.add")} isOpen={open === "new"} onClick={() => turn("new")} />

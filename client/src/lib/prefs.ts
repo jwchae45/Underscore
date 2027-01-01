@@ -1,5 +1,6 @@
 import type { WidgetId } from "./sidebar"
 import type { AppTheme } from "./theme"
+import type { Task } from "./types"
 
 const KEY = "underscore:prefs"
 
@@ -24,6 +25,8 @@ export interface Prefs {
   mainOnLeft: boolean
   /** Starred terms stand before the others. */
   starredFirst: boolean
+  /** The ids of the APIs in the table of each task. */
+  taskApis: Partial<Record<Task, string[]>>
 }
 
 export const DEFAULT_ZOOM_LEVEL = 1
@@ -41,6 +44,7 @@ const DEFAULTS: Prefs = {
   isOrderAscending: false,
   mainOnLeft: true,
   starredFirst: false,
+  taskApis: {},
 }
 
 export function loadPrefs(): Prefs {

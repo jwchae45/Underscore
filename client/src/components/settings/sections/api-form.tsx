@@ -1,6 +1,6 @@
-import { useEffect, useId, useState, type ReactNode } from "react"
+import { useEffect, useId, useRef, useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
-import { Loader2 } from "lucide-react"
+import { ChevronDown, Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Dropdown } from "@/components/ui/dropdown"
 import { Input } from "@/components/ui/input"
@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label"
 import { OfferField } from "@/components/ui/offer-field"
 import * as api from "@/lib/api"
 import { hasAddress, keysOf, kindsToAdd, LANGUAGE_MODELS, nameOfKind } from "@/lib/apis"
-import type { Api, ApiKeys, ApiKind, Task } from "@/lib/types"
+import type { Api, ApiKeys, ApiKind } from "@/lib/types"
 import { isImeComposing } from "@/lib/keyboard"
 import { useAppStore } from "@/stores/app-store"
 
@@ -19,27 +19,27 @@ const KEY_LABELS: Record<keyof ApiKeys, string> = { key: "API Key", id: "Client 
 interface Props {
   /** Left out for a new one. */
   stored?: Api
-  /** What the new one is for. */
-  task?: Task
   /** What else there is to know about it. */
   children?: ReactNode
   onEnd: () => void
 }
 
 /** Everything about one API. It is stored as a whole. */
-export function ApiForm({ stored, task, children, onEnd }: Props) {
+export function ApiForm({ stored, children, onEnd }: Props) {
   const { t } = useTranslation()
   const id = useId()
   const apis = useAppStore((s) => s.apis)
   const refreshApis = useAppStore((s) => s.refreshApis)
   const keyStored = useAppStore((s) => s.keyStored)
-  const kinds = kindsToAdd(apis, task ?? null)
+  const kinds = kindsToAdd(apis)
   const [kind, setKind] = useState<ApiKind>(stored?.kind ?? kinds[0])
-  const [name, setName] = useState(stored?.name ?? nameOfKind(kinds[0]))
+  const [name, setName] = useState(stored?.name ?? "")
   const [address, setAddress] = useState(stored?.base_url ?? "")
   const [model, setModel] = useState(stored?.model ?? "")
   const [keys, setKeys] = useState<ApiKeys>({})
   const [models, setModels] = useState<string[]>([])
+  /** What the models were last asked with. */
+  const asked = useRef<string | null>(null)
   const [isNarrowed, setNarrowed] = useState(false)
   const [isLooking, setLooking] = useState(false)
   const [isBusy, setBusy] = useState(false)
@@ -49,7 +49,6 @@ export function ApiForm({ stored, task, children, onEnd }: Props) {
   const needsKey = kind !== "openai_compatible" && !stored?.has_key
   const typedKey = keys.key?.trim() || null
   const isWhole =
-    name.trim() !== "" &&
     (!hasModel || model.trim() !== "") &&
     (kind !== "openai_compatible" || address.trim() !== "") &&
     (!needsKey || keysOf(kind).every((key) => keys[key]?.trim()))
@@ -57,28 +56,33 @@ export function ApiForm({ stored, task, children, onEnd }: Props) {
 
   function choose(next: ApiKind) {
     setKind(next)
-    setName(nameOfKind(next))
     setAddress("")
     setModel("")
     setKeys({})
     setModels([])
+    asked.current = null
+    setLooking(false)
     setError(null)
   }
 
   async function look() {
-    setNarrowed(false)
-    if (!canAskModels) return
+    const asking = JSON.stringify([kind, address.trim(), typedKey])
+    if (!hasModel || !canAskModels || asked.current === asking) return
+    asked.current = asking
     setLooking(true)
+    setModels([])
     try {
-      setModels(await api.apiModels(kind, hasAddress(kind) ? address.trim() : null, typedKey, stored?.id ?? null))
+      const found = await api.apiModels(kind, hasAddress(kind) ? address.trim() : null, typedKey, stored?.id ?? null)
+      if (asked.current !== asking) return
+      setModels(found)
       setError(null)
     } catch (err) {
-      // The name of a model can still be typed.
-      setModels([])
+      if (asked.current !== asking) return
+      // The name of a model can still be typed, and the next time it may answer.
+      asked.current = null
       setError(err)
-    } finally {
-      setLooking(false)
     }
+    setLooking(false)
   }
 
   async function store() {
@@ -89,7 +93,7 @@ export function ApiForm({ stored, task, children, onEnd }: Props) {
       const draft = {
         id: stored?.id ?? null,
         kind,
-        name: name.trim(),
+        name: name.trim() || nameOfKind(kind),
         base_url: hasAddress(kind) ? address.trim() : null,
         model: hasModel ? model.trim() : null,
       }
@@ -151,6 +155,7 @@ export function ApiForm({ stored, task, children, onEnd }: Props) {
               offered={kind === "openai_compatible" ? USUAL_SERVERS.filter((one) => one.includes(address.trim())) : []}
               textOf={(one) => one}
               onChoose={setAddress}
+              onBlur={() => void look()}
               opensAtOnce
               spellCheck={false}
             />
@@ -165,6 +170,7 @@ export function ApiForm({ stored, task, children, onEnd }: Props) {
               value={keys[key] ?? ""}
               placeholder={stored?.has_key ? "••••••••••••" : undefined}
               onChange={(e) => setKeys({ ...keys, [key]: e.target.value })}
+              onBlur={() => void look()}
             />
           </Field>
         ))}
@@ -174,18 +180,28 @@ export function ApiForm({ stored, task, children, onEnd }: Props) {
               <OfferField
                 id={`${id}-model`}
                 value={model}
-                onFocus={() => void look()}
+                disabled={!canAskModels}
+                onFocus={() => {
+                  setNarrowed(false)
+                  void look()
+                }}
                 onChange={(next) => {
                   setNarrowed(true)
                   setModel(next)
                 }}
                 offered={isNarrowed ? models.filter((one) => one.toLowerCase().includes(typedModel)) : models}
                 textOf={(one) => one}
-                onChoose={setModel}
+                onChoose={(next) => {
+                  setNarrowed(false)
+                  setModel(next)
+                }}
                 opensAtOnce
                 spellCheck={false}
+                className="pr-10"
               />
-              {isLooking && <Loader2 className="absolute right-3 top-2.5 size-5 animate-spin text-muted-foreground" />}
+              <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-muted-foreground">
+                {isLooking ? <Loader2 className="size-5 animate-spin" /> : <ChevronDown className="size-4" />}
+              </span>
             </span>
           </Field>
         )}

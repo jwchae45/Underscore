@@ -767,6 +767,8 @@
     "put": "Add",
     "kind": "Type",
     "name": "Name",
-    "compatible": "OpenAI compatible"
+    "compatible": "OpenAI compatible",
+    "addNew": "Add new API",
+    "takeOff": "Remove from list"
   }
 }
