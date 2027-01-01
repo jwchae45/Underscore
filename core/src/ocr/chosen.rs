@@ -1,6 +1,6 @@
 //! Models of the user's choice from Hugging Face, in place of the ones the app was made with.
 
-use super::engine::failed;
+use super::engine::{failed, LINE_HEIGHT};
 use super::table::{Head, TIED};
 use super::model::{Fetchable, HUB};
 use super::Presence;
@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::time::Duration;
+use yaml_rust2::YamlLoader;
 
 /// What a model of the user's choice is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -71,7 +72,7 @@ pub(super) struct Chosen {
     pub repository: String,
     pub revision: String,
     pub file: String,
-    /// The first is the model, the last its tokenizer.
+    /// The first is the model, the last its tokenizer when it has one.
     pub files: Vec<ChosenFile>,
     pub how: How,
     /// The one the app was made with is used again, and this one stays on the machine.
@@ -115,6 +116,10 @@ pub(super) enum How {
         #[serde(default)]
         kept_length: Option<usize>,
     },
+    Scans {
+        /// As [`super::OcrModel::letters`] has it.
+        alphabet: String,
+    },
 }
 
 /// How the vectors of the tokens become the one of their text.
@@ -127,6 +132,25 @@ pub(super) enum Pooling {
 }
 
 impl Chosen {
+    /// A model that reads lines, in the form of PaddleOCR.
+    pub async fn for_scans(repository: &str, file: &str) -> Result<Chosen, CoreError> {
+        let own = Repository::ask(repository).await?;
+        let files = own.parts(file);
+        if files.is_empty() {
+            return Err(refused(format!("{} lacks {file}", own.name)));
+        }
+        own.require_usual_names(&files)?;
+        let alphabet = own.alphabet().await?;
+        Ok(Chosen {
+            repository: own.name,
+            revision: own.revision,
+            file: file.to_owned(),
+            files,
+            how: How::Scans { alphabet },
+            is_set_aside: false,
+        })
+    }
+
     /// The name of a model, another one for each version of it.
     pub fn id(&self) -> String {
         format!("{}@{}/{}", self.repository, self.revision, self.file)
@@ -235,13 +259,7 @@ impl ModelChoices<'_> {
             )));
         };
         files.push(tokenizer.into());
-        // Windows takes these for a way to another folder.
-        if files.iter().any(|file| file.name().contains(['\\', ':'])) {
-            return Err(refused(format!(
-                "{} has files with unusual names",
-                own.name
-            )));
-        }
+        own.require_usual_names(&files)?;
         // A converted model often leaves out what the one it was made from states.
         let base = match own.base_model() {
             Some(base) => if_public(Repository::ask(&base).await)?,
@@ -415,6 +433,45 @@ impl Repository {
             .iter()
             .filter(|file| weights.iter().any(|name| file.rfilename.starts_with(name)));
         model.chain(weights).map(ChosenFile::from).collect()
+    }
+
+    /// Windows takes others for a way to another folder.
+    fn require_usual_names(&self, files: &[ChosenFile]) -> Result<(), CoreError> {
+        match files.iter().any(|file| file.name().contains(['\\', ':'])) {
+            true => Err(refused(format!("{} has files with unusual names", self.name))),
+            false => Ok(()),
+        }
+    }
+
+    /// What the classes of a model that reads lines stand for.
+    async fn alphabet(&self) -> Result<String, CoreError> {
+        const STATED: &str = "inference.yml";
+        let name = &self.name;
+        let silent = || refused(format!("{name} does not state which letters it reads"));
+        let stated = self.read(STATED).await?.ok_or_else(silent)?;
+        let stated = YamlLoader::load_from_str(&stated)
+            .map_err(|e| refused(format!("{STATED} of {name} cannot be read: {e}")))?;
+        let stated = stated.first().ok_or_else(silent)?;
+        let steps = stated["PreProcess"]["transform_ops"].as_vec();
+        let heights = steps.into_iter().flatten().filter_map(|step| {
+            let shape = &step["RecResizeImg"]["image_shape"];
+            shape[1].as_i64()
+        });
+        if !heights.eq([LINE_HEIGHT as i64]) {
+            return Err(refused(format!(
+                "{name} does not read lines of {LINE_HEIGHT} pixels"
+            )));
+        }
+        let letters = stated["PostProcess"]["character_dict"].as_vec();
+        let letters = letters.ok_or_else(silent)?.iter().map(|letter| {
+            let mut signs = letter.as_str()?.chars();
+            Some(match (signs.next()?, signs.next()) {
+                (letter, None) => letter,
+                // Flags are written with two, and each class is one letter here.
+                _ => char::REPLACEMENT_CHARACTER,
+            })
+        });
+        letters.collect::<Option<String>>().ok_or_else(silent)
     }
 
     fn license(&self) -> Option<String> {

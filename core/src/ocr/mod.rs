@@ -31,6 +31,7 @@ use difference::different_words;
 use about::Timed;
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine as _;
+use chosen::Chosen;
 use engine::{placed, within, Corners, Engine, Letter, Line};
 use image::{GrayImage, ImageFormat};
 use model::{Fetchable, Folders};
@@ -231,8 +232,8 @@ pub struct Presence {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ScannedPage {
     pub page: i32,
-    /// What it was read with last, `None` when nothing has read it. The name of a model on this
-    /// machine, or of one of an API with the service before it.
+    /// What it was read with last, `None` when nothing has read it. The name of a model the app was
+    /// made with, the repository of another, or a model of an API with the service before it.
     pub model: Option<String>,
 }
 
@@ -418,30 +419,58 @@ impl Ocr<'_> {
         Ok(())
     }
 
-    /// The name of who would read a scan now, `None` when that is an API that cannot be asked.
+    /// The name of who would read a scan now, `None` when that is an API that cannot be asked or a
+    /// model that is not here.
     pub(crate) async fn reader(&self) -> Option<String> {
         match self.core.asked(Task::Scans).await {
             Ok(Some(service)) => Some(service.name),
-            Ok(None) => Some(self.choice().ok()?.model.as_str().to_owned()),
+            Ok(None) => {
+                let model = self.choice().ok()?.model;
+                let machine = self.core.ocr_machine();
+                machine.require(Fetchable::Print(model)).ok()?;
+                self.name_of(model).ok()
+            }
             Err(_) => None,
         }
     }
 
-    pub fn models(&self) -> Vec<ModelView> {
+    /// What is kept of the one that has read a page.
+    fn name_of(&self, model: OcrModel) -> Result<String, CoreError> {
+        let own = self.core.ocr_machine().folders.chosen(Fetchable::Print(model))?;
+        Ok(own.map_or_else(|| model.as_str().to_owned(), |own| own.repository))
+    }
+
+    /// Those the app was made with, then the one of the user's choice.
+    pub fn models(&self) -> Result<Vec<ModelView>, CoreError> {
         let machine = self.core.ocr_machine();
         let view = |model: OcrModel| ModelView {
-                size: Fetchable::Print(model).size(),
+            size: machine.folders.size(Fetchable::Print(model)),
             model,
             presence: machine.presence(Fetchable::Print(model)),
         };
-        OcrModel::ALL.map(view).to_vec()
+        let own = machine.folders.chosen(Fetchable::Print(OcrModel::Own))?;
+        let own = own.map(|_| OcrModel::Own);
+        Ok(OcrModel::ALL.into_iter().chain(own).map(view).collect())
+    }
+
+    /// Takes a model of a repository as [`OcrModel::Own`], in place of the one before, which leaves
+    /// this machine. The new one is to be fetched then. Fails with `IncompleteModel` when its
+    /// repository does not state the letters it reads.
+    pub async fn add(&self, repository: &str, file: &str) -> Result<(), CoreError> {
+        let chosen = Chosen::for_scans(repository, file).await?;
+        self.stop_fetching(OcrModel::Own);
+        self.unload(|loaded| loaded.model == OcrModel::Own).await?;
+        let folders = &self.core.ocr_machine().folders;
+        folders.choose(Fetchable::Print(OcrModel::Own), Some(&chosen))
     }
 
     /// Brings a model onto this machine and returns when it is here, or when
     /// [`Self::stop_fetching`] ended it.
     pub async fn fetch(&self, model: OcrModel) -> Result<(), CoreError> {
         let machine = self.core.ocr_machine();
-        machine.fetch(Fetchable::Print(model)).await
+        machine.fetch(Fetchable::Print(model)).await?;
+        self.core.background_queue().wake();
+        Ok(())
     }
 
     pub fn stop_fetching(&self, model: OcrModel) {
@@ -463,7 +492,10 @@ impl Ocr<'_> {
         }
         let mut loaded = machine.loaded.lock().await;
         *loaded = loaded.take().filter(|loaded| loaded.model != model);
-        machine.folders.remove(Fetchable::Print(model))
+        match model {
+            OcrModel::Own => machine.folders.choose(Fetchable::Print(model), None),
+            _ => machine.folders.remove(Fetchable::Print(model)),
+        }
     }
 
     /// The pages of a held paper that have no letters in the PDF.
@@ -510,7 +542,10 @@ impl Ocr<'_> {
             // It finds the lines, and comes with the app.
             (Some(_), _) => OcrModel::Tiny,
         };
-        let by = service.as_ref().map_or(model.as_str(), |service| &service.name);
+        let by = match &service {
+            Some(service) => service.name.clone(),
+            None => self.name_of(model)?,
+        };
         let is_corrected = service.is_none() && model.is_corrected();
         machine.require(Fetchable::Print(model))?;
         if has_letters(&self.core.pdf().printed(paper_key, page).await?) {
@@ -573,8 +608,8 @@ impl Ocr<'_> {
             )
         });
         let lines: Vec<ReadLine> = lines.collect();
-        self.keep(paper_key, page, by, &lines).await?;
-        if !self.is_left(paper_key, by, is_corrected).await? {
+        self.keep(paper_key, page, &by, &lines).await?;
+        if !self.is_left(paper_key, &by, is_corrected).await? {
             self.unload(|_| true).await?;
         }
         Ok(())

@@ -53,7 +53,7 @@ const SPREAD: [f32; 3] = [0.229, 0.224, 0.225];
 const IS_PRINT: f32 = 0.2;
 const IS_LINE: f32 = 0.4;
 const GROWTH: f32 = 1.4;
-const LINE_HEIGHT: usize = 48;
+pub(super) const LINE_HEIGHT: usize = 48;
 const SHORTEST: usize = 320;
 const AT_ONCE: usize = 6;
 /// A box this much higher than wide holds a line that runs up or down.
@@ -278,6 +278,7 @@ impl Engine {
             Some(gpu) if gpu::all(folders)?.contains(gpu) => Some(gpu),
             _ => None,
         };
+        let (letters, alphabet) = folders.letters(model)?;
         Ok(Engine {
             lines: open(
                 environment,
@@ -285,13 +286,8 @@ impl Engine {
                 gpu,
                 Threads::All,
             )?,
-            letters: open(
-                environment,
-                &folders.find(model.letters())?,
-                gpu,
-                Threads::All,
-            )?,
-            alphabet: model.alphabet().chars().collect(),
+            letters: open(environment, &letters, gpu, Threads::All)?,
+            alphabet: alphabet.chars().collect(),
             usual: model.is_corrected().then(LetterModel::open).transpose()?,
         })
     }
@@ -470,6 +466,12 @@ impl Engine {
                 .map_err(failed)?;
             let (shape, sure) = output[0].try_extract_tensor::<f32>().map_err(failed)?;
             let (steps, classes) = (shape[1] as usize, shape[2] as usize);
+            if classes != self.alphabet.len() + 2 {
+                let stated = self.alphabet.len();
+                return Err(failed(format!(
+                    "the model tells {classes} classes apart and its repository states {stated} letters"
+                )));
+            }
             for (n, (line, q)) in together.iter().enumerate() {
                 let of_line = &sure[n * steps * classes..(n + 1) * steps * classes];
                 let step = full as f32 / (steps * widths[n]) as f32;

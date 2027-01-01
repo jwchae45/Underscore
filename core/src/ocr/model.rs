@@ -1,6 +1,6 @@
 //! The models that recognise print, where their files are and how they come onto the machine.
 
-use super::chosen::{address, Chosen};
+use super::chosen::{address, Chosen, How};
 use super::{ModelState, Presence};
 use crate::error::{io_at, CoreError};
 use crate::util::hex;
@@ -16,8 +16,11 @@ pub enum OcrModel {
     /// Comes with the app.
     Tiny,
     Small,
-    /// Korean and English. The others know no Hangul.
+    /// Korean and English. Tiny and small know no Hangul.
     Korean,
+    /// One of the user's choice from Hugging Face.
+    #[serde(rename = "own_scans")]
+    Own,
 }
 
 pub(super) struct ModelFile {
@@ -251,7 +254,7 @@ impl Fetchable {
 
     fn fetched(self) -> &'static [&'static ModelFile] {
         match self {
-            Fetchable::Print(OcrModel::Tiny) => &[],
+            Fetchable::Print(OcrModel::Tiny | OcrModel::Own) => &[],
             Fetchable::Print(OcrModel::Small) => &[&SMALL_LINES, &SMALL_LETTERS],
             Fetchable::Print(OcrModel::Korean) => &[&KOREAN_LETTERS],
             Fetchable::Formulas => &[
@@ -269,13 +272,12 @@ impl Fetchable {
     /// All files it needs, also those that come with the app.
     fn files(self) -> Vec<&'static ModelFile> {
         match self {
-            Fetchable::Print(model) => vec![model.lines(), model.letters()],
+            Fetchable::Print(model) => {
+                let letters = model.letters().map(|(file, _)| file);
+                [model.lines()].into_iter().chain(letters).collect()
+            }
             _ => self.fetched().to_vec(),
         }
-    }
-
-    pub fn size(self) -> u64 {
-        self.files().iter().map(|file| file.bytes).sum()
     }
 
     pub fn name(self) -> &'static str {
@@ -290,6 +292,7 @@ impl Fetchable {
 }
 
 impl OcrModel {
+    /// Those the app was made with.
     pub const ALL: [OcrModel; 3] = [OcrModel::Tiny, OcrModel::Small, OcrModel::Korean];
 
     pub fn as_str(self) -> &'static str {
@@ -297,38 +300,34 @@ impl OcrModel {
             OcrModel::Tiny => "tiny",
             OcrModel::Small => "small",
             OcrModel::Korean => "korean",
+            OcrModel::Own => "own_scans",
         }
     }
 
     pub(super) fn lines(self) -> &'static ModelFile {
         match self {
-            OcrModel::Tiny | OcrModel::Korean => &TINY_LINES,
+            OcrModel::Tiny | OcrModel::Korean | OcrModel::Own => &TINY_LINES,
             OcrModel::Small => &SMALL_LINES,
         }
     }
 
-    pub(super) fn letters(self) -> &'static ModelFile {
+    /// The model of the letters, and what its classes stand for, from the second on. The first is no
+    /// letter, the one after these is a space. `None` for the one of the user's choice.
+    pub(super) fn letters(self) -> Option<(&'static ModelFile, &'static str)> {
         match self {
-            OcrModel::Tiny => &TINY_LETTERS,
-            OcrModel::Small => &SMALL_LETTERS,
-            OcrModel::Korean => &KOREAN_LETTERS,
+            OcrModel::Tiny => Some((&TINY_LETTERS, include_str!("../../assets/ocr/tiny.txt"))),
+            OcrModel::Small => Some((&SMALL_LETTERS, include_str!("../../assets/ocr/small.txt"))),
+            OcrModel::Korean => {
+                Some((&KOREAN_LETTERS, include_str!("../../assets/ocr/korean.txt")))
+            }
+            OcrModel::Own => None,
         }
     }
 
-    /// Whether its letters are compared with what is usual in papers. The table of that knows no
-    /// Hangul.
+    /// Whether its letters are compared with what is usual in papers. The table of that is of
+    /// English ones, and one of the user's choice may read any language.
     pub(super) fn is_corrected(self) -> bool {
-        self != OcrModel::Korean
-    }
-
-    /// What the classes of the letters stand for, from the second on. The first is no letter, the
-    /// one after these is a space.
-    pub(super) fn alphabet(self) -> &'static str {
-        match self {
-            OcrModel::Tiny => include_str!("../../assets/ocr/tiny.txt"),
-            OcrModel::Small => include_str!("../../assets/ocr/small.txt"),
-            OcrModel::Korean => include_str!("../../assets/ocr/korean.txt"),
-        }
+        matches!(self, OcrModel::Tiny | OcrModel::Small)
     }
 }
 
@@ -363,6 +362,28 @@ impl Folders {
             true => Ok(self.fetched.join(file.name)),
             false => self.shipped(file.name),
         }
+    }
+
+    /// As [`OcrModel::letters`], also for the one of the user's choice.
+    pub fn letters(&self, model: OcrModel) -> Result<(PathBuf, String), CoreError> {
+        if let Some((file, alphabet)) = model.letters() {
+            return Ok((self.find(file)?, alphabet.to_owned()));
+        }
+        let own = Fetchable::Print(model);
+        match self.chosen(own)? {
+            Some(chosen) => match (&chosen.how, self.files_of(own, &chosen).pop()) {
+                (How::Scans { alphabet }, Some(file)) => Ok((file, alphabet.clone())),
+                _ => Err(CoreError::Ocr(format!("{} reads no lines", chosen.id()))),
+            },
+            None => Err(CoreError::Ocr("no model was chosen".into())),
+        }
+    }
+
+    /// All files of a model, also those that come with the app.
+    pub fn size(&self, model: Fetchable) -> u64 {
+        let of_app = model.files().into_iter();
+        let fetched = model.fetched().iter().map(|file| file.bytes).sum::<u64>();
+        of_app.map(|file| file.bytes).sum::<u64>() - fetched + self.bytes(model)
     }
 
     /// A file of another length is from a model that was in use before under the same name.
@@ -458,6 +479,7 @@ impl Folders {
 
     pub fn has(&self, model: Fetchable) -> bool {
         match self.chosen(model) {
+            Ok(None) if model == Fetchable::Print(OcrModel::Own) => false,
             Ok(None) => model.files().iter().all(|file| self.find(file).is_ok()),
             _ => self.bytes_here(model) == self.bytes(model),
         }

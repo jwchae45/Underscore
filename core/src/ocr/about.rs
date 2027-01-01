@@ -84,8 +84,11 @@ impl Machine {
             (Task::Meanings, "meanings", &MEANING),
             (Task::Translation, "translation", &TRANSLATION),
         ];
-        let scans = OcrModel::ALL.map(|model| (Task::Scans, model.as_str(), model.letters()));
-        let all = scans.into_iter().chain(files);
+        let scans = OcrModel::ALL.into_iter().filter_map(|model| {
+            let (letters, _) = model.letters()?;
+            Some((Task::Scans, model.as_str(), letters))
+        });
+        let all = scans.chain(files);
         let mut all: Vec<_> = all
             .map(|(task, key, file)| {
                 (
@@ -99,6 +102,7 @@ impl Machine {
         for (task, key, model) in [
             (Task::Meanings, "own_meanings", Fetchable::Meanings),
             (Task::Translation, "own_translation", Fetchable::Translation),
+            (Task::Scans, OcrModel::Own.as_str(), Fetchable::Print(OcrModel::Own)),
         ] {
             if let Some(own) = self.folders.kept_choice(model)? {
                 all.push((task, key.to_owned(), own.repository.clone(), own.id()));

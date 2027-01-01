@@ -523,7 +523,7 @@ pub async fn find_in_library(state: State<'_, AppState>, text: String) -> Cmd<Li
 
 #[tauri::command(rename_all = "snake_case")]
 pub async fn ocr_models(state: State<'_, AppState>) -> Cmd<Vec<ModelView>> {
-    Ok(state.core.ocr().models())
+    Ok(state.core.ocr().models()?)
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -539,6 +539,11 @@ pub async fn ocr_choice(state: State<'_, AppState>) -> Cmd<OcrChoice> {
 #[tauri::command(rename_all = "snake_case")]
 pub async fn ocr_choose(state: State<'_, AppState>, choice: OcrChoice) -> Cmd<()> {
     Ok(state.core.ocr().choose(choice).await?)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn ocr_add(state: State<'_, AppState>, repository: String, file: String) -> Cmd<()> {
+    Ok(state.core.ocr().add(&repository, &file).await?)
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -1641,6 +1646,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         ocr_gpus,
         ocr_choice,
         ocr_choose,
+        ocr_add,
         ocr_fetch,
         ocr_stop_fetching,
         ocr_remove,
