@@ -223,6 +223,8 @@ impl Translations<'_> {
 }
 
 pub(super) struct Translator {
+    /// The model that comes with the app.
+    is_own: bool,
     model: Session,
     tokens: Tokenizer,
     before: String,
@@ -305,6 +307,7 @@ impl Translator {
             return Err(failed("the model does not keep what it has read"));
         }
         let mut opened = Translator {
+            is_own,
             model,
             tokens: tokenizers::from_file(tokens).map_err(failed)?,
             before,
@@ -339,6 +342,40 @@ impl Translator {
         format!("{}{question}{}", self.before, self.after)
     }
 
+    fn question(&self, text: &str, terms: &[Term]) -> String {
+        // A model that only translates would translate the terms too, and may end after them.
+        if self.only_translates {
+            return text.to_owned();
+        }
+        // The model was published with both wordings. With the English one it at times translates
+        // the terms in place of the text.
+        let (reference, means, end, task) = if self.is_own {
+            (
+                "参考下面的翻译：\n",
+                "翻译成",
+                "",
+                "将以下文本翻译为韩语，注意只需要输出翻译后的结果，不要额外解释：\n\n",
+            )
+        } else {
+            (
+                "Reference the following translations:\n",
+                "translates to",
+                "\n",
+                "Translate the following text into Korean. Note that you must ONLY output the \
+                 translated result without any additional explanation:\n\n",
+            )
+        };
+        let mut question = String::new();
+        if !terms.is_empty() {
+            question.push_str(reference);
+            for term in terms {
+                question.push_str(&format!("{} {means} {}\n", term.english, term.korean));
+            }
+            question.push_str(end);
+        }
+        question + task + text
+    }
+
     /// `None` when it was stopped.
     fn translate(
         &mut self,
@@ -347,23 +384,7 @@ impl Translator {
         goes_on: &impl Fn() -> bool,
         tell: &impl Fn(Translated),
     ) -> Result<Option<()>, CoreError> {
-        // The wording the model was published with.
-        let mut question = String::new();
-        // A model that only translates would translate this too, and may end after it.
-        if !terms.is_empty() && !self.only_translates {
-            question.push_str("Reference the following translations:\n");
-            for term in terms {
-                question.push_str(&format!("{} translates to {}\n", term.english, term.korean));
-            }
-            question.push('\n');
-        }
-        if !self.only_translates {
-            question.push_str(
-                "Translate the following text into Korean. Note that you must ONLY output the \
-                 translated result without any additional explanation:\n\n",
-            );
-        }
-        question.push_str(text);
+        let question = self.question(text, terms);
         let mut written = self.nothing()?;
         let mut next = self.read(&mut written, &self.asked(&question), goes_on)?;
         let mut answer = Vec::new();
