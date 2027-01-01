@@ -4,13 +4,12 @@ import { Pencil, Plus, Trash2 } from "lucide-react"
 import { Failure } from "@/components/failure"
 import { IconButton } from "@/components/ui/icon-button"
 import * as api from "@/lib/api"
-import { LANGUAGE_MODELS } from "@/lib/apis"
+import { LANGUAGE_MODELS, newApi } from "@/lib/apis"
 import { megabytes } from "@/lib/format"
 import { licenseName } from "@/lib/license"
 import { loadPrefs, savePrefs } from "@/lib/prefs"
 import type { Api, ApiKind, ModelId, ModelTime, Presence, Task } from "@/lib/types"
 import { useAppStore } from "@/stores/app-store"
-import { NEW_API } from "./apis-section"
 import { KeptField } from "./kept-field"
 import { ADD, useLocalModels, type LocalModel } from "./local-models"
 import { ModelActions } from "./model-actions"
@@ -30,16 +29,16 @@ const seconds = (ms: number | null | undefined) => ms != null && `${(ms / 1000).
 interface Numbers {
   names: string[]
   /** `id` is that of a model on this computer. */
-  of: (time: ModelTime | undefined, dimensions?: number | null, id?: ModelId) => ReactNode[]
+  of: (time: ModelTime | undefined, id?: ModelId) => ReactNode[]
 }
 
 const NUMBERS: Record<Task, Numbers> = {
   translation: { names: ["TTFT"], of: (time) => [seconds(time?.ttft_ms)] },
   formulas: { names: ["Latency"], of: (time) => [seconds(time?.latency_ms)] },
-  meanings: { names: ["Dim", "Latency"], of: (time, dimensions) => [dimensions, seconds(time?.latency_ms)] },
+  meanings: { names: ["Latency"], of: (time) => [seconds(time?.latency_ms)] },
   scans: {
     names: ["English", "Korean", "Latency"],
-    of: (time, _, id) => {
+    of: (time, id) => {
       const accuracy = id && SCAN_ACCURACY[id]
       return [accuracy && percent(accuracy.english), accuracy && percent(accuracy.korean), seconds(time?.latency_ms)]
     },
@@ -114,7 +113,7 @@ export function TaskModels({ task, isLocalOnly = false }: Props) {
             await api.taskChoose(task, null)
           })
         }}
-        numbers={of(timeOf(null, model?.name), model?.dimensions, id)}
+        numbers={of(timeOf(null, model?.name), id)}
         size={sizeOf(presence, size)}
         actions={remove && <ModelActions state={state} isDisabled={isBusy} onFetch={() => void run(fetch)} onStop={() => void run(stop)} onRemove={() => void run(remove)} />}
       />
@@ -128,7 +127,7 @@ export function TaskModels({ task, isLocalOnly = false }: Props) {
         {!isLocalOnly &&
           able
             .filter(isListed)
-            .map(({ id, kind, name, model, dimensions }) => (
+            .map(({ id, kind, name, model }) => (
               <TaskRow
                 key={id}
                 group={`task-${task}`}
@@ -139,7 +138,7 @@ export function TaskModels({ task, isLocalOnly = false }: Props) {
                 isChosen={choice === id}
                 isDisabled={isBusy || missing !== null}
                 onChoose={() => addApi(id)}
-                numbers={of(timeOf(id, model ?? name), dimensions)}
+                numbers={of(timeOf(id, model ?? name))}
                 size={missing && sizeOf(missing)}
                 actions={
                   <>
@@ -165,20 +164,23 @@ export function TaskModels({ task, isLocalOnly = false }: Props) {
             isAdding={adding}
             actions={
               <>
-                {addModel && <AddButton label={t("translator.addModel")} isOpen={adding} onClick={() => setAdding(!adding)} />}
+                <AddButton label={t("translator.addModel")} isOpen={adding} onClick={() => setAdding(!adding)} />
                 <AddMenu
                   label={t("apis.add")}
                   sections={[
                     able.filter((one) => !isListed(one)).map(({ id, name, model }) => ({ label: model ?? name, detail: model ? name : undefined, run: () => addApi(id) })),
-                    [{ label: t("apis.addNew"), icon: Plus, run: () => openSettings("apis", NEW_API) }],
+                    [{ label: t("apis.addNew"), icon: Plus, run: () => openSettings("apis", newApi()) }],
                   ]}
                 />
               </>
             }
           >
-            {adding && addModel && (
+            {adding && (
               <ModelPicker
+                // Any model with lines of letters may read scans, which is seen when it is added.
+                purpose={task === "scans" ? null : task}
                 isBusy={isBusy}
+                onEnd={() => setAdding(false)}
                 onChoose={(model) => {
                   setAdding(false)
                   void run(async () => {

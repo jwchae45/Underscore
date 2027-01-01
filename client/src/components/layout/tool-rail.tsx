@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { SunMoon } from "lucide-react"
+import { Contrast } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import { PaperLinkButtons } from "@/components/paper-links"
 import { IconButton } from "@/components/ui/icon-button"
@@ -51,7 +51,7 @@ function InvertButton() {
 
   return (
     <IconButton label={t("reader.invert")} side="left" aria-pressed={invert} onClick={() => void toggle()} className="mt-auto">
-      <SunMoon />
+      <Contrast />
     </IconButton>
   )
 }

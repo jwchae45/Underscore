@@ -4,24 +4,28 @@ import { CircleAlert, Undo2 } from "lucide-react"
 import { Failure } from "@/components/failure"
 import { Part } from "@/components/settings/sections/part"
 import { Button } from "@/components/ui/button"
+import { Dropdown } from "@/components/ui/dropdown"
 import { IconButton } from "@/components/ui/icon-button"
 import { Label } from "@/components/ui/label"
-import { NumberField } from "@/components/ui/number-field"
 import { Switch } from "@/components/ui/switch"
 import * as api from "@/lib/api"
 import type { McpCall, McpChoice } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { useAppDialog } from "@/stores/app-dialog-store"
 import { Connections } from "./connections"
 import { ToolPermissions } from "./tool-permissions"
 
 /** How many calls are read at once. */
 const PAGE = 50
+/** With none, nothing is logged. */
+const LOG_DAYS = [0, 7, 30, 90, 365]
 /** Nothing tells the app when another program calls a tool. */
 const LOOK_EVERY_MS = 2000
 
 /** Whether AI apps may use the library, and what they did with it. */
 export function McpPanel() {
   const { t, i18n } = useTranslation()
+  const appDialog = useAppDialog()
   const [choice, setChoice] = useState<McpChoice | null>(null)
   const [calls, setCalls] = useState<McpCall[]>([])
   const [hasMore, setHasMore] = useState(false)
@@ -66,12 +70,15 @@ export function McpPanel() {
   }
 
   async function clear() {
+    const isSure = await appDialog.confirm({ title: t("mcp.clear"), message: t("mcp.clearMessage"), confirmLabel: t("common.delete"), variant: "destructive" })
+    if (!isSure) return
     await api.mcpClear()
     setCalls([])
     setHasMore(false)
   }
 
   if (!choice) return error === null ? null : <Failure error={error} />
+  const nameOfDays = (days: number) => (days === 0 ? t("mcp.noLog") : t("mcp.dayCount", { count: days }))
   const time = new Intl.DateTimeFormat(i18n.language, { dateStyle: "short", timeStyle: "medium" })
   return (
     <div className="space-y-6">
@@ -91,12 +98,21 @@ export function McpPanel() {
       <Part
         title={t("mcp.log")}
         actions={
-          <Button variant="outline" size="sm" disabled={calls.length === 0} onClick={() => void clear().catch(setError)}>
+          <Button variant="outline" disabled={calls.length === 0} onClick={() => void clear().catch(setError)}>
             {t("mcp.clear")}
           </Button>
         }
       >
-        <NumberField id="mcp-days" label={t("mcp.days")} unit={t("mcp.dayUnit")} step={1} value={choice.log_days} onStore={(days) => void choose({ log_days: Math.round(days) })} />
+        <div className="flex min-h-target items-center gap-3">
+          <span className="flex-1 font-medium">{t("mcp.days")}</span>
+          <Dropdown
+            label={t("mcp.days")}
+            className="h-target min-w-28 justify-between"
+            sections={[[...new Set([...LOG_DAYS, choice.log_days])].sort((a, b) => a - b).map((days) => ({ label: nameOfDays(days), isChosen: days === choice.log_days, run: () => choose({ log_days: days }) }))]}
+          >
+            {nameOfDays(choice.log_days)}
+          </Dropdown>
+        </div>
         {calls.length === 0 ? (
           <p className="text-muted-foreground">{t("mcp.none")}</p>
         ) : (

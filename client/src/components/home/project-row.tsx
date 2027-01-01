@@ -29,6 +29,8 @@ export type RowActions = {
   select: (id: string, how: SelectHow) => void
   edit: (project: Project) => void
   remove: (project: Project) => unknown
+  /** All that a menu on the row of a project is about. */
+  together: (project: Project) => Project[]
 }
 
 interface Props {
@@ -56,7 +58,6 @@ export const ProjectRow = memo(function ProjectRow({ project, chosenTags, isSele
   const tags = useAppStore((s) => s.tags)
   const isIdentifying = useAppStore((s) => s.identifying.includes(project.root_paper_key))
   const onSelect = (how: SelectHow) => actions.select(project.id, how)
-  const own = tags.filter((tag) => project.tag_ids.includes(tag.id))
   const [error, setError] = useState<unknown>(null)
 
   async function attempt(action: () => Promise<void>) {
@@ -75,19 +76,19 @@ export const ProjectRow = memo(function ProjectRow({ project, chosenTags, isSele
     await api.storageBackUp()
   }
 
-  async function setStatus(status: ProjectStatus) {
-    if (status === project.status) return
-    await api.projectSetStatus(project.id, status)
+  async function setStatus(status: ProjectStatus, projects: Project[]) {
+    for (const one of projects) if (one.status !== status) await api.projectSetStatus(one.id, status)
     await refreshProjects()
   }
 
-  async function setTags(ids: string[]) {
-    await api.projectSetTags(project.id, ids)
+  /** Given to all, unless all have it. */
+  async function toggleTag({ id }: Tag, projects: Project[]) {
+    const isOnAll = projects.every((one) => one.tag_ids.includes(id))
+    for (const { id: projectId, tag_ids: ids } of projects) {
+      if (ids.includes(id) === isOnAll) await api.projectSetTags(projectId, isOnAll ? ids.filter((other) => other !== id) : [...ids, id])
+    }
     await refreshProjects()
   }
-
-  const toggleTag = ({ id }: Tag) =>
-    setTags(project.tag_ids.includes(id) ? project.tag_ids.filter((other) => other !== id) : [...project.tag_ids, id])
 
   // Making a project opens it.
   const lastOpened = project.opened_at ?? project.created_at
@@ -127,25 +128,30 @@ export const ProjectRow = memo(function ProjectRow({ project, chosenTags, isSele
       onContextMenu={(e) => {
         if (isTextInput(e.target)) return
         if (!isSelected) onSelect("only")
+        const all = actions.together(project)
         openMenu(e, [
-          { kind: "action", label: t("menu.openProject"), icon: OpenPaperIcon, run: () => attempt(() => openProject(project.id)) },
-          { kind: "action", label: t("common.edit"), icon: Pencil, run: () => actions.edit(project) },
-          SEPARATOR,
+          ...(all.length === 1
+            ? [
+                { kind: "action", label: t("menu.openProject"), icon: OpenPaperIcon, run: () => attempt(() => openProject(project.id)) } as const,
+                { kind: "action", label: t("common.edit"), icon: Pencil, run: () => actions.edit(project) } as const,
+                SEPARATOR,
+              ]
+            : []),
           ...STATUSES.map((status) => ({
             kind: "action" as const,
             label: t(`status.${status}`),
-            icon: status === project.status ? Check : undefined,
-            run: () => attempt(() => setStatus(status)),
+            icon: all.every((one) => one.status === status) ? Check : undefined,
+            run: () => attempt(() => setStatus(status, all)),
           })),
           SEPARATOR,
           ...tags.map((tag) => ({
             kind: "action" as const,
             label: tag.name,
-            icon: own.includes(tag) ? Check : TagIcon,
-            run: () => attempt(() => toggleTag(tag)),
+            icon: all.every((one) => one.tag_ids.includes(tag.id)) ? Check : TagIcon,
+            run: () => attempt(() => toggleTag(tag, all)),
           })),
           ...(tags.length > 0 ? [SEPARATOR] : []),
-          ...(canGoToNotion
+          ...(canGoToNotion && all.length === 1
             ? [{ kind: "action", label: t("storage.alsoInNotion"), icon: CloudUpload, run: () => attempt(sendToNotion) } as const, SEPARATOR]
             : []),
           { kind: "action", label: t("common.delete"), icon: Trash2, isDestructive: true, run: () => actions.remove(project) },
@@ -173,7 +179,7 @@ export const ProjectRow = memo(function ProjectRow({ project, chosenTags, isSele
           <Dropdown
             label={t("home.status")}
             isPlain
-            sections={[STATUSES.map((s) => ({ label: t(`status.${s}`), isChosen: s === project.status, run: () => attempt(() => setStatus(s)) }))]}
+            sections={[STATUSES.map((s) => ({ label: t(`status.${s}`), isChosen: s === project.status, run: () => attempt(() => setStatus(s, [project])) }))]}
           >
             {t(`status.${project.status}`)}
           </Dropdown>

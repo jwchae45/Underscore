@@ -194,7 +194,7 @@ pub struct ExtractionView {
 }
 
 /// Raised when a PDF is read differently, so that what is kept of it is read again.
-const READER: i64 = 15;
+const READER: i64 = 16;
 
 pub struct Extraction<'a> {
     core: &'a Core,

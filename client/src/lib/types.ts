@@ -517,7 +517,7 @@ export interface McpCall {
   milliseconds: number
   undo: "impossible" | "possible" | "done"
 }
-export type ModelPurpose = "meanings" | "translation"
+export type ModelPurpose = "formulas" | "meanings" | "translation"
 
 export interface ModelChoice {
   repository: string
@@ -621,7 +621,7 @@ export interface Api extends ApiDraft {
 }
 /** Papago has an id and a secret, all others a key. What is left out stays as it is. */
 export type ApiKeys = Partial<Record<"key" | "id" | "secret", string>>
-export type ModelId = OcrModel | "formulas" | "formula_places" | "meanings" | "translation" | "own_meanings" | "own_translation"
+export type ModelId = OcrModel | "formulas" | "formula_places" | "meanings" | "translation" | "own_formulas" | "own_meanings" | "own_translation"
 export interface ModelAbout {
   /** As its repository is called. */
   name: string

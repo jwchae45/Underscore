@@ -25,7 +25,7 @@ export function PaletteField({ draft, edit, isNamed = true }: DraftProps & { isN
             <code className="text-label text-muted-foreground">{draft.palette[id]}</code>
           </label>
         ))}
-        <Button variant="outline" size="sm" className="ml-auto" onClick={() => defaults && edit({ palette: defaults.palette })}>
+        <Button variant="outline" className="ml-auto" onClick={() => defaults && edit({ palette: defaults.palette })}>
           {t("settings.palette.reset")}
         </Button>
       </div>

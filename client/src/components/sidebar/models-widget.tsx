@@ -1,9 +1,10 @@
 import { useState } from "react"
-import { ArrowDownToLine, CircleStop, Loader2 } from "lucide-react"
+import { CircleStop, Loader2, Play } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import { Failure } from "@/components/failure"
 import { IconButton } from "@/components/ui/icon-button"
 import * as api from "@/lib/api"
+import { megabytes } from "@/lib/format"
 import type { ModelInMemory } from "@/lib/types"
 import { inUnits, useResources } from "@/lib/use-resources"
 import { cn } from "@/lib/utils"
@@ -49,7 +50,7 @@ export function ModelsWidget() {
             <p className="font-medium">{t(`models.kinds.${model.kind}`)}</p>
             <p className="text-label tabular-nums text-muted-foreground">
               {t(`models.${model.state}`)}
-              {model.bytes > 0 && `, ${t("models.files", { size: inUnits(model.bytes) })}`}
+              {model.bytes > 0 && `, ${t("models.files", { size: megabytes(model.bytes) })}`}
             </p>
           </div>
           {model.state === "working" && <Loader2 className="size-icon shrink-0 animate-spin text-muted-foreground" />}
@@ -60,7 +61,7 @@ export function ModelsWidget() {
           )}
           {model.state === "no" && model.kind === "translation" && isTranslatedHere && !isTranslating && (
             <IconButton size="row" label={t("models.load")} onClick={() => void run(toggleTranslation)} className={TO_EDGE}>
-              <ArrowDownToLine />
+              <Play />
             </IconButton>
           )}
         </div>

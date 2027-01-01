@@ -37,6 +37,8 @@ export function StorageSection({ onMoving }: { onMoving: (isMoving: boolean) => 
   }, [databaseUrl, refresh])
   if (!state) return error === null ? null : <Failure error={error} />
   const { storage, connection, refused } = state
+  /** Only papers that are in Notion too can leave this computer. */
+  const isBackedUp = storage.primary === "notion"
 
   async function change(patch: Partial<Storage>) {
     setError(null)
@@ -71,32 +73,30 @@ export function StorageSection({ onMoving }: { onMoving: (isMoving: boolean) => 
       <Part title={t("storage.computer")}>
         <PapersFolderSection onMoving={onMoving} />
         <Rows rows={[[t("storage.papersHere"), t("storage.papersAndSize", { count: state.papers_here, size: megabytes(state.bytes_here) })]]} />
+        <SwitchRow
+          label={t("storage.limit")}
+          isOn={isBackedUp && storage.is_limited}
+          isDisabled={!isBackedUp}
+          onChange={(is_limited) => void change({ is_limited })}
+          value={
+            <NumberField
+              id="storage-capacity"
+              label={t("storage.limit")}
+              unit="GB"
+              step={0.1}
+              value={storage.capacity / BYTES_PER_GB}
+              onStore={(value) => void change({ capacity: Math.round(value * BYTES_PER_GB) })}
+              isNamed={false}
+            />
+          }
+        >
+          <NumberField id="storage-often" label={t("storage.often")} unit={t("storage.paperUnit")} step={1} value={storage.often} onStore={(often) => void change({ often: Math.round(often) })} />
+          <SwitchRow label={t("storage.onlyKept")} isOn={storage.removes_only_kept} onChange={(removes_only_kept) => void change({ removes_only_kept })} />
+        </SwitchRow>
       </Part>
       <Part title={t("storage.notion")}>
-        <SwitchRow label={t("storage.keepAll")} isOn={storage.primary === "notion" || connecting === "all"} onChange={keepAll}>
-          {connecting === "all" ? (
-            setup
-          ) : (
-            <SwitchRow
-              label={t("storage.limit")}
-              isOn={storage.is_limited}
-              onChange={(is_limited) => void change({ is_limited })}
-              value={
-                <NumberField
-                  id="storage-capacity"
-                  label={t("storage.limit")}
-                  unit="GB"
-                  step={0.1}
-                  value={storage.capacity / BYTES_PER_GB}
-                  onStore={(value) => void change({ capacity: Math.round(value * BYTES_PER_GB) })}
-                  isNamed={false}
-                />
-              }
-            >
-              <NumberField id="storage-often" label={t("storage.often")} unit={t("storage.paperUnit")} step={1} value={storage.often} onStore={(often) => void change({ often: Math.round(often) })} />
-              <SwitchRow label={t("storage.onlyKept")} isOn={storage.removes_only_kept} onChange={(removes_only_kept) => void change({ removes_only_kept })} />
-            </SwitchRow>
-          )}
+        <SwitchRow label={t("storage.keepAll")} isOn={isBackedUp || connecting === "all"} onChange={keepAll}>
+          {connecting === "all" && setup}
         </SwitchRow>
         {connection && (
           <>

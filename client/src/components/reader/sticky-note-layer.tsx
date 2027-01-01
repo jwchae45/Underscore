@@ -1,6 +1,6 @@
 import { memo, useRef, useState, type CSSProperties, type FocusEvent, type PointerEvent } from "react"
 import { useTranslation } from "react-i18next"
-import { X } from "lucide-react"
+import { EyeOff } from "lucide-react"
 import { isTextInput } from "@/lib/keyboard"
 import { noteMenu } from "@/lib/mark-menus"
 import { openMenu } from "@/stores/context-menu-store"
@@ -150,7 +150,7 @@ const NoteCard = memo(function NoteCard({ note, isPointed, palette, scale, toDoc
           aria-label={t("notes.hide")}
           className="flex size-[20px] shrink-0 items-center justify-center rounded-[4px] opacity-70 hover:bg-black/10 hover:opacity-100"
         >
-          <X className="size-[14px]" />
+          <EyeOff className="size-[14px]" />
         </button>
       </div>
       {draft && isEditing ? (

@@ -1,7 +1,7 @@
 import { useEffect, useRef, type PointerEvent, type ReactNode, type RefObject } from "react"
 import { useTranslation } from "react-i18next"
 import { Tooltip } from "@base-ui/react/tooltip"
-import { X } from "lucide-react"
+import { Check, X } from "lucide-react"
 import { isTextInput } from "@/lib/keyboard"
 import type { Bounds, Point } from "@/lib/types"
 import type { PageBox } from "./viewer-geometry"
@@ -173,7 +173,16 @@ export function RegionEditor(props: Props) {
       <Tooltip.Root open>
         <Tooltip.Portal>
           <Tooltip.Positioner side="top" align="end" {...placing}>
-            <Tooltip.Popup ref={cancel} data-overlay className="pointer-events-auto">
+            <Tooltip.Popup ref={cancel} data-overlay className="pointer-events-auto flex gap-2">
+              <button
+                type="button"
+                onClick={props.onFinish}
+                aria-label={t("common.ok")}
+                className="flex h-row-target select-none items-center gap-1.5 rounded-md bg-background px-2.5 text-label font-medium text-foreground shadow-lg hover:bg-accent"
+              >
+                Enter
+                <Check className="size-icon text-emerald-600" />
+              </button>
               <button
                 type="button"
                 onClick={props.onCancel}

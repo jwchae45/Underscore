@@ -18,6 +18,7 @@ export {
   RotateCw as UpdateIcon,
   Sigma as FormulasIcon,
   StickyNote as NoteIcon,
+  TextSearch as MeaningIcon,
   ZoomIn as ZoomInIcon,
   ZoomOut as ZoomOutIcon,
 } from "lucide-react"

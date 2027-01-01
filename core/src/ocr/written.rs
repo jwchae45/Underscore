@@ -18,6 +18,9 @@ const SEEN: &str = "encoder_hidden_states";
 /// Whether the model goes on from what it keeps, or reads all of the text.
 const GOES_ON: &str = "use_cache_branch";
 
+/// How many tokens are guessed at once for a model that reads all of the text at every step.
+const GUESSED: usize = 8;
+
 /// What a model of this kind states of itself.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(super) struct Manner {
@@ -127,10 +130,19 @@ impl Writer {
             false => Vec::new(),
         };
         let mut text = vec![self.manner.begin];
-        while text.len() < longest {
+        'text: while text.len() < longest {
             let goes_on = self.keeps && text.len() > 1;
             let from = if goes_on { text.len() - 1 } else { 0 };
-            let ids: Vec<i64> = text[from..].iter().map(|token| i64::from(*token)).collect();
+            // It says what follows each token it reads, so guesses are checked at no cost, and only
+            // what it says is written.
+            let guessed = match self.keeps {
+                true => &[],
+                false => repeated(&text, GUESSED.min(longest - text.len() - 1)),
+            };
+            let guessed = guessed.to_vec();
+            let ids = text[from..].iter().chain(&guessed);
+            let ids: Vec<i64> = ids.map(|token| i64::from(*token)).collect();
+            let read = ids.len();
             let ids = Tensor::from_array(([1, ids.len()], ids)).map_err(failed)?;
             let mut inputs = ort::inputs!["input_ids" => ids, SEEN => seen];
             if self.keeps {
@@ -145,12 +157,18 @@ impl Writer {
                 .get("logits")
                 .ok_or_else(|| failed("the model writes nothing"))?;
             let sure = numbers_of(sure)?;
-            let classes = sure.len() / (text.len() - from);
-            let next = likeliest(&sure[sure.len() - classes..]) as u32;
-            if self.manner.ends.contains(&next) {
-                break;
+            let classes = sure.len() / read;
+            let said = sure.chunks_exact(classes).skip(read - guessed.len() - 1);
+            let mut guessed = guessed.iter();
+            for next in said.map(|row| likeliest(row) as u32) {
+                if self.manner.ends.contains(&next) {
+                    break 'text;
+                }
+                text.push(next);
+                if guessed.next() != Some(&next) {
+                    break;
+                }
             }
-            text.push(next);
             for (name, value) in &mut kept {
                 // What it keeps of the picture is complete after the first step, and empty in what
                 // later ones give.
@@ -198,6 +216,19 @@ impl Manner {
         image::imageops::replace(&mut whole, &small, left, top);
         whole
     }
+}
+
+/// What followed the last time that a text went on as it ends now, by its last three tokens or fewer.
+fn repeated(text: &[u32], most: usize) -> &[u32] {
+    let after = |length: usize| {
+        let (before, end) = text.split_at_checked(text.len().checked_sub(length)?)?;
+        let at = (0..before.len())
+            .rev()
+            .find(|at| text[*at..].starts_with(end))?;
+        Some(&text[at + length..])
+    };
+    let next = (1..=3).rev().find_map(after).unwrap_or_default();
+    &next[..next.len().min(most)]
 }
 
 /// Without the signs that set a formula apart from a text.

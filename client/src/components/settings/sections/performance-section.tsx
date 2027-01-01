@@ -10,6 +10,7 @@ import { useResources } from "@/lib/use-resources"
 import type { DraftProps } from "../settings-draft"
 import { GpuField } from "./gpu-field"
 import { MemoryChart } from "./memory-chart"
+import { Rows } from "./rows"
 import { SwitchRow } from "./switch-row"
 
 /** Nothing tells when the power is plugged in or out. */
@@ -58,7 +59,7 @@ export function PerformanceSection({ draft, edit }: DraftProps) {
             {t("resources.limit")}
           </Label>
           {resources.limit !== resources.default_limit && (
-            <Button variant="ghost" size="sm" onClick={() => void limit(null)}>
+            <Button variant="outline" onClick={() => void limit(null)}>
               {t("resources.defaultLimit")}
             </Button>
           )}
@@ -77,13 +78,11 @@ export function PerformanceSection({ draft, edit }: DraftProps) {
       <div className="space-y-2">
         <GpuField onError={setError} />
         <SwitchRow label={t("resources.onBattery")} isOn={draft.backgroundOnBattery} onChange={(backgroundOnBattery) => edit({ backgroundOnBattery })} />
-        {state !== null && state.pages_left > 0 && (
-          <p role="status" className="pt-2 text-label tabular-nums text-muted-foreground">
-            {t(statusOf(state), { count: state.pages_left, what: state.kind && t(`resources.kinds.${state.kind}`) })}
-          </p>
-        )}
       </div>
       {resources?.memory && <MemoryChart {...resources.memory} />}
+      {state !== null && state.pages_left > 0 && (
+        <Rows rows={[[t("resources.background"), t(statusOf(state), { count: state.pages_left, what: state.kind && t(`resources.kinds.${state.kind}`) })]]} />
+      )}
     </>
   )
 }

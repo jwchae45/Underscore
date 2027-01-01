@@ -63,6 +63,7 @@ export function FormulaCard({ asked: { page, area }, metrics, scale, scroller, o
           <X />
         </IconButton>
       </div>
+      <p className="text-label text-muted-foreground">{t("formula.printed")}</p>
       <div className="mx-auto" style={{ width: Math.min(area.w * scale, WIDTH_PX - EDGES_PX) }}>
         <NotePicture page={page} region={area} label={t("formula.printed")} />
       </div>
@@ -77,7 +78,8 @@ export function FormulaCard({ asked: { page, area }, metrics, scale, scroller, o
         <p className="text-muted-foreground">{t("formula.none")}</p>
       ) : (
         <>
-          <div className="thin-scroll overflow-x-auto border-t py-2 text-center">
+          <p className="border-t pt-2 text-label text-muted-foreground">{t("formula.drawn")}</p>
+          <div className="thin-scroll overflow-x-auto py-2 text-center">
             <Formula latex={latex} isDisplay undrawn={<p className="text-muted-foreground">{t("formula.undrawn")}</p>} />
           </div>
           <code className="thin-scroll block max-h-28 overflow-y-auto rounded-md bg-muted px-3 py-2 font-code text-label break-all">{latex}</code>

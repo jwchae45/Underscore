@@ -1,7 +1,7 @@
 import { useEffect, type ComponentType } from "react"
 import { useTranslation } from "react-i18next"
-import { Languages, ScanText, TextSearch } from "lucide-react"
-import { FormulasIcon } from "@/lib/icons"
+import { Languages, ScanText } from "lucide-react"
+import { FormulasIcon, MeaningIcon } from "@/lib/icons"
 import type { Task } from "@/lib/types"
 import { useAppStore } from "@/stores/app-store"
 import { Part } from "./part"
@@ -10,7 +10,7 @@ import { TaskModels } from "./task-models"
 const TASKS: { task: Task; icon: ComponentType<{ className?: string }> }[] = [
   { task: "translation", icon: Languages },
   { task: "formulas", icon: FormulasIcon },
-  { task: "meanings", icon: TextSearch },
+  { task: "meanings", icon: MeaningIcon },
   { task: "scans", icon: ScanText },
 ]
 

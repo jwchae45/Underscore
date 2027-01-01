@@ -4,7 +4,7 @@ import { Loader2 } from "lucide-react"
 import { Failure } from "@/components/failure"
 import * as api from "@/lib/api"
 import { shortKey } from "@/lib/format"
-import type { Answers, LibraryMatches } from "@/lib/types"
+import type { Answers, LibraryMatches, Project } from "@/lib/types"
 import { useAppStore } from "@/stores/app-store"
 
 /** One letter stands almost everywhere. */
@@ -47,29 +47,36 @@ export function useLibrarySearch(text: string): LibrarySearch {
   return { found, error }
 }
 
+interface FoundProps {
+  text: string
+  /** Those of the search that are to be shown, each with its project when it has one. */
+  papers: (LibraryMatches["papers"][number] & { project: Project | null })[]
+  search: LibrarySearch
+}
+
 /** The papers whose text has what was typed. */
-export function FoundPapers({ text, search: { found, error } }: { text: string; search: LibrarySearch }) {
+export function FoundPapers({ text, papers, search: { found, error } }: FoundProps) {
   const { t } = useTranslation()
   const openFound = useAppStore((s) => s.openFound)
   const [openError, setOpenError] = useState<unknown>(null)
   const failure = error ?? openError
 
   if (failure !== null) return <Failure error={failure} />
-  if (!found || (found.papers.length === 0 && found.unread === 0)) return null
+  if (!found || (papers.length === 0 && found.unread === 0)) return null
   return (
     <section>
       <h2 className="mb-3 flex items-baseline text-title">
-        {t("home.inText", { count: found.papers.length })}
+        {t("home.inText", { count: papers.length })}
         {found.unread > 0 && (
           <span className="ml-auto text-label font-normal text-muted-foreground">{t("home.unread", { count: found.unread })}</span>
         )}
       </h2>
-      {found.papers.length > 0 && (
+      {papers.length > 0 && (
         <div className="rounded-xl border">
-          {found.papers.map((paper) => (
+          {papers.map((paper) => (
             <div key={paper.paper_key} className="border-b px-5 py-3 last:border-b-0">
               <div className="flex items-baseline gap-3">
-                <span className="min-w-0 flex-1 truncate font-medium">{paper.title ?? shortKey(paper.paper_key)}</span>
+                <span className="min-w-0 flex-1 truncate font-medium">{paper.project?.name ?? paper.title ?? shortKey(paper.paper_key)}</span>
                 <span className="shrink-0 text-label tabular-nums text-muted-foreground">{t("home.places", { count: paper.count })}</span>
               </div>
               <div className="-mx-2 mt-1">

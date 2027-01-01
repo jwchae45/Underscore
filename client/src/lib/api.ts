@@ -176,7 +176,8 @@ export const mcpCalls = (before: string | null, most: number) => call<T.McpCall[
 export const mcpUndo = (at: string) => call<void>("mcp_undo", { at })
 export const mcpClear = () => call<void>("mcp_clear")
 /** The models of a repository on Hugging Face, named as `owner/name` or by the address of its page. */
-export const modelOffers = (repository: string) => call<T.ModelOffers>("model_offers", { repository })
+/** Without a purpose, every model in it. */
+export const modelOffers = (repository: string, purpose: T.ModelPurpose | null) => call<T.ModelOffers>("model_offers", { repository, purpose })
 /** `null` for the model the app was made with. */
 export const modelChosen = (purpose: T.ModelPurpose) => call<T.ModelChoice | null>("model_chosen", { purpose })
 /** The one before leaves this machine when it was chosen too. The new one is to be fetched then. */

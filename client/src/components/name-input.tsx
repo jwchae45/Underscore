@@ -28,7 +28,7 @@ export function NameInput({ name, onDone, className }: Props) {
       value={value}
       placeholder={t("common.emptyName")}
       aria-label={t("common.rename")}
-      aria-invalid={!typed}
+      aria-invalid={!typed && value !== name}
       onFocus={(e) => e.currentTarget.select()}
       onChange={(e) => setValue(e.target.value)}
       onBlur={() => finish(typed || null)}

@@ -134,7 +134,7 @@ export function IngestDialog() {
           <DialogHeader>
             <DialogTitle>{t("ingest.title")}</DialogTitle>
           </DialogHeader>
-          {blocked && <Failure error={{ ...blocked, message: `${blocked.message} ${t("ingest.arxivAnyway")}` }} className="text-label text-muted-foreground" />}
+          {blocked && <Failure provider="openalex" error={{ ...blocked, message: `${blocked.message} ${t("ingest.arxivAnyway")}` }} className="text-label text-muted-foreground" />}
           <WorkSearch
             disabled={working}
             canSearch={openalex !== null && blocked === null}

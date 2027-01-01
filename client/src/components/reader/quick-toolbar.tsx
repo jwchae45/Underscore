@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next"
 import {
   ImageUpscale,
   Languages,
-  Maximize,
+  MoveHorizontal,
   PenLine,
   Redo2,
   Search,
@@ -273,7 +273,7 @@ export function QuickToolbar({ palette }: { palette: Palette }) {
           <Divider />
           <ZoomField />
           <IconButton onClick={fitWidth} label={t("reader.fitWidth")}>
-            <Maximize />
+            <MoveHorizontal />
           </IconButton>
           <Divider />
           {(canTranslate || isTranslationOffered) && (

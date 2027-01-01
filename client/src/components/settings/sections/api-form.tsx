@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react"
+import { useId, useRef, useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import { ChevronDown, Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -6,10 +6,10 @@ import { Dropdown } from "@/components/ui/dropdown"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { OfferField } from "@/components/ui/offer-field"
+import { useEscape } from "@/hooks/use-escape"
 import * as api from "@/lib/api"
 import { hasAddress, keysOf, kindsToAdd, LANGUAGE_MODELS, nameOfKind } from "@/lib/apis"
 import type { Api, ApiKeys, ApiKind } from "@/lib/types"
-import { isImeComposing } from "@/lib/keyboard"
 import { useAppStore } from "@/stores/app-store"
 
 /** Where Ollama and LM Studio answer unless they are told otherwise. */
@@ -19,20 +19,22 @@ const KEY_LABELS: Record<keyof ApiKeys, string> = { key: "API Key", id: "Client 
 interface Props {
   /** Left out for a new one. */
   stored?: Api
+  /** The kind that a new one is at first. */
+  wanted?: ApiKind
   /** What else there is to know about it. */
   children?: ReactNode
   onEnd: () => void
 }
 
 /** Everything about one API. It is stored as a whole. */
-export function ApiForm({ stored, children, onEnd }: Props) {
+export function ApiForm({ stored, wanted, children, onEnd }: Props) {
   const { t } = useTranslation()
   const id = useId()
   const apis = useAppStore((s) => s.apis)
   const refreshApis = useAppStore((s) => s.refreshApis)
   const keyStored = useAppStore((s) => s.keyStored)
   const kinds = kindsToAdd(apis)
-  const [kind, setKind] = useState<ApiKind>(stored?.kind ?? kinds[0])
+  const [kind, setKind] = useState<ApiKind>(stored?.kind ?? wanted ?? kinds[0])
   const [name, setName] = useState(stored?.name ?? "")
   const [address, setAddress] = useState(stored?.base_url ?? "")
   const [model, setModel] = useState(stored?.model ?? "")
@@ -108,17 +110,7 @@ export function ApiForm({ stored, children, onEnd }: Props) {
     }
   }
 
-  useEffect(() => {
-    function onKeyDown(e: KeyboardEvent) {
-      const isListOpen = document.querySelector("[role=option], [role=menu], [role=alertdialog]") !== null
-      if (e.key !== "Escape" || isListOpen || isImeComposing(e)) return
-      // The settings around it would close too, with all that is typed.
-      e.stopImmediatePropagation()
-      onEnd()
-    }
-    window.addEventListener("keydown", onKeyDown, true)
-    return () => window.removeEventListener("keydown", onKeyDown, true)
-  }, [onEnd])
+  useEscape(onEnd)
 
   const typedModel = model.trim().toLowerCase()
   return (

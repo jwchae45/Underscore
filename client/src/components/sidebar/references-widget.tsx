@@ -128,7 +128,7 @@ export function ReferencesWidget() {
   // Without places in the text no reference belongs to a page.
   const hasPlaces = outputs.citation_locations.length > 0 || references.some((r) => r.page_notation)
   const scope = hasPlaces ? chosenScope : "all"
-  const shown = scope === "page" ? onPage : references.filter((r) => showHidden || !r.is_hidden)
+  const shown = (scope === "page" ? onPage : references).filter((r) => showHidden || !r.is_hidden)
   const nothing = scope === "page" ? "references.noneOnPage" : "references.none"
 
   /** Where a reference is cited in what the list is about now, in the order of the text. */
@@ -186,7 +186,7 @@ export function ReferencesWidget() {
       add={<AddButton label={t("references.add")} isDisabled={!paper.extraction} onClick={() => setEditing("new")} />}
       actions={
         <>
-          {scope === "all" && hasHidden && (
+          {hasHidden && (
             <IconButton
               label={showHidden ? t("references.hideHidden") : t("references.showHidden")}
               onClick={() => setShowHidden((v) => !v)}

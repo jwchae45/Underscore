@@ -1,8 +1,7 @@
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react"
 import { useTranslation } from "react-i18next"
-import { Eye, EyeOff } from "lucide-react"
-import { IconButton } from "@/components/ui/icon-button"
 import { Label } from "@/components/ui/label"
+import { Switch } from "@/components/ui/switch"
 import { TOOL_ICONS } from "@/lib/tool-icons"
 import { cn } from "@/lib/utils"
 import type { DraftProps } from "../settings-draft"
@@ -78,7 +77,7 @@ export function SidebarSection({ draft: { sidebarTools: tools }, edit }: DraftPr
               onPointerCancel={() => setDrag(null)}
               style={{ transform: `translateY(${shift(index)}px)` }}
               className={cn(
-                "relative flex cursor-grab touch-none select-none items-center gap-2 bg-background py-1.5 pl-2 pr-2 not-last:border-b first:rounded-t-md last:rounded-b-md",
+                "relative flex cursor-grab touch-none select-none items-center gap-2 bg-background py-1.5 pl-2 pr-3 not-last:border-b first:rounded-t-md last:rounded-b-md",
                 drag && (drag.from === index ? "z-10 cursor-grabbing shadow-md" : "transition-transform"),
               )}
             >
@@ -92,13 +91,11 @@ export function SidebarSection({ draft: { sidebarTools: tools }, edit }: DraftPr
               </button>
               <span className={cn("flex-1", isHidden && "text-muted-foreground")}>{t(`sidebar.${id}`)}</span>
               <span data-visibility>
-                <IconButton
-                  size="row"
-                  label={t(isHidden ? "settings.sidebar.show" : "settings.sidebar.hide")}
-                  onClick={() => edit({ sidebarTools: tools.map((tool) => (tool.id === id ? { id, isHidden: !isHidden } : tool)) })}
-                >
-                  {isHidden ? <EyeOff /> : <Eye />}
-                </IconButton>
+                <Switch
+                  label={t(`sidebar.${id}`)}
+                  checked={!isHidden}
+                  onChange={(isShown) => edit({ sidebarTools: tools.map((tool) => (tool.id === id ? { id, isHidden: !isShown } : tool)) })}
+                />
               </span>
             </li>
           )

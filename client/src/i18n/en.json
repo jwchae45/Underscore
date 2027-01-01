@@ -27,7 +27,7 @@
     "not_held": "This paper's PDF is not in the papers folder.",
     "unreadable_pdf": "Can't open this PDF.",
     "no_text": "This PDF has no text. It may be a scan.",
-    "ocr": "Couldn't recognize text on the scanned pages.",
+    "ocr": "OCR failed.",
     "locked_pdf": "This PDF is password protected.",
     "network": "Can't connect to the internet.",
     "no_key": "OpenAlex API key required.",
@@ -68,9 +68,9 @@
     "asking": "Searching",
     "passages": "Related passages",
     "noPassages": "No related passages.",
-    "noProjects": "No projects yet.",
-    "deleteTitle": "Delete project",
-    "deleteMessage": "Delete project \"{{name}}\"? PDFs, highlights and notes are kept.",
+    "noProjects": "No papers yet.",
+    "deleteTitle": "Delete paper",
+    "deleteMessage": "Remove \"{{name}}\" from the list? Its PDF, highlights and notes stay in the library folder.",
     "all": "All",
     "search": "Search title, author, venue, year or text",
     "clearSearch": "Clear search",
@@ -94,17 +94,17 @@
     "lastOpened": "Last opened",
     "newTag": "New tag",
     "renameTag": "Rename tag",
-    "deleteTag": "Delete tag",
-    "deleteTagMessage": "Delete tag \"{{name}}\"? Projects are kept.",
+    "deleteTag": "Delete from all papers",
+    "deleteTagMessage": "Delete tag \"{{name}}\" from all papers?",
     "tags": "Tags",
     "addTag": "Add tag",
     "filterByTag": "Filter by this tag",
-    "takeOffTag": "Remove tag",
+    "takeOffTag": "Remove from this paper",
     "select": "Select",
     "selectAll": "Select all",
     "selected": "{{count}} selected",
-    "projects": "Projects",
-    "deleteManyMessage": "Delete {{count}} projects? PDFs, highlights and notes are kept.",
+    "projects": "Papers",
+    "deleteManyMessage": "Remove {{count}} papers from the list? Their PDFs, highlights and notes stay in the library folder.",
     "edit": {
       "title": "Edit paper info",
       "fields": {
@@ -115,7 +115,7 @@
         "doi": "DOI",
         "arxivId": "arXiv ID"
       },
-      "detect": "Auto-fill",
+      "detect": "Find paper info again",
       "detectHint": "Find paper info from the PDF, DOI or arXiv ID.",
       "found": "Paper info filled in.",
       "nothing": "Paper not found. Enter a DOI or arXiv ID.",
@@ -148,7 +148,7 @@
     "getKey": "Get a key",
     "check": "Check",
     "start": "Start",
-    "scans": "Scans",
+    "scans": "OCR",
     "translation": "Translation",
     "about": {
       "services": "API keys are saved in this computer's keychain.",
@@ -161,24 +161,25 @@
     }
   },
   "correction": {
-    "corrected": "Corrected text",
-    "read": "Original text",
-    "useCorrected": "Use corrected text",
-    "useRead": "Use original text",
-    "useCorrectedInPaper": "Use corrected text on all pages",
-    "useReadInPaper": "Use original text on all pages"
+    "corrected": "Auto-corrected",
+    "read": "Original OCR",
+    "useCorrected": "Use auto-correction",
+    "useRead": "Use original OCR",
+    "useCorrectedInPaper": "Use auto-correction on all pages",
+    "useReadInPaper": "Use original OCR on all pages"
   },
   "formula": {
     "title": "LaTeX",
     "copy": "Copy LaTeX",
     "copied": "Copied",
-    "printed": "Original formula",
+    "printed": "Original",
     "reading": "Recognizing formula…",
     "undrawn": "This LaTeX can't be rendered.",
-    "none": "No formula in the selected area."
+    "none": "No formula in the selected area.",
+    "drawn": "LaTeX result"
   },
   "resources": {
-    "limit": "Memory limit",
+    "limit": "App memory limit",
     "defaultLimit": "Default",
     "memory": "Memory usage",
     "now": "Now",
@@ -196,17 +197,18 @@
     "resting_one": "Paused on battery, {{count}} page left",
     "resting_other": "Paused on battery, {{count}} pages left",
     "kinds": {
-      "scan": "Recognizing scans",
+      "scan": "Running OCR",
       "places": "Finding formulas and figures",
       "meanings": "Indexing for semantic search",
       "formulas": "Recognizing formulas"
-    }
+    },
+    "background": "Background tasks"
   },
   "scans": {
     "meaning": "Semantic search",
     "fetchAgain": "Download the formula model again",
     "formulas": "Formulas",
-    "gpu": "Use GPU for scans",
+    "gpu": "Use GPU for OCR",
     "noGpu": "No GPU available.",
     "stop": "Cancel download"
   },
@@ -231,7 +233,7 @@
       "find": "Finding paper…",
       "fetch": "Downloading PDF…",
       "import": "Copying PDF…",
-      "start": "Creating project…"
+      "start": "Adding to the list…"
     },
     "nothing": "No results.",
     "citedBy_one": "{{count}} citation",
@@ -270,20 +272,20 @@
     "zoomLevel": "Zoom",
     "fitWidth": "Fit to width",
     "invert": "Invert paper colors",
-    "scanProgress": "Recognizing scan, {{read}}/{{all}} pages"
+    "scanProgress": "Running OCR, {{read}}/{{all}} pages"
   },
   "tools": {
     "textbox": "Text box",
     "formulabox": "Formula box",
     "formula": "LaTeX formulas",
-    "correction": "Edit recognized text",
+    "correction": "OCR auto-correction",
     "text": "Text highlight",
     "area": "Area highlight",
     "freeform": "Pen",
     "note": "Sticky note",
     "capture": "Capture",
-    "crop": "Capture region",
-    "color": "Color {{n}}",
+    "crop": "Capture with adjustment",
+    "color": "Highlight color {{n}}",
     "weight": "Pen width",
     "undo": "Undo",
     "redo": "Redo",
@@ -311,7 +313,7 @@
   },
   "sidebar": {
     "textboxes": "Text boxes",
-    "translation": "Terms",
+    "translation": "Glossary",
     "title": "Sidebar",
     "contents": "Contents",
     "references": "References",
@@ -320,14 +322,14 @@
     "captures": "Captures",
     "floats": "Figures and tables",
     "formulas": "Formulas",
-    "models": "Models"
+    "models": "Model memory"
   },
   "contents": {
     "none": "No table of contents."
   },
   "highlights": {
-    "show": "Show this color",
-    "hide": "Hide this color",
+    "show": "Show this color on the paper",
+    "hide": "Hide this color on the paper",
     "none": "No highlights yet.",
     "skipped_one": "{{count}} highlight can't be shown",
     "skipped_other": "{{count}} highlights can't be shown",
@@ -388,8 +390,8 @@
     "none": "No references yet.",
     "noList": "No references found in this PDF.",
     "open": "Open",
-    "hide": "Hide",
-    "unhide": "Unhide",
+    "hide": "Hide from the list",
+    "unhide": "Show in the list again",
     "editTitle": "Edit reference",
     "addTitle": "Add reference",
     "fieldTitle": "Title",
@@ -425,8 +427,8 @@
       "showSetup": "Show setup again"
     },
     "general": {
-      "currentFolder": "Current folder",
-      "chooseAnother": "Change folder…",
+      "currentFolder": "Library folder",
+      "chooseAnother": "Move to another folder…",
       "moveHere": "Move here"
     },
     "openalex": {
@@ -444,9 +446,7 @@
     },
     "sidebar": {
       "tools": "Tools",
-      "move": "Move {{name}}",
-      "show": "Show",
-      "hide": "Hide"
+      "move": "Move {{name}}"
     },
     "interface": {
       "language": "Language",
@@ -457,19 +457,19 @@
         "system": "System"
       },
       "zoom": "Interface zoom",
-      "exportFont": "Export font",
+      "exportFont": "PDF export font",
       "exportFontDefault": "Noto Sans KR (default)",
       "noteFontSize": "Note text size",
-      "mainOnLeft": "Always show main paper on the left"
+      "mainOnLeft": "Always show the first tab on the left side by side"
     },
     "about": {
       "version": "Version",
       "platform": "Platform",
-      "credits": "Built with PDFium, OpenAlex and Tauri. Licensed under AGPL-3.0."
+      "credits": "Built with PDFium, OpenAlex, and Tauri. Licensed under AGPL-3.0."
     },
     "parts": {
       "about": "About",
-      "notes": "Notes and export"
+      "notes": "Notes"
     },
     "semanticScholar": {
       "papers": "Papers looked up"
@@ -491,7 +491,7 @@
     "copyReference": "Copy reference",
     "noteHere": "Add note",
     "copyTitle": "Copy title",
-    "readAgain": "Recognize again with {{model}}",
+    "readAgain": "Run OCR again with {{model}}",
     "closeOthers": "Close other tabs",
     "openProject": "Open",
     "showOnRight": "Open side by side",
@@ -500,18 +500,18 @@
   },
   "storage": {
     "computer": "This computer",
-    "papersHere": "Saved papers",
+    "papersHere": "Saved PDFs",
     "notion": "Notion",
-    "keepAll": "Back up all papers to Notion",
-    "limit": "Limit disk space",
-    "papersThere": "Papers backed up to Notion",
+    "keepAll": "Back up all PDFs to Notion",
+    "limit": "Limit disk space on this computer",
+    "papersThere": "PDFs backed up to Notion",
     "openDatabase": "Open in Notion",
     "otherDatabase": "Change page",
     "papers_one": "{{count}} paper",
     "papers_other": "{{count}} papers",
     "papersAndSize_one": "{{count}} paper, {{size}}",
     "papersAndSize_other": "{{count}} papers, {{size}}",
-    "often": "Keep frequently opened papers",
+    "often": "Frequently opened papers to keep",
     "paperUnit": "",
     "onlyKept": "Only auto-delete papers that are backed up",
     "tooLarge": "Too large to back up",
@@ -533,8 +533,7 @@
   "mcp": {
     "isOn": "MCP server",
     "days": "Keep log for",
-    "dayUnit": "days",
-    "log": "Log",
+    "log": "AI app activity",
     "clear": "Clear log",
     "none": "No activity.",
     "more": "Show more",
@@ -559,8 +558,8 @@
       "text": "Paper content",
       "marks": "Highlights, notes, captures",
       "references": "References",
-      "library": "Projects, tabs, tags",
-      "delete": "Delete",
+      "library": "Paper list, tabs, tags",
+      "delete": "Delete items",
       "fetch": "Download PDFs",
       "export": "Export PDFs"
     },
@@ -580,8 +579,8 @@
       "get_references": "View references",
       "add_reference": "Add references",
       "change_reference": "Edit references",
-      "get_library": "View projects",
-      "change_project": "Edit projects",
+      "get_library": "View the paper list",
+      "change_project": "Edit the paper list",
       "rename_tag": "Rename tags",
       "open_tab": "Open tabs",
       "close_tab": "Close tabs",
@@ -589,16 +588,20 @@
       "delete_mark": "Delete highlights and notes",
       "delete_reference": "Delete references",
       "delete_tag": "Delete tags",
-      "delete_project": "Delete projects",
+      "delete_project": "Delete papers",
       "fetch_paper": "Download PDFs",
       "export_pdf": "Export PDFs"
     },
     "undo": "Undo",
-    "undone": "Undone"
+    "undone": "Undone",
+    "noLog": "Off",
+    "dayCount_one": "{{count}} day",
+    "dayCount_other": "{{count}} days",
+    "clearMessage": "Delete all activity? Changes made by AI apps can't be undone afterwards."
   },
   "notion": {
     "onlyInOther": "Some papers are only in the current database. Open them first to download them to this computer.",
-    "token": "Notion access token",
+    "token": "Notion Access Token",
     "makeToken": "Create token",
     "connect": "Connect",
     "workspace": "Workspace",
@@ -663,7 +666,7 @@
     "free": "Unload",
     "load": "Load",
     "kinds": {
-      "scans": "Scans",
+      "scans": "OCR",
       "meanings": "Semantic search",
       "formulas": "Formulas",
       "translation": "Translation"
@@ -685,7 +688,7 @@
     "readingFormulas": "Recognizing formulas {{read}}/{{all}} pages",
     "inFormulas": "Search formulas",
     "none": "No results",
-    "reading": "Recognizing scan {{read}}/{{all}} pages",
+    "reading": "Running OCR {{read}}/{{all}} pages",
     "previous": "Previous",
     "next": "Next",
     "close": "Close"
@@ -759,15 +762,15 @@
     "nextTab": "Next tab",
     "previousTab": "Previous tab",
     "closeTab": "Close tab",
-    "drop": "Cancel"
+    "drop": "Deselect, close"
   },
   "apis": {
     "add": "Add API",
     "remove": "Delete API",
     "put": "Add",
-    "kind": "Type",
+    "kind": "Provider",
     "name": "Name",
-    "compatible": "OpenAI compatible",
+    "compatible": "OpenAI Compatible",
     "addNew": "Add new API",
     "takeOff": "Remove from list"
   }

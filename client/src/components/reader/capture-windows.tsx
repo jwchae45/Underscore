@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react"
 import { useTranslation } from "react-i18next"
-import { X } from "lucide-react"
+import { EyeOff } from "lucide-react"
 import { captureMenu } from "@/lib/mark-menus"
 import { openMenu } from "@/stores/context-menu-store"
 import * as api from "@/lib/api"
@@ -161,7 +161,7 @@ function CaptureWindow({
         title={t("captures.hide")}
         aria-label={t("captures.hide")}
       >
-        <X className="size-icon" />
+        <EyeOff className="size-icon" />
       </button>
       <div
         className="absolute bottom-0 right-0 size-icon cursor-nwse-resize"

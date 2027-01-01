@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react"
 import { useTranslation } from "react-i18next"
-import { ArrowDown, ArrowUp, CircleAlert, Lightbulb, Loader2, Pencil, Plus, Search, Settings, Trash2, X } from "lucide-react"
+import { ArrowDown, ArrowUp, CircleAlert, Loader2, Pencil, Plus, Search, Settings, Trash2, X } from "lucide-react"
 import { Failure } from "@/components/failure"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -13,6 +13,7 @@ import { personName } from "@/lib/format"
 import { loadPrefs, savePrefs, type ProjectOrder } from "@/lib/prefs"
 import type { Project, ProjectStatus } from "@/lib/types"
 import * as api from "@/lib/api"
+import { MeaningIcon } from "@/lib/icons"
 import { isTextInput } from "@/lib/keyboard"
 import { useSteady } from "@/hooks/use-steady"
 import { cn } from "@/lib/utils"
@@ -88,8 +89,12 @@ export function HomeScreen() {
   const [scroller, setScroller] = useState<HTMLElement | null>(null)
   const search = useLibrarySearch(question ? "" : typed.trim())
   // The papers found by their text stand below, so the list has nothing to say about that there are none.
-  const isOnlyInText = shown.length === 0 && (search.found?.papers.length ?? 0) > 0
-  const isFiltered = chosen.length > 0 || status !== null || typed.trim() !== ""
+  const isNarrowed = chosen.length > 0 || status !== null
+  const inText = (search.found?.papers ?? [])
+    .map((paper) => ({ ...paper, project: projects.find((project) => project.root_paper_key === paper.paper_key) ?? null }))
+    .filter(({ project }) => !isNarrowed || (project !== null && withTag.includes(project) && (!status || project.status === status)))
+  const isOnlyInText = shown.length === 0 && inText.length > 0
+  const isFiltered = isNarrowed || typed.trim() !== ""
 
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   const setEdited = useAppStore((s) => s.setEdited)
@@ -152,11 +157,15 @@ export function HomeScreen() {
 
   const toggle = (id: string) => choose(chosen.includes(id) ? chosen.filter((other) => other !== id) : [...chosen, id])
 
+  /** What a menu on a row is about: all that are selected, when it is one of them. */
+  const together = (project: Project) => (selected.includes(project) ? selected : [project])
+
   const actions = useSteady<RowActions>({
     filter: toggle,
     select,
     edit: setEdited,
-    remove: (project) => remove(selected.includes(project) ? selected : [project]),
+    remove: (project) => remove(together(project)),
+    together,
   })
 
   return (
@@ -269,7 +278,7 @@ export function HomeScreen() {
               onUse={() => setAsking(!isAsking)}
               model={<MeaningModel />}
             >
-              <Lightbulb />
+              <MeaningIcon />
             </ModelButton>
             <div className={cn(COLUMNS.order, "flex items-center")}>
               <button
@@ -342,7 +351,7 @@ export function HomeScreen() {
             <ProjectList projects={shown} selectedIds={selectedSet} chosenTags={chosen} actions={actions} scroller={scroller} />
           )}
         </div>
-        {question ? <ClosePassages question={question} /> : <FoundPapers text={typed.trim()} search={search} />}
+        {question ? <ClosePassages question={question} /> : <FoundPapers text={typed.trim()} papers={inText} search={search} />}
       </div>
     </div>
   )

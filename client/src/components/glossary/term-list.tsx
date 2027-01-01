@@ -5,7 +5,6 @@ import { IconButton } from "@/components/ui/icon-button"
 import { useLongList } from "@/hooks/use-long-list"
 import type { Word } from "@/lib/types"
 import { cn } from "@/lib/utils"
-import { readKorean } from "@/lib/words"
 import { ownOf, useGlossaryStore } from "@/stores/glossary-store"
 import { WordDialog } from "./word-dialog"
 
@@ -49,7 +48,7 @@ export function TermList({ terms, className, endClassName }: Props) {
                 <Star className={isStarred ? "fill-current" : undefined} />
               </IconButton>
               <span className="w-2/5 shrink-0 select-text break-words py-1 font-medium">{word.english}</span>
-              <span className="min-w-0 flex-1 select-text break-words py-1">{readKorean(word).korean || word.english}</span>
+              <span className="min-w-0 flex-1 select-text break-words py-1">{word.korean}</span>
               <IconButton size="row" className={endClassName} label={t("common.edit")} onClick={() => setEdited(word)}>
                 <Pencil />
               </IconButton>

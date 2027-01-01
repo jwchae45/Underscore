@@ -56,7 +56,9 @@ export function WorkSearch({ disabled, canSearch, onAdd, onEdit }: Props) {
     e.preventDefault()
     if (isEmpty || disabled) return
     // Asked again, as Enter can be faster than the answer for the last letter.
-    if (!(await areAddresses(lines))) return canSearch ? search() : undefined
+    if (!(await areAddresses(lines))) {
+      return canSearch ? search() : setResults({ kind: "failed", error: { code: "no_key", message: "", values: {} } })
+    }
     onAdd(lines.map((address) => ({ kind: "address", address })))
     if (lines.length > 1) setText("")
   }
@@ -99,7 +101,7 @@ export function WorkSearch({ disabled, canSearch, onAdd, onEdit }: Props) {
             }}
             onChoose={(work) => onAdd([{ kind: "work", work }])}
           />
-          <Button type="submit" disabled={isEmpty || disabled || results.kind === "asking" || !(canSearch || isAddress)}>
+          <Button type="submit" disabled={isEmpty || disabled || results.kind === "asking"}>
             {results.kind === "asking" ? <Loader2 className="animate-spin" /> : isAddress ? <Plus /> : <Search />}
             {!isAddress ? t("ingest.search") : lines.length > 1 ? t("ingest.addSeveral", { count: lines.length }) : t("ingest.add")}
           </Button>

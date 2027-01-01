@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { ChevronDown, ChevronUp, Lightbulb, Search, Sigma, X } from "lucide-react"
+import { ChevronDown, ChevronUp, Search, Sigma, X } from "lucide-react"
+import { MeaningIcon } from "@/lib/icons"
 import { Failure } from "@/components/failure"
 import { ModelButton } from "@/components/model-button"
 import { MeaningModel } from "@/components/settings/sections/fetched-models"
@@ -224,7 +225,7 @@ export function FindBar() {
           onUse={() => setKind(isMeaning ? "text" : "meaning")}
           model={<MeaningModel />}
         >
-          <Lightbulb />
+          <MeaningIcon />
         </ModelButton>
         {(formulas.size > 0 || isLatex) && (
           <IconButton size="row" label={t("find.inFormulas")} aria-pressed={isLatex} onClick={() => setKind(isLatex ? "text" : "latex")}>

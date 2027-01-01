@@ -4,7 +4,7 @@ import { Pencil, Trash2 } from "lucide-react"
 import { Failure } from "@/components/failure"
 import { IconButton } from "@/components/ui/icon-button"
 import * as api from "@/lib/api"
-import { kindsToAdd } from "@/lib/apis"
+import { asksNewApi, kindsToAdd } from "@/lib/apis"
 import type { Api } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { useAppDialog } from "@/stores/app-dialog-store"
@@ -15,9 +15,6 @@ import { ReadyMark } from "./ready-mark"
 import { AddButton } from "./task-table"
 
 const COLUMNS = 4
-
-/** The part of the settings to open for adding one. */
-export const NEW_API = "new-api"
 
 /** All services that the app asks, with their keys. */
 export function ApisSection() {
@@ -31,7 +28,11 @@ export function ApisSection() {
   const [error, setError] = useState<unknown>(null)
   useEffect(() => void refreshApis().catch(setError), [refreshApis])
   useEffect(() => {
-    if (part === NEW_API) setOpen("new")
+    const asked = asksNewApi(part)
+    if (!asked) return
+    // One that is there has a key that was refused.
+    const stored = useAppStore.getState().apis.find(({ kind }) => kind === asked.kind)
+    setOpen(stored?.id ?? "new")
   }, [part])
   const turn = (id: string) => setOpen(open === id ? null : id)
 
@@ -73,7 +74,7 @@ export function ApisSection() {
           {open === "new" && (
             <tr>
               <td colSpan={COLUMNS}>
-                <ApiForm onEnd={() => setOpen(null)} />
+                <ApiForm wanted={asksNewApi(part)?.kind} onEnd={() => setOpen(null)} />
               </td>
             </tr>
           )}

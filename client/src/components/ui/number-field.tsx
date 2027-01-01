@@ -29,19 +29,21 @@ export function NumberField({ id, label, unit, step, value, onStore, isNamed = t
           {label}
         </Label>
       )}
-      <Input
-        id={id}
-        type="number"
-        aria-label={label}
-        min={0}
-        step={step}
-        value={typed}
-        onChange={(e) => setTyped(e.target.value)}
-        onBlur={store}
-        onKeyDown={(e) => e.key === "Enter" && store()}
-        className="w-28 text-right tabular-nums"
-      />
-      <span className="w-6 text-right text-muted-foreground">{unit}</span>
+      <span className="relative">
+        <Input
+          id={id}
+          type="number"
+          aria-label={label}
+          min={0}
+          step={step}
+          value={typed}
+          onChange={(e) => setTyped(e.target.value)}
+          onBlur={store}
+          onKeyDown={(e) => e.key === "Enter" && store()}
+          className="w-28 pr-10 text-right tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
+        />
+        <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-muted-foreground">{unit}</span>
+      </span>
     </div>
   )
 }

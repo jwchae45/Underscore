@@ -36,8 +36,7 @@ export function GpuField({ onError }: { onError: (error: unknown) => void }) {
     if (!isOn || !choice || gpus) return
     api.ocrGpus().then((found) => {
       setGpus(found)
-      // With one there is nothing to choose.
-      if (found.length === 1 && !choice.gpu) void choose(found[0])
+      if (found.length > 0 && !choice.gpu) void choose(found[0])
     }, onError)
   }, [isOn, choice, gpus, onError])
 

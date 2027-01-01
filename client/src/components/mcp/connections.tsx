@@ -8,6 +8,8 @@ import * as api from "@/lib/api"
 import type { AiApp, AiApps } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
+const usedFirst = (apps: AiApps["known"]) => [...apps].sort((a, b) => Number(b.is_connected) - Number(a.is_connected) || Number(b.is_here) - Number(a.is_here))
+
 /** How an AI app comes to the MCP server: with a button when its settings are known, and with what is to be copied for the others. */
 export function Connections() {
   const { t } = useTranslation()
@@ -16,7 +18,11 @@ export function Connections() {
   const [isBusy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
 
-  const look = useCallback(async () => setApps(await api.aiApps()), [])
+  const look = useCallback(async () => {
+    const found = await api.aiApps()
+    // A row stays under the pointer that connected it, until the settings are opened again.
+    setApps((before) => ({ ...found, known: before ? before.known.map((one) => found.known.find(({ app }) => app === one.app) ?? one) : usedFirst(found.known) }))
+  }, [])
   useEffect(() => void look().catch(setError), [look])
 
   async function connect(app: AiApp, isConnected: boolean) {

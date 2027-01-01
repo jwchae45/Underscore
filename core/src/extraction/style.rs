@@ -101,6 +101,7 @@ impl Style {
         let (authors, year, title, tail) = self.split(entry)?;
         let (tail, printed_url) = without_addresses(tail);
         let url = link.map(str::to_owned).or(printed_url);
+        let has_venue = !tail.starts_with(NO_VENUE);
         Some(ParsedEntry {
             title: title.to_owned(),
             authors,
@@ -109,8 +110,8 @@ impl Style {
                 Before::Comma => years(&tail).next(),
                 _ => years(&tail).next_back(),
             }),
-            venue: venue(&tail),
-            kind: kind(&tail, url.as_deref()),
+            venue: has_venue.then(|| venue(&tail)).flatten(),
+            kind: has_venue.then(|| kind(&tail, url.as_deref())).flatten(),
             url,
         })
     }
@@ -198,6 +199,9 @@ pub(crate) fn read_page(entry: &str, link: Option<&str>) -> Option<ParsedEntry> 
     })
 }
 
+/// Google Scholar has this as the journal of the lectures that introduced RMSProp, and lists of
+/// references have it from there.
+const NO_VENUE: &str = "Cited on, ";
 const JOINTS: [&str; 3] = ["and ", "AND ", "& "];
 const OPENING_QUOTES: [char; 2] = ['"', '\u{201C}'];
 const CLOSING_QUOTES: [char; 2] = ['"', '\u{201D}'];

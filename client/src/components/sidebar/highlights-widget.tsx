@@ -70,18 +70,20 @@ interface RowProps {
   text: string
   color: string
   isActive: boolean
+  /** On the paper, with all of its color. */
+  isHidden: boolean
   isRenaming: boolean
   fold: FoldState
   /** The same for as long as the list is there, so that a row is only rendered again when something of it changes. */
   actions: HighlightActions
 }
 
-const HighlightRow = memo(function HighlightRow({ highlight: h, text, color, isActive, isRenaming, fold, actions }: RowProps) {
+const HighlightRow = memo(function HighlightRow({ highlight: h, text, color, isActive, isHidden, isRenaming, fold, actions }: RowProps) {
   const { t } = useTranslation()
   return (
     <div
       onContextMenu={(e) => !isTextInput(e.target) && actions.openMenu(e, h)}
-      className={cn(ROW, "flex items-start gap-1 py-2", isActive && "bg-accent")}
+      className={cn(ROW, "flex items-start gap-1 py-2", isActive && "bg-accent", isHidden && "opacity-40")}
     >
       {isRenaming ? (
         <NameInput name={text} onDone={(name) => actions.rename(h.id, name)} className="h-row-target flex-1 text-body" />
@@ -216,6 +218,7 @@ export function HighlightsWidget() {
             text={describe(h)}
             color={palette[h.color_id]}
             isActive={selectedId === h.id || pointedId === h.id}
+            isHidden={hidden.has(h.color_id)}
             isRenaming={renamingId === h.id}
             fold={stateOf(h.id)}
             actions={actions}

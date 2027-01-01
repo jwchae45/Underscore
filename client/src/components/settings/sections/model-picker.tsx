@@ -6,20 +6,25 @@ import { Failure } from "@/components/failure"
 import { Button } from "@/components/ui/button"
 import { IconButton } from "@/components/ui/icon-button"
 import { OfferField } from "@/components/ui/offer-field"
+import { useEscape } from "@/hooks/use-escape"
 import { useOffers } from "@/hooks/use-offers"
 import * as api from "@/lib/api"
 import { megabytes } from "@/lib/format"
 import { licenseName } from "@/lib/license"
 import { BrowserIcon } from "@/lib/icons"
-import type { ModelChoice, ModelOffers } from "@/lib/types"
+import type { ModelChoice, ModelOffers, ModelPurpose } from "@/lib/types"
 
 interface Props {
+  /** Null where no kind of model is asked for. */
+  purpose: ModelPurpose | null
   isBusy: boolean
   onChoose: (choice: ModelChoice) => void
+  onEnd: () => void
 }
 
 /** Takes a model of the user's choice from Hugging Face. */
-export function ModelPicker({ isBusy, onChoose }: Props) {
+export function ModelPicker({ purpose, isBusy, onChoose, onEnd }: Props) {
+  useEscape(onEnd)
   const { t } = useTranslation()
   const [typed, setTyped] = useState("")
   const [offers, setOffers] = useState<ModelOffers | null>(null)
@@ -34,7 +39,7 @@ export function ModelPicker({ isBusy, onChoose }: Props) {
     setError(null)
     setOffers(null)
     try {
-      setOffers(await api.modelOffers(repository))
+      setOffers(await api.modelOffers(repository, purpose))
     } catch (err) {
       setError(err)
     } finally {
@@ -70,6 +75,9 @@ export function ModelPicker({ isBusy, onChoose }: Props) {
         <Button type="submit" variant="outline" disabled={!typed.trim() || isLooking}>
           {isLooking && <Loader2 className="animate-spin" />}
           {t("models.look")}
+        </Button>
+        <Button variant="outline" onClick={onEnd}>
+          {t("common.cancel")}
         </Button>
       </form>
       {error !== null && <Failure error={error} />}

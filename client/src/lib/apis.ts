@@ -23,6 +23,15 @@ export const hasAddress = (kind: ApiKind) => kind === "openai_compatible" || kin
 
 export const keysOf = (kind: ApiKind): (keyof ApiKeys)[] => (kind === "papago" ? ["id", "secret"] : ["key"])
 
+const NEW_API = "new-api"
+/** The part of the settings to open for adding an API, of a kind when one is needed. */
+export const newApi = (kind?: ApiKind) => (kind ? `${NEW_API}:${kind}` : NEW_API)
+/** Null for another part. */
+export function asksNewApi(part: string | null): { kind?: ApiKind } | null {
+  const [name, kind] = part?.split(":") ?? []
+  return name === NEW_API ? { kind: kind as ApiKind | undefined } : null
+}
+
 /** What can still be added. */
 export const kindsToAdd = (apis: Api[]) =>
   API_KINDS.filter((kind) => LANGUAGE_MODELS.includes(kind) || !apis.some((api) => api.kind === kind))

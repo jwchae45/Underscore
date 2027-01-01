@@ -20,7 +20,11 @@ export interface LocalModel {
 }
 
 /** Brings the one that is in use here. */
-const FETCH: Record<ModelPurpose, () => Promise<void>> = { translation: api.translationFetch, meanings: api.meaningFetch }
+const FETCH: Record<ModelPurpose, () => Promise<void>> = {
+  formulas: api.formulaFetch,
+  meanings: api.meaningFetch,
+  translation: api.translationFetch,
+}
 
 const ofPurpose = (purpose: ModelPurpose, stop: () => Promise<void>) => async (): Promise<LocalModel[]> =>
   (await api.modelsHere(purpose)).map(({ chosen, is_used: isUsed, ...presence }) => {
@@ -44,12 +48,7 @@ const ofPurpose = (purpose: ModelPurpose, stop: () => Promise<void>) => async ()
 const MODELS: Record<Task, () => Promise<LocalModel[]>> = {
   translation: ofPurpose("translation", api.translationStopFetching),
   meanings: ofPurpose("meanings", api.meaningStopFetching),
-  formulas: async () => {
-    const presence = await api.formulaModel()
-    return [
-      { id: "formulas", isUsed: true, presence, size: presence.bytes, use: async () => {}, fetch: api.formulaFetch, stop: api.formulaStopFetching, remove: api.formulaRemove },
-    ]
-  },
+  formulas: ofPurpose("formulas", api.formulaStopFetching),
   scans: async () => {
     const [models, { model: used }] = await Promise.all([api.ocrModels(), api.ocrChoice()])
     return models.map(({ model, size, ...presence }) => ({
@@ -71,7 +70,8 @@ const addTo = (purpose: ModelPurpose) => async (choice: ModelChoice) => {
 }
 
 /** Takes a model from Hugging Face for a task, and brings it here. */
-export const ADD: Partial<Record<Task, (choice: ModelChoice) => Promise<void>>> = {
+export const ADD: Record<Task, (choice: ModelChoice) => Promise<void>> = {
+  formulas: addTo("formulas"),
   translation: addTo("translation"),
   meanings: addTo("meanings"),
   scans: async (choice) => {
