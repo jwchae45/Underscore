@@ -356,12 +356,12 @@ function leaveField() {
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
 }
 
-/** Ends when `writing` or a later `write` has stored the text, or when the user lets go of it. */
+/** Whether `writing` or a later `write` has stored the text. Otherwise the user lets go of it. */
 async function untilStored(writing: Promise<unknown>, write: () => Promise<unknown>) {
   for (;;) {
     try {
       await writing
-      return
+      return true
     } catch (error) {
       const isLetGo = await useAppDialogStore.getState().confirm({
         title: i18n.t("notes.notStored"),
@@ -371,7 +371,7 @@ async function untilStored(writing: Promise<unknown>, write: () => Promise<unkno
         cancelLabel: i18n.t("common.retry"),
         variant: "destructive",
       })
-      if (isLetGo) return
+      if (isLetGo) return false
       writing = write()
     }
   }
@@ -416,19 +416,22 @@ function createReaderStore(): ReaderStore {
     async function storeDrafts() {
       leaveField()
       const { textDraft, noteDraft, paper } = get()
+      /** When the paper stays open, what is stored takes the place of its draft. */
+      const settle = async (key: "textDraft" | "noteDraft", draft: TextDraft | NoteDraft, stored: Promise<boolean>) => {
+        const isStored = await stored
+        if (isStored && get()[key] === draft) await get().reloadMarks().catch(() => {})
+        if (get()[key] === draft) set({ [key]: null })
+      }
       const storing: Promise<void>[] = []
       if (textDraft && paper) {
         // Only the writing counts: a new box that is stored but not shown yet would be made twice.
         void get().finishText().catch(() => {})
-        storing.push(untilStored(finishing!.written, () => writeTextBox(textDraft, paper.paper_key)))
+        const write = () => writeTextBox(textDraft, paper.paper_key)
+        storing.push(settle("textDraft", textDraft, untilStored(finishing!.written, write)))
       }
       if (noteDraft) {
-        const isOpen = () => get().noteDraft === noteDraft
-        const write = async () => {
-          await writeNote(noteDraft)
-          if (isOpen()) set({ noteDraft: null })
-        }
-        storing.push(untilStored(write(), write))
+        const write = () => writeNote(noteDraft)
+        storing.push(settle("noteDraft", noteDraft, untilStored(write(), write)))
       }
       await Promise.all(storing)
     }
@@ -766,6 +769,9 @@ function createReaderStore(): ReaderStore {
 }
 
 const STORES: Record<Pane, ReaderStore> = { left: createReaderStore(), right: createReaderStore() }
+
+/** What is typed on the left, before another tab is shown there. */
+export const storeLeftDrafts = () => STORES.left.getState().storeDrafts()
 
 /** Before the app ends by itself: what is typed in either pane, and the places that are read. */
 export async function storeWhatIsWritten() {

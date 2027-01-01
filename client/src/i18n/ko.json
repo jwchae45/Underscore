@@ -35,6 +35,7 @@
     "key_rejected": "키가 맞지 않습니다.",
     "no_service_key": "{{service}} 키가 필요합니다.",
     "translation": "{{service}}에서 번역하지 못했습니다: {{reason}}",
+    "store_busy": "다른 프로그램이 라이브러리를 쓰고 있습니다. 잠시 뒤 다시 시도해 주세요.",
     "blank_title": "제목이 비어 있습니다.",
     "invalid_year": "올바른 연도가 아닙니다.",
     "invalid_doi": "DOI가 아닙니다.",

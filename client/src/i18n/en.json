@@ -35,6 +35,7 @@
     "key_rejected": "The key was not accepted.",
     "no_service_key": "A key for {{service}} is needed.",
     "translation": "{{service}} did not translate: {{reason}}",
+    "store_busy": "Another program is using the library. Try again in a moment.",
     "blank_title": "The title is blank.",
     "invalid_year": "This is not a valid year.",
     "invalid_doi": "This is not a DOI.",

@@ -2,7 +2,7 @@ import * as api from "@/lib/api"
 import { isMainTab } from "@/lib/tab-name"
 import type { ProjectTab } from "@/lib/types"
 import { useAppStore } from "./app-store"
-import { otherPane, usePaneStore, type Pane } from "./reader-store"
+import { otherPane, storeLeftDrafts, usePaneStore, type Pane } from "./reader-store"
 
 /** Where a tab is put down: on the paper of a side, or in its row in front of another tab, or at the end with null. */
 export type Spot = { pane: Pane; before?: string | null }
@@ -34,7 +34,11 @@ function neighbourOf(tabId: string, group: ProjectTab[]): string | null {
 async function arrange(left: string, right: { ids: string[]; shown: string } | null, focused: Pane, closing?: string) {
   const { project, setTabs } = useAppStore.getState()
   if (!project) return
-  if (shownOn("left") !== left) await api.projectActivateTab(project.id, left)
+  if (shownOn("left") !== left) {
+    // While the library cannot be written the tab would stay, and nothing would say that the text is not stored.
+    await storeLeftDrafts()
+    await api.projectActivateTab(project.id, left)
+  }
   setTabs(closing ? await api.projectCloseTab(project.id, closing) : await api.projectTabs(project.id))
   usePaneStore.getState().setRight(right, focused)
 }

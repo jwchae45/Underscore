@@ -33,6 +33,8 @@ pub enum CoreError {
     Io(String),
     #[error("{0}")]
     Store(String),
+    #[error("another program is using the library, try again in a moment")]
+    StoreBusy,
     #[error("{0}")]
     Pdf(String),
     #[error("{0} is not a PDF that can be read")]
@@ -107,6 +109,7 @@ impl CoreError {
             CoreError::UnknownWork(_) => "unknown_work",
             CoreError::Io(_) => "io",
             CoreError::Store(_) => "store",
+            CoreError::StoreBusy => "store_busy",
             CoreError::Pdf(_) => "pdf",
             CoreError::UnreadablePdf(_) => "unreadable_pdf",
             CoreError::LockedPdf(_) => "locked_pdf",
@@ -184,7 +187,12 @@ impl From<CoreError> for ErrorDto {
 
 impl From<sqlx::Error> for CoreError {
     fn from(error: sqlx::Error) -> Self {
-        CoreError::Store(error.to_string())
+        // An extended result code of SQLite has the primary one, here SQLITE_BUSY, in its lowest byte.
+        let code = error.as_database_error().and_then(|e| e.code());
+        match code.and_then(|code| code.parse::<i32>().ok()) {
+            Some(code) if code & 0xff == 5 => CoreError::StoreBusy,
+            _ => CoreError::Store(error.to_string()),
+        }
     }
 }
 
