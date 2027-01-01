@@ -60,6 +60,7 @@ export function TaskModels({ task, isLocalOnly = false }: Props) {
   const choice = useAppStore((s) => s.taskChoices[task])
   const apis = useAppStore((s) => s.apis)
   const about = useAppStore((s) => s.modelsAbout)
+  const askLicenses = useAppStore((s) => s.askLicenses)
   const [times, setTimes] = useState<ModelTime[]>([])
   const [adding, setAdding] = useState<"model" | "api" | null>(null)
   const [isPromptOpen, setPromptOpen] = useState(false)
@@ -146,7 +147,10 @@ export function TaskModels({ task, isLocalOnly = false }: Props) {
                 isBusy={isBusy}
                 onChoose={(model) => {
                   setAdding(null)
-                  void run(() => addModel(model))
+                  void run(async () => {
+                    await addModel(model)
+                    void askLicenses().catch(() => {})
+                  })
                 }}
               />
             )}
