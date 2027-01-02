@@ -7,7 +7,7 @@ interface Props {
   icon?: ComponentType<{ className?: string }>
   /** At the end of the line of the title. */
   actions?: ReactNode
-  children: ReactNode
+  children?: ReactNode
 }
 
 /** A part of a section with a name of its own. */

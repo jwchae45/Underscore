@@ -17,6 +17,7 @@ import type { Project, ProjectStatus, Tag } from "@/lib/types"
 import { authorLine, localTime, sinceThen } from "@/lib/format"
 import type { ProjectOrder } from "@/lib/prefs"
 import { cn } from "@/lib/utils"
+import { FilterChip } from "./filter-chip"
 import { ProjectTags } from "./project-tags"
 
 export const STATUSES: ProjectStatus[] = ["planned", "reading", "done"]
@@ -25,9 +26,13 @@ export const STATUSES: ProjectStatus[] = ["planned", "reading", "done"]
 export const LINE = "flex items-center gap-4 px-5 lg:gap-6"
 export const COLUMNS = { tag: "w-36 shrink-0 lg:w-52", venue: "w-24 shrink-0 lg:w-32", order: "w-34 shrink-0 lg:w-40", status: "w-24 shrink-0" }
 
+/** What the venue of a project goes by, in its row and in the filter. */
+export const venueOf = (project: Project) => project.venue_short ?? project.venue
+
 /** What a row asks of the list. */
 export type RowActions = {
   filter: (tagId: string) => void
+  filterByVenue: (venue: string) => void
   select: (id: string, how: SelectHow) => void
   /** A plain click, which is the `nth` of a row of quick ones. */
   press: (id: string, nth: number) => void
@@ -42,6 +47,7 @@ export type RowActions = {
 interface Props {
   project: Project
   chosenTags: string[]
+  chosenVenue: string | null
   /** What the list is sorted by, which the row shows. */
   order: ProjectOrder
   isSelected: boolean
@@ -58,8 +64,9 @@ export type SelectHow = "only" | "toggle" | "range"
 const isOnRow = ({ target, currentTarget }: SyntheticEvent) =>
   target instanceof Element && currentTarget.contains(target) && !target.closest("button, input, label")
 
-export const ProjectRow = memo(function ProjectRow({ project, chosenTags, order, isSelected, actions, index, measure }: Props) {
+export const ProjectRow = memo(function ProjectRow({ project, chosenTags, chosenVenue, order, isSelected, actions, index, measure }: Props) {
   const { t } = useTranslation()
+  const venue = venueOf(project)
   const openProject = useAppStore((s) => s.openProject)
   const reader = useReader()
   const refreshProjects = useAppStore((s) => s.refreshProjects)
@@ -178,8 +185,8 @@ export const ProjectRow = memo(function ProjectRow({ project, chosenTags, order,
           {subtitle}
         </div>
         <Traces project={project} />
-        <div title={project.venue ?? undefined} className={cn(COLUMNS.venue, "truncate text-label text-muted-foreground")}>
-          {project.venue_short ?? project.venue}
+        <div className={cn(COLUMNS.venue, "flex")}>
+          {venue && <FilterChip name={venue} wholeName={project.venue} isChosen={venue === chosenVenue} onFilter={() => actions.filterByVenue(venue)} />}
         </div>
         <div className={cn(COLUMNS.order, "truncate text-label text-muted-foreground")}>
           <SortedBy project={project} order={order} />
@@ -199,10 +206,9 @@ export const ProjectRow = memo(function ProjectRow({ project, chosenTags, order,
   )
 })
 
-/** What gives a project its place in the list. The title is there already. */
+/** What gives a project its place in the list. */
 function SortedBy({ project, order }: { project: Project; order: ProjectOrder }) {
   const { t, i18n } = useTranslation()
-  if (order === "name") return null
   if (order === "year") return project.year
   // Making a project opens it.
   const at = order === "added" ? project.created_at : (project.opened_at ?? project.created_at)

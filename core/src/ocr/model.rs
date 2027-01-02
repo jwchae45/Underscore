@@ -377,6 +377,11 @@ impl Folders {
             .ok_or_else(|| CoreError::Ocr(format!("{name} is not beside the app")))
     }
 
+    /// What the models were translated to for the GPUs of this machine.
+    pub fn shaders(&self) -> PathBuf {
+        self.fetched.join("shaders")
+    }
+
     pub fn find(&self, file: &ModelFile) -> Result<PathBuf, CoreError> {
         match self.is_fetched(file.name, file.bytes) {
             true => Ok(self.fetched.join(file.name)),

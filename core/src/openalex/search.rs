@@ -201,12 +201,16 @@ impl OpenAlex<'_> {
         let client = self.client().await?;
         for source in self.ask(&client, client.sources_completing(typed)).await? {
             let short = venues::short_name(&source.display_name);
-            if short.is_none() || found.iter().all(|venue| venue.short != short) {
-                found.push(FoundVenue {
+            let same = found.iter_mut().find(|venue| venue.short == short);
+            match same.filter(|_| short.is_some()) {
+                Some(venue) => {
+                    venue.name.get_or_insert(source.display_name);
+                }
+                None => found.push(FoundVenue {
                     id: Some(strip_openalex_prefix(&source.id).to_owned()),
                     name: Some(source.display_name),
                     short,
-                });
+                }),
             }
         }
         Ok(found)

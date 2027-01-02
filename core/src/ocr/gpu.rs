@@ -9,8 +9,10 @@ use ort::memory::DeviceType;
 use ort::session::builder::SessionBuilder;
 use ort::AsPointer;
 use serde::{Deserialize, Serialize};
-use std::ffi::CStr;
-use std::sync::Mutex;
+use sha2::{Digest, Sha256};
+use std::ffi::{c_char, c_void, CStr};
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Gpu {
@@ -22,6 +24,89 @@ pub struct Gpu {
 
 const PROVIDER: &str = "WebGpuExecutionProvider";
 static IS_LOADED: Mutex<bool> = Mutex::new(false);
+
+/// `OrtDawnCacheInterface` of the provider, which keeps what the driver of a GPU has made of a model.
+#[repr(C)]
+struct ShaderCache {
+    version: u32,
+    load: unsafe extern "C" fn(*const c_void, usize, *mut c_void, usize, *mut c_void) -> usize,
+    store: unsafe extern "C" fn(*const c_void, usize, *const c_void, usize, *mut c_void),
+    userdata: *mut c_void,
+    isolation_key: *const c_char,
+}
+
+// SAFETY: nothing of it changes, and both pointers in it are null.
+unsafe impl Send for ShaderCache {}
+unsafe impl Sync for ShaderCache {}
+
+static SHADER_CACHE: ShaderCache = ShaderCache {
+    version: 1,
+    load: load_shader,
+    store: store_shader,
+    userdata: std::ptr::null_mut(),
+    isolation_key: std::ptr::null(),
+};
+static SHADERS: OnceLock<PathBuf> = OnceLock::new();
+
+/// # Safety
+/// The pointer is null or to that many bytes.
+unsafe fn bytes<'a>(at: *const c_void, count: usize) -> &'a [u8] {
+    match at.is_null() {
+        true => &[],
+        false => std::slice::from_raw_parts(at.cast(), count),
+    }
+}
+
+fn shader_file(folder: &Path, key: &[u8]) -> PathBuf {
+    folder.join(format!("{:x}", Sha256::digest(key)))
+}
+
+/// Gives the size when `value` is null, and zero for what is not kept.
+unsafe extern "C" fn load_shader(
+    key: *const c_void,
+    key_size: usize,
+    value: *mut c_void,
+    size: usize,
+    _: *mut c_void,
+) -> usize {
+    let Some(folder) = SHADERS.get() else {
+        return 0;
+    };
+    let Ok(kept) = std::fs::read(shader_file(folder, bytes(key, key_size))) else {
+        return 0;
+    };
+    // One that was not written to its end would go to the driver as it is.
+    let Some((digest, shader)) = kept.split_first_chunk::<32>() else {
+        return 0;
+    };
+    if Sha256::digest(shader)[..] != digest[..] {
+        return 0;
+    }
+    if !value.is_null() {
+        if size != shader.len() {
+            return 0;
+        }
+        std::ptr::copy_nonoverlapping(shader.as_ptr(), value.cast(), size);
+    }
+    shader.len()
+}
+
+unsafe extern "C" fn store_shader(
+    key: *const c_void,
+    key_size: usize,
+    value: *const c_void,
+    size: usize,
+    _: *mut c_void,
+) {
+    let Some(folder) = SHADERS.get() else {
+        return;
+    };
+    let shader = bytes(value, size);
+    let kept = [&Sha256::digest(shader)[..], shader].concat();
+    // Without it the driver only does the same work again.
+    let _ = std::fs::create_dir_all(folder);
+    let _ = std::fs::write(shader_file(folder, bytes(key, key_size)), kept);
+}
 
 fn metadata(device: &HardwareDevice<'_>, name: &CStr) -> Option<String> {
     let api = ort::api();
@@ -45,6 +130,7 @@ pub(super) fn all(folders: &Folders) -> Result<Vec<Gpu>, CoreError> {
             environment
                 .register_ep_library("webgpu", library)
                 .map_err(failed)?;
+            SHADERS.get_or_init(|| folders.shaders());
             *is_loaded = true;
         }
     }
@@ -79,7 +165,11 @@ pub(super) fn put_on(
 ) -> Result<SessionBuilder, CoreError> {
     // The provider counts the GPUs as Windows does when it is asked for the fastest first. The
     // device that is given to it does not say which one it works on.
-    let mut options = vec![("powerPreference", "high-performance".to_owned())];
+    let cache = std::ptr::from_ref(&SHADER_CACHE).addr();
+    let mut options = vec![
+        ("powerPreference", "high-performance".to_owned()),
+        ("dawnCacheInterface", cache.to_string()),
+    ];
     options.extend(gpu.index.map(|index| ("adapterIndex", index.to_string())));
     let options: Vec<(String, String)> = (options.into_iter())
         .map(|(name, value)| (format!("{PROVIDER}.{name}"), value))

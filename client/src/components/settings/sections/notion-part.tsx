@@ -6,6 +6,7 @@ import { BackupBar } from "@/components/storage/backup-bar"
 import { PaperSizes } from "@/components/storage/paper-sizes"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
+import { Switch } from "@/components/ui/switch"
 import * as api from "@/lib/api"
 import { BrowserIcon } from "@/lib/icons"
 import type { Storage } from "@/lib/types"
@@ -13,7 +14,6 @@ import { useStorageStore } from "@/stores/storage-store"
 import { NotionSetup } from "./notion-setup"
 import { Part } from "./part"
 import { Rows } from "./rows"
-import { SwitchRow } from "./switch-row"
 
 /** What of the papers is in Notion too, and the connection to it. */
 export function NotionPart() {
@@ -63,10 +63,8 @@ export function NotionPart() {
   )
 
   return (
-    <Part title={t("storage.notion")}>
-      <SwitchRow label={t("storage.keepAll")} isOn={isBackedUp || connecting === "all"} onChange={keepAll}>
-        {connecting === "all" && setup}
-      </SwitchRow>
+    <Part title={t("storage.notion")} actions={<Switch label={t("storage.notion")} checked={isBackedUp || connecting === "all"} onChange={keepAll} />}>
+      {connecting === "all" && setup}
       {connection && (
         <>
           <Rows

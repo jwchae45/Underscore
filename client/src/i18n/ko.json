@@ -32,6 +32,7 @@
     "network": "인터넷에 연결할 수 없습니다.",
     "no_key": "OpenAlex API Key 가 없습니다.",
     "key_rejected": "API Key 가 올바르지 않습니다 (Invalid API key).",
+    "internal_notion_token": "내부 연결의 토큰은 사용할 수 없습니다. 개인 토큰을 입력해 주세요.",
     "no_service_key": "{{service}} API Key 가 없습니다.",
     "translation": "{{service}} 오류: {{reason}}",
     "store_busy": "다른 프로그램이 라이브러리를 사용 중입니다. 잠시 후 다시 시도해 주세요.",
@@ -82,7 +83,6 @@
     "orders": {
       "opened": "최근 열람",
       "added": "추가한 날짜",
-      "name": "제목",
       "year": "연도"
     },
     "inText": "본문 검색 결과 {{count}}편",
@@ -479,7 +479,6 @@
     "computer": "로컬 저장소",
     "papersHere": "저장된 PDF",
     "notion": "Notion 연동",
-    "keepAll": "모든 PDF 를 Notion 에 백업",
     "limit": "이 컴퓨터의 저장 공간 제한",
     "papersThere": "Notion 에 백업된 PDF",
     "openDatabase": "Notion 에서 열기",

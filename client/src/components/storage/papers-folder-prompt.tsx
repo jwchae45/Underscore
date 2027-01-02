@@ -4,8 +4,8 @@ import { RefreshCw } from "lucide-react"
 import { Failure } from "@/components/failure"
 import { SetupFrame } from "@/components/setup/setup-frame"
 import { Part } from "@/components/settings/sections/part"
-import { SwitchRow } from "@/components/settings/sections/switch-row"
 import { Button } from "@/components/ui/button"
+import { Switch } from "@/components/ui/switch"
 import { useAppStore } from "@/stores/app-store"
 import * as api from "@/lib/api"
 import type { Location } from "@/lib/types"
@@ -50,9 +50,7 @@ export function PapersFolderPrompt({ location }: { location: Exclude<Location, {
             {error !== null && <Failure error={error} className="text-body" />}
           </Part>
           {/* What is connected is kept in the library. */}
-          <Part title={t("storage.notion")}>
-            <SwitchRow label={t("storage.keepAll")} isOn={false} isDisabled onChange={() => {}} />
-          </Part>
+          <Part title={t("storage.notion")} actions={<Switch label={t("storage.notion")} checked={false} disabled onChange={() => {}} />} />
         </div>
       </SetupFrame>
     )

@@ -84,7 +84,7 @@ export function SetupScreen({ from }: { from: SetupStep }) {
           <div className="space-y-6">
             <Part title={t("storage.computer")}>
               <p className="text-body text-muted-foreground">{t("folder.description")}</p>
-              <PapersFolderSection onMoving={setMoving} />
+              <PapersFolderSection onMoving={setMoving} isNamed={false} />
             </Part>
             <NotionPart />
           </div>

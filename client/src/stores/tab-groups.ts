@@ -30,6 +30,19 @@ function neighbourOf(tabId: string, group: ProjectTab[]): string | null {
   return (group[at - 1] ?? group[at + 1])?.id ?? null
 }
 
+let last: Promise<unknown> = Promise.resolve()
+
+/** One after the other, as each goes by the tabs that the one before leaves. */
+const inTurn =
+  <Args extends unknown[]>(work: (...args: Args) => Promise<void>) =>
+  (...args: Args): Promise<void> => {
+    const done = last.then(() => work(...args))
+    last = done.catch(() => {})
+    return done
+  }
+
+const isThere = (tabId: string) => useAppStore.getState().tabs.some((tab) => tab.id === tabId)
+
 /** Shows these two next to each other, or only the left one, in one step: a tab cannot be on both sides in between. */
 async function arrange(left: string, right: { ids: string[]; shown: string } | null, focused: Pane, closing?: string) {
   const { project, setTabs } = useAppStore.getState()
@@ -48,8 +61,8 @@ const rightSide = () => {
   return rightTabId ? { ids: rightIds, shown: rightTabId } : null
 }
 
-/** Shows a tab on the side it belongs to. */
-export async function showTab(tabId: string) {
+async function show(tabId: string) {
+  if (!isThere(tabId)) return
   const { focus, showOnRight } = usePaneStore.getState()
   const pane = paneOf(tabId)
   if (shownOn(pane) === tabId) return focus(pane)
@@ -57,8 +70,7 @@ export async function showTab(tabId: string) {
   await arrange(tabId, rightSide(), "left")
 }
 
-/** Opens the paper next to the one that is read, on the right as far as the main paper may leave the left. */
-export async function splitWith(tabId: string) {
+async function split(tabId: string) {
   const { tabs } = useAppStore.getState()
   const tab = tabs.find((one) => one.id === tabId)
   const read = shownOn("left")
@@ -80,12 +92,11 @@ async function reorder(tabId: string, { pane, before }: Spot) {
   setTabs(await api.projectOrderTabs(project.id, ids))
 }
 
-/** Puts a dragged tab down. The last tab of a side changes places with the one that is shown on the other. */
-export async function putTab(tabId: string, spot: Spot) {
+async function put(tabId: string, spot: Spot) {
   const tab = useAppStore.getState().tabs.find((one) => one.id === tabId)
   const { rightTabId, rightIds } = usePaneStore.getState()
   if (!tab || (spot.pane === "right" && isKeptLeft(tab))) return
-  if (!rightTabId && spot.pane === "right") return splitWith(tabId)
+  if (!rightTabId && spot.pane === "right") return split(tabId)
   const from = paneOf(tabId)
   if (from !== spot.pane && rightTabId) {
     const isLeaving = shownOn(from) === tabId
@@ -98,11 +109,12 @@ export async function putTab(tabId: string, spot: Spot) {
       const ids = swapped && !right.includes(swapped) ? [...right, swapped] : right
       await arrange(tabId, swapped ? { ids, shown: swapped } : null, "left")
     }
-  } else if (spot.before === undefined) await showTab(tabId)
+  } else if (spot.before === undefined) await show(tabId)
   await reorder(tabId, spot)
 }
 
-export async function closeTab(tabId: string) {
+async function close(tabId: string) {
+  if (!isThere(tabId)) return
   const left = shownOn("left")
   if (!left) return
   const right = rightSide()
@@ -118,6 +130,22 @@ export async function closeTab(tabId: string) {
   // Nothing is left on the left, so the right side becomes all there is.
   if (right) return arrange(right.shown, null, "left", tabId)
 }
+
+let latestShown = 0
+const showLatest = inTurn(async (tabId: string, asked: number) => {
+  if (asked === latestShown) await show(tabId)
+})
+
+/** Shows a tab on the side it belongs to, unless another one is asked for before its turn comes. */
+export const showTab = (tabId: string) => showLatest(tabId, ++latestShown)
+
+/** Opens the paper next to the one that is read, on the right as far as the main paper may leave the left. */
+export const splitWith = inTurn(split)
+
+/** Puts a dragged tab down. The last tab of a side changes places with the one that is shown on the other. */
+export const putTab = inTurn(put)
+
+export const closeTab = inTurn(close)
 
 /** The pane that a paper which is opened from the one that is read goes to. */
 export const paneForNew = (): Pane => {

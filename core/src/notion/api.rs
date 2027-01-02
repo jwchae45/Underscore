@@ -33,6 +33,8 @@ pub(super) struct Account {
     pub workspace: String,
     /// The most bytes of one file.
     pub limit: u64,
+    /// The token is that of an internal connection, which sees only the pages that were shared with it.
+    pub is_internal: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -175,6 +177,7 @@ impl Api {
             workspace_id: id.to_owned(),
             workspace: name.to_owned(),
             limit: limit.as_u64().unwrap_or(LIMIT_OF_FREE),
+            is_internal: bot["owner"]["type"] == "workspace",
         })
     }
 

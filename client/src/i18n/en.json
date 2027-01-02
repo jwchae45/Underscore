@@ -32,6 +32,7 @@
     "network": "Can't connect to the internet.",
     "no_key": "No OpenAlex API key.",
     "key_rejected": "Invalid API key.",
+    "internal_notion_token": "The token of an internal connection cannot be used. Enter a personal access token.",
     "no_service_key": "No {{service}} API key.",
     "translation": "{{service}} error: {{reason}}",
     "store_busy": "Another program is using the library. Try again in a moment.",
@@ -82,7 +83,6 @@
     "orders": {
       "opened": "Last opened",
       "added": "Added",
-      "name": "Title",
       "year": "Year"
     },
     "inText_one": "{{count}} paper with matching text",
@@ -489,7 +489,6 @@
     "computer": "Local storage",
     "papersHere": "Saved PDFs",
     "notion": "Notion",
-    "keepAll": "Back up all PDFs to Notion",
     "limit": "Limit disk space on this computer",
     "papersThere": "PDFs backed up to Notion",
     "openDatabase": "Open in Notion",

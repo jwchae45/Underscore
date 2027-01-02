@@ -339,6 +339,9 @@ impl Notion<'_> {
     pub async fn add_workspace(&self, token: &str) -> Result<Workspace, CoreError> {
         let token = crate::credentials::pasted_key(token, "Notion")?;
         let account = Api::new(Secret::new(token.to_owned()))?.account().await?;
+        if account.is_internal {
+            return Err(CoreError::InternalNotionToken);
+        }
         let store = self.core.credential_store();
         store.set(&account_of(&account.workspace_id), token)?;
         let workspace = Workspace {

@@ -12,7 +12,7 @@ import * as api from "@/lib/api"
 import { BrowserIcon } from "@/lib/icons"
 import type { NotionField, NotionPage, Workspace } from "@/lib/types"
 
-const TOKENS_PAGE = "https://www.notion.so/developers"
+const TOKENS_PAGE = "https://www.notion.so/developers/tokens"
 /** Names of columns in a database of the user, so they are the same in every language of the app. */
 const COLUMNS: Record<NotionField, string> = {
   status: "Status",
@@ -131,6 +131,7 @@ export function NotionSetup({ workspaces, hasDatabase, onDone }: Props) {
                 sections={[
                   [{ label: t("notion.newPage"), icon: Plus, isChosen: page === null, run: () => setPage(null) }],
                   (pages ?? []).map((one) => ({ label: one.title || t("notion.untitled"), isChosen: one.id === page?.id, run: () => choosePage(one) })),
+                  pages === null && isBusy ? [{ label: t("common.loading"), isDisabled: true, run: () => {} }] : [],
                 ]}
               >
                 {page ? page.title || t("notion.untitled") : t("notion.newPage")}

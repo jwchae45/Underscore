@@ -10,7 +10,7 @@ import { MeaningModel } from "@/components/settings/sections/fetched-models"
 import { UpdateButton } from "@/components/update-button"
 import { IconButton } from "@/components/ui/icon-button"
 import { personName } from "@/lib/format"
-import { loadPrefs, savePrefs, type ProjectOrder } from "@/lib/prefs"
+import { loadPrefs, PROJECT_ORDERS, savePrefs, type ProjectOrder } from "@/lib/prefs"
 import type { Project, ProjectStatus } from "@/lib/types"
 import * as api from "@/lib/api"
 import { MeaningIcon } from "@/lib/icons"
@@ -22,12 +22,7 @@ import { isPending, useAddingStore } from "@/stores/adding-store"
 import { isFormulaModelStale, useAppStore } from "@/stores/app-store"
 import { ClosePassages, FoundPapers, useLibrarySearch } from "./found-papers"
 import { ProjectList } from "./project-list"
-import { COLUMNS, LINE, STATUSES, type RowActions, type SelectHow } from "./project-row"
-
-const ORDERS: ProjectOrder[] = ["opened", "added", "name", "year"]
-
-/** How each begins: the latest on top, but the first of the alphabet. */
-const isAscendingAtFirst = (order: ProjectOrder) => order === "name"
+import { COLUMNS, LINE, STATUSES, venueOf, type RowActions, type SelectHow } from "./project-row"
 
 function compare(order: ProjectOrder, isAscending: boolean, a: Project, b: Project): number {
   const direction = isAscending ? 1 : -1
@@ -36,8 +31,6 @@ function compare(order: ProjectOrder, isAscending: boolean, a: Project, b: Proje
       return direction * (a.opened_at ?? a.created_at).localeCompare(b.opened_at ?? b.created_at)
     case "added":
       return direction * a.created_at.localeCompare(b.created_at)
-    case "name":
-      return direction * a.name.localeCompare(b.name)
     case "year":
       // Those without a year stand at the end either way.
       if (a.year === null || b.year === null) return Number(a.year === null) - Number(b.year === null)
@@ -65,6 +58,7 @@ export function HomeScreen() {
   const isAdding = adding.some(isPending)
   const openSettings = useAppStore((s) => s.openSettings)
   const [tagIds, setTagIds] = useState(loadPrefs().tagIds)
+  const [venueWanted, setVenueWanted] = useState(loadPrefs().venue)
   const [order, setOrder] = useState(loadPrefs().projectOrder)
   const [isAscending, setAscending] = useState(() => loadPrefs().isOrderAscending)
   const [status, setStatus] = useState<ProjectStatus | null>(null)
@@ -77,7 +71,11 @@ export function HomeScreen() {
   // A tag that was deleted is not chosen any more.
   const chosen = useMemo(() => tagIds.filter((id) => tags.some((tag) => tag.id === id)), [tagIds, tags])
   const withTag = projects.filter((project) => chosen.every((id) => project.tag_ids.includes(id)))
-  const shown = withTag
+  const venues = [...new Set(projects.map(venueOf).filter((venue) => venue !== null))].sort((a, b) => a.localeCompare(b))
+  // So is a venue that no paper has any more.
+  const venue = venueWanted !== null && venues.includes(venueWanted) ? venueWanted : null
+  const narrowed = venue === null ? withTag : withTag.filter((project) => venueOf(project) === venue)
+  const shown = narrowed
     .filter((project) => (!status || project.status === status) && matches(project, typed.trim()))
     .sort((a, b) => compare(order, isAscending, a, b))
   function sortBy(order: ProjectOrder, isOrderAscending: boolean) {
@@ -96,10 +94,10 @@ export function HomeScreen() {
   }, [scroller])
   const search = useLibrarySearch(question ? "" : typed.trim())
   // The papers found by their text stand below, so the list has nothing to say about that there are none.
-  const isNarrowed = chosen.length > 0 || status !== null
+  const isNarrowed = chosen.length > 0 || venue !== null || status !== null
   const inText = (search.found?.papers ?? [])
     .map((paper) => ({ ...paper, project: projects.find((project) => project.root_paper_key === paper.paper_key) ?? null }))
-    .filter(({ project }) => !isNarrowed || (project !== null && withTag.includes(project) && (!status || project.status === status)))
+    .filter(({ project }) => !isNarrowed || (project !== null && narrowed.includes(project) && (!status || project.status === status)))
   const isOnlyInText = shown.length === 0 && inText.length > 0
   const isFiltered = isNarrowed || typed.trim() !== ""
 
@@ -169,6 +167,11 @@ export function HomeScreen() {
     savePrefs({ tagIds: ids })
   }
 
+  function chooseVenue(venue: string | null) {
+    setVenueWanted(venue)
+    savePrefs({ venue })
+  }
+
   const toggle = (id: string) => choose(chosen.includes(id) ? chosen.filter((other) => other !== id) : [...chosen, id])
 
   /** What a menu on a row is about: all that are selected, when it is one of them. */
@@ -176,6 +179,7 @@ export function HomeScreen() {
 
   const actions = useSteady<RowActions>({
     filter: toggle,
+    filterByVenue: (pressed) => chooseVenue(pressed === venue ? null : pressed),
     select,
     press,
     pressTwice: (open) => !wasPicking.current && open(),
@@ -250,7 +254,7 @@ export function HomeScreen() {
                       ...tags.map((tag) => ({
                         label: tag.name,
                         // How many are left when it is chosen too.
-                        detail: `${withTag.filter((project) => project.tag_ids.includes(tag.id)).length}`,
+                        detail: `${narrowed.filter((project) => project.tag_ids.includes(tag.id)).length}`,
                         isChosen: chosen.includes(tag.id),
                         keepsOpen: true,
                         run: () => toggle(tag.id),
@@ -292,7 +296,25 @@ export function HomeScreen() {
               >
                 <MeaningIcon />
               </ModelButton>
-              <div className={cn(COLUMNS.venue, "truncate text-body")}>{t("home.edit.fields.venue")}</div>
+              <div className={COLUMNS.venue}>
+                <Dropdown
+                  label={t("home.edit.fields.venue")}
+                  isPlain
+                  sections={[
+                    [
+                      { label: t("home.all"), detail: `${withTag.length}`, isChosen: venue === null, run: () => chooseVenue(null) },
+                      ...venues.map((name) => ({
+                        label: name,
+                        detail: `${withTag.filter((project) => venueOf(project) === name).length}`,
+                        isChosen: name === venue,
+                        run: () => chooseVenue(name),
+                      })),
+                    ],
+                  ]}
+                >
+                  {venue ?? t("home.edit.fields.venue")}
+                </Dropdown>
+              </div>
               <div className={cn(COLUMNS.order, "flex items-center")}>
                 <button
                   type="button"
@@ -308,10 +330,10 @@ export function HomeScreen() {
                   isPlain
                   className="mx-0 min-w-0 px-1.5"
                   sections={[
-                    ORDERS.map((o) => ({
+                    PROJECT_ORDERS.map((o) => ({
                       label: t(`home.orders.${o}`),
                       isChosen: o === order,
-                      run: () => o !== order && sortBy(o, isAscendingAtFirst(o)),
+                      run: () => o !== order && sortBy(o, false),
                     })),
                   ]}
                 >
@@ -324,10 +346,10 @@ export function HomeScreen() {
                   isPlain
                   sections={[
                     [
-                      { label: t("home.all"), detail: `${withTag.length}`, isChosen: !status, run: () => setStatus(null) },
+                      { label: t("home.all"), detail: `${narrowed.length}`, isChosen: !status, run: () => setStatus(null) },
                       ...STATUSES.map((s) => ({
                         label: t(`status.${s}`),
-                        detail: `${withTag.filter((project) => project.status === s).length}`,
+                        detail: `${narrowed.filter((project) => project.status === s).length}`,
                         isChosen: s === status,
                         run: () => setStatus(s),
                       })),
@@ -356,6 +378,7 @@ export function HomeScreen() {
                       setTyped("")
                       setStatus(null)
                       choose([])
+                      chooseVenue(null)
                     }}
                   >
                     {t("home.showAll")}
@@ -363,7 +386,7 @@ export function HomeScreen() {
                 )}
               </div>
             ) : (
-              <ProjectList projects={shown} selectedIds={selectedSet} chosenTags={chosen} order={order} actions={actions} scroller={scroller} />
+              <ProjectList projects={shown} selectedIds={selectedSet} chosenTags={chosen} chosenVenue={venue} order={order} actions={actions} scroller={scroller} />
             )}
             <div className="px-5 py-4 empty:hidden">
               {question ? <ClosePassages question={question} /> : <FoundPapers text={typed.trim()} papers={inText} search={search} />}

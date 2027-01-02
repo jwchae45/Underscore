@@ -11,13 +11,14 @@ interface Props {
   projects: Project[]
   selectedIds: Set<string>
   chosenTags: string[]
+  chosenVenue: string | null
   order: ProjectOrder
   actions: RowActions
   /** What the list scrolls in, with other things above it. */
   scroller: HTMLElement | null
 }
 
-export function ProjectList({ projects, selectedIds, chosenTags, order, actions, scroller }: Props) {
+export function ProjectList({ projects, selectedIds, chosenTags, chosenVenue, order, actions, scroller }: Props) {
   const { t } = useTranslation()
   const { list, indexes, measure, style } = useLongList<HTMLDivElement>({
     scroller,
@@ -41,6 +42,7 @@ export function ProjectList({ projects, selectedIds, chosenTags, order, actions,
           measure={measure}
           project={projects[index]}
           chosenTags={chosenTags}
+          chosenVenue={chosenVenue}
           order={order}
           isSelected={selectedIds.has(projects[index].id)}
           actions={actions}

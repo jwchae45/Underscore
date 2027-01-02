@@ -84,6 +84,8 @@ pub enum CoreError {
     SemanticScholar(String),
     #[error("{0}")]
     Notion(String),
+    #[error("the token is of an internal connection; Notion needs a personal access token here")]
+    InternalNotionToken,
     #[error("the OpenAlex daily budget is exhausted; it resets at midnight UTC")]
     BudgetExhausted,
     #[error("{0}")]
@@ -131,6 +133,7 @@ impl CoreError {
             CoreError::OpenAlex(_) => "openalex",
             CoreError::SemanticScholar(_) => "semantic_scholar",
             CoreError::Notion(_) => "notion",
+            CoreError::InternalNotionToken => "internal_notion_token",
             CoreError::BudgetExhausted => "budget_exhausted",
             CoreError::Unsupported(_) => "unsupported",
             CoreError::ChangedSince => "changed_since",

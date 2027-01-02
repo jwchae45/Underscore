@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils"
 import { useAppDialog } from "@/stores/app-dialog-store"
 import { useAppStore } from "@/stores/app-store"
 import { openMenu, SEPARATOR } from "@/stores/context-menu-store"
+import { FilterChip } from "./filter-chip"
 
 interface Props {
   project: Project
@@ -70,12 +71,11 @@ export function ProjectTags({ project, chosen, onFilter, attempt, className }: P
               {field(tag.name)}
             </div>
           ) : (
-            <button
+            <FilterChip
               key={tag.id}
-              type="button"
-              title={tag.name}
-              aria-pressed={chosen.includes(tag.id)}
-              onClick={() => onFilter(tag.id)}
+              name={tag.name}
+              isChosen={chosen.includes(tag.id)}
+              onFilter={() => onFilter(tag.id)}
               onContextMenu={(e) =>
                 openMenu(e, [
                   { kind: "action", label: t("home.filterByTag"), icon: Filter, run: () => onFilter(tag.id) },
@@ -85,10 +85,7 @@ export function ProjectTags({ project, chosen, onFilter, attempt, className }: P
                   { kind: "action", label: t("home.deleteTag"), icon: Trash2, isDestructive: true, run: () => remove(tag) },
                 ])
               }
-              className="h-7 max-w-full truncate rounded-full bg-foreground/6 px-2.5 text-label outline-none transition-colors hover:bg-foreground/12 focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-foreground aria-pressed:text-background"
-            >
-              {tag.name}
-            </button>
+            />
           ),
         )}
       {naming === "new" ? (

@@ -4,8 +4,9 @@ import type { Task } from "./types"
 
 const KEY = "underscore:prefs"
 
-/** What the projects are sorted by. */
-export type ProjectOrder = "opened" | "added" | "name" | "year"
+/** What the projects can be sorted by. */
+export const PROJECT_ORDERS = ["opened", "added", "year"] as const
+export type ProjectOrder = (typeof PROJECT_ORDERS)[number]
 
 export interface Prefs {
   theme: AppTheme
@@ -18,8 +19,10 @@ export interface Prefs {
   rightPanel: WidgetId | null
   /** The first screen shows the projects that have all of these tags. */
   tagIds: string[]
+  /** And that are of this venue. */
+  venue: string | null
   projectOrder: ProjectOrder
-  /** The smallest on top: the oldest, or the first of the alphabet. */
+  /** The oldest on top. */
   isOrderAscending: boolean
   /** Whether the main paper of a project stays on the left of two. */
   mainOnLeft: boolean
@@ -42,6 +45,7 @@ const DEFAULTS: Prefs = {
   contentsOpen: true,
   rightPanel: null,
   tagIds: [],
+  venue: null,
   projectOrder: "opened",
   isOrderAscending: false,
   mainOnLeft: true,
@@ -55,7 +59,10 @@ export function loadPrefs(): Prefs {
     const raw = localStorage.getItem(KEY)
     if (!raw) return { ...DEFAULTS }
     const stored = JSON.parse(raw) as Partial<Prefs>
-    return { ...DEFAULTS, isOrderAscending: stored.projectOrder === "name", ...stored }
+    const prefs = { ...DEFAULTS, ...stored }
+    // An older version could sort by more.
+    if (PROJECT_ORDERS.includes(prefs.projectOrder)) return prefs
+    return { ...prefs, projectOrder: DEFAULTS.projectOrder, isOrderAscending: DEFAULTS.isOrderAscending }
   } catch {
     return { ...DEFAULTS }
   }
