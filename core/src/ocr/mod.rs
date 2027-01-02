@@ -60,6 +60,7 @@ pub use resources::{
 };
 pub(crate) use service::{able, base_url, models_of};
 pub use speed::Speed;
+use speed::First;
 pub use translation::{listed_words, Term, Translated, Translations};
 
 /// A printed line as it was read, in points from the top left of its page.
@@ -646,7 +647,7 @@ impl Ocr<'_> {
                 let began = Instant::now();
                 let (read, pictures) = match is_cut {
                     true => loaded.engine.cut(&picture)?.into_iter().unzip(),
-                    false => (loaded.engine.read(&picture)?, Vec::new()),
+                    false => (loaded.engine.read(&picture, &First::default())?, Vec::new()),
                 };
                 Ok::<_, CoreError>((read, pictures, began.elapsed()))
             };

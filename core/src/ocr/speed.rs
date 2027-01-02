@@ -12,7 +12,7 @@ use image::{load_from_memory, GrayImage};
 use ort::session::RunOptions;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, MutexGuard, PoisonError};
+use std::sync::{Arc, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 use tokio::sync::{Mutex, Notify};
 
@@ -70,8 +70,29 @@ impl Drop for StopsWhenDropped {
     }
 }
 
-/// What a model wrote, or read for the search by meaning, and how long it took once it was ready.
-pub(super) type Sample = (String, Duration);
+/// What a model did once it was ready.
+pub(super) struct Sample {
+    /// What it wrote, or read for the search by meaning.
+    pub text: String,
+    /// Until the first token of a text, line of a page or vector.
+    pub ttft: Option<Duration>,
+    pub time: Duration,
+}
+
+/// When a model had the first of what it was asked for.
+#[derive(Default)]
+pub(super) struct First(OnceLock<Instant>);
+
+impl First {
+    /// Counts only the first time.
+    pub fn is_here(&self) {
+        self.0.get_or_init(Instant::now);
+    }
+
+    pub fn after(&self, began: Instant) -> Option<Duration> {
+        self.0.get().map(|first| *first - began)
+    }
+}
 
 /// A model that is on this machine, whether it is chosen or not.
 struct Measured {
@@ -134,7 +155,9 @@ impl Speed<'_> {
                 let own = (Fetchable::Print(OcrModel::Own), true);
                 of_app.into_iter().chain([own]).collect()
             }
-            Task::Translation => [false, true].map(|own| (Fetchable::Translation, own)).into(),
+            Task::Translation => [false, true]
+                .map(|own| (Fetchable::Translation, own))
+                .into(),
             Task::Formulas => [false, true].map(|own| (Fetchable::Formulas, own)).into(),
             Task::Meanings => [false, true].map(|own| (Fetchable::Meanings, own)).into(),
         };
@@ -160,7 +183,7 @@ impl Speed<'_> {
         let (_held, mut users) = machine.hold_background();
         let gpu = self.core.ocr().choice()?.gpu;
         let gpu = gpu.filter(|_| matches!(measured.model, Fetchable::Print(_)));
-        let (text, time) = loop {
+        let sample = loop {
             // Whoever waits for a model beside this one.
             let _ = users.wait_for(|count| *count <= 1).await;
             tokio::select! {
@@ -170,7 +193,7 @@ impl Speed<'_> {
             }
         };
         let (machine, timed) = (machine.clone(), measured.timed);
-        let keep = move || machine.keep_measured(timed, &text, time, gpu);
+        let keep = move || machine.keep_measured(timed, &sample, gpu);
         tokio::task::spawn_blocking(keep).await.map_err(failed)?
     }
 
@@ -186,7 +209,9 @@ impl Speed<'_> {
             }
             Fetchable::Meanings => {
                 let sample = move |run: &Run| meaning::sample(&folders, &passages(), run);
-                machine.alone_with(measured, &machine.meanings, sample).await
+                machine
+                    .alone_with(measured, &machine.meanings, sample)
+                    .await
             }
             Fetchable::Formulas | Fetchable::Places => {
                 let sample = move |run: &Run| {
@@ -194,19 +219,26 @@ impl Speed<'_> {
                     let pictures = pictures.collect::<Result<Vec<_>, _>>()?;
                     formula::sample(&folders, pictures, run)
                 };
-                machine.alone_with(measured, &machine.formulas, sample).await
+                machine
+                    .alone_with(measured, &machine.formulas, sample)
+                    .await
             }
             Fetchable::Print(model) => {
                 let sample = move |run: &Run| {
                     let page = picture_of(PAGE)?;
                     let mut loaded = Loaded::open(&folders, model, gpu)?;
-                    loaded.engine.read(&page)?;
+                    loaded.engine.read(&page, &First::default())?;
                     run.require()?;
+                    let first = First::default();
                     let began = Instant::now();
-                    let lines = loaded.engine.read(&page)?;
+                    let lines = loaded.engine.read(&page, &first)?;
                     let time = began.elapsed();
                     let lines = lines.iter().map(|line| super::text_of(&line.letters));
-                    Ok((lines.collect::<Vec<_>>().join("\n"), time))
+                    Ok(Sample {
+                        text: lines.collect::<Vec<_>>().join("\n"),
+                        ttft: first.after(began),
+                        time,
+                    })
                 };
                 machine.alone_with(measured, &machine.loaded, sample).await
             }

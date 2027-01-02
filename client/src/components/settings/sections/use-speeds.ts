@@ -9,6 +9,10 @@ export const timeOf = (times: ModelTime[], task: Task, apiId: string | null, nam
 /** With three digits, as more of them change from one use to the next. */
 export const pace = (tokens: number | null | undefined) => tokens != null && Number(tokens.toPrecision(3)).toLocaleString("en")
 
+/** The time to the first of an answer. */
+export const firstAfter = (ms: number | null | undefined) =>
+  ms != null && (ms < 999.5 ? `${Math.round(ms)} ms` : `${Number((ms / 1000).toPrecision(3)).toLocaleString("en")} s`)
+
 async function isMeasured(task: Task, id: ModelId) {
   const [times, about] = await Promise.all([api.modelTimes(), api.modelsAbout()])
   return timeOf(times, task, null, about[id]?.name)?.is_measured ?? false
@@ -47,11 +51,12 @@ export function useSpeeds(task: Task, ready: ModelId[], device: string | null): 
   return measured
 }
 
-/** The tokens in a second of a model that is here, which is measured when it was not. */
+/** How fast a model is that is here, which is measured when it was not. */
 export function useSpeed(task: Task, id: ModelId) {
   const name = useAppStore((s) => s.modelsAbout?.[id]?.name)
   const isMeasuring = useSpeeds(task, [id], "") !== null
   const [times, setTimes] = useState<ModelTime[]>([])
   useEffect(() => void api.modelTimes().then(setTimes, () => {}), [isMeasuring])
-  return { isMeasuring, speed: pace(timeOf(times, task, null, name)?.tokens_per_second) }
+  const time = timeOf(times, task, null, name)
+  return { isMeasuring, ttft: firstAfter(time?.ttft_ms), speed: pace(time?.tokens_per_second) }
 }

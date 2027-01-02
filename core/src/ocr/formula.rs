@@ -10,7 +10,7 @@ use super::model::{
 };
 use super::resize::{resize, CATMULL_ROM, TRIANGLE};
 use super::service::Asked as AskedService;
-use super::speed::{Run, Sample};
+use super::speed::{First, Run, Sample};
 use crate::apis::Task;
 use super::{around, png_of, written, Machine, ModelKind, Presence};
 use crate::error::{io_at, CoreError};
@@ -467,7 +467,7 @@ impl Formulas<'_> {
                 });
             }
             let began = Instant::now();
-            reader.read(&formulas, asked, run, |at, latex| {
+            reader.read(&formulas, asked, run, &First::default(), |at, latex| {
                 let mut left = left.lock().unwrap_or_else(PoisonError::into_inner);
                 left.retain(|area| *area != areas[at]);
                 // Nobody listens any more when the other side has failed.
@@ -896,15 +896,21 @@ pub(super) fn sample(
     let chosen = folders.chosen(Fetchable::Formulas)?;
     let mut reader = Reader::open(folders, Fetchable::Formulas, chosen.as_ref())?;
     let formulas: Vec<Vec<GrayImage>> = pictures.into_iter().map(|one| vec![one]).collect();
-    reader.read(&formulas[..1], Asked::ByUser, &run.options, |_, _| {})?;
+    let (asked, options) = (Asked::ByUser, &run.options);
+    reader.read(&formulas[..1], asked, options, &First::default(), |_, _| {})?;
+    let first = First::default();
     let latex = Mutex::new(Vec::new());
     let began = Instant::now();
-    reader.read(&formulas, Asked::ByUser, &run.options, |_, one| {
+    reader.read(&formulas, asked, options, &first, |_, one| {
         latex.lock().unwrap_or_else(PoisonError::into_inner).push(one)
     })?;
     let time = began.elapsed();
     let latex = latex.into_inner().unwrap_or_else(PoisonError::into_inner);
-    Ok((latex.join("\n"), time))
+    Ok(Sample {
+        text: latex.join("\n"),
+        ttft: first.after(began),
+        time,
+    })
 }
 
 /// The model of the user's choice.
@@ -1006,13 +1012,14 @@ impl Reader {
         formulas: &[Vec<GrayImage>],
         asked: Asked,
         run: &RunOptions,
+        first: &First,
         tell: impl Fn(usize, String) + Sync,
     ) -> Result<(), CoreError> {
         let writer = match &mut self.writer {
             Some(Writer::OfApp(writer)) => writer,
             Some(Writer::Own(writer)) => {
                 for (at, picture) in formulas.iter().flatten().enumerate() {
-                    tell(at, writer.read(picture, run)?);
+                    tell(at, writer.read(picture, run, first)?);
                 }
                 return Ok(());
             }
@@ -1038,7 +1045,7 @@ impl Reader {
                             let mut seer = seer.lock().unwrap_or_else(PoisonError::into_inner);
                             see(&mut seer, picture, run)?
                         };
-                        joined(&write(writer, &seen, run)?, tokens)
+                        joined(&write(writer, &seen, run, first)?, tokens)
                     }
                     None => String::new(),
                 };
@@ -1052,9 +1059,9 @@ impl Reader {
                 }
             }
         };
-        let [first, second] = &mut writer.text;
+        let [one, second] = &mut writer.text;
         if formulas.iter().map(Vec::len).sum::<usize>() < 2 {
-            return work(first);
+            return work(one);
         }
         std::thread::scope(|threads| {
             let other = threads.spawn(|| {
@@ -1063,7 +1070,7 @@ impl Reader {
                 }
                 work(second)
             });
-            let own = work(first);
+            let own = work(one);
             let other = other.join().map_err(|_| failed("a thread failed"))?;
             own.and(other)
         })
@@ -1150,6 +1157,7 @@ fn write(
     model: &mut Session,
     seen: &[(String, DynValue)],
     run: &RunOptions,
+    first: &First,
 ) -> Result<Vec<usize>, CoreError> {
     // What was written so far, for each layer, as the model keeps it.
     let mut written: Vec<(String, DynValue)> = Vec::new();
@@ -1192,6 +1200,7 @@ fn write(
             .count();
         text.extend(&next[1..read]);
         text.push(after[read - 1]);
+        first.is_here();
         if let Some(end) = text.iter().position(|token| *token == END) {
             text.truncate(end);
             break;

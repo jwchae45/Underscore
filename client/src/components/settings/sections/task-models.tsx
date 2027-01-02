@@ -14,7 +14,7 @@ import { ADD, useLocalModels, type LocalModel } from "./local-models"
 import { ModelActions } from "./model-actions"
 import { ModelPicker } from "./model-picker"
 import { AddButton, AddMenu, AddRow, MeasureButton, TaskRow, TaskTable } from "./task-table"
-import { pace, timeOf, useSpeeds } from "./use-speeds"
+import { firstAfter, pace, timeOf, useSpeeds } from "./use-speeds"
 
 /** Words read right on faint scans of twelve pages in English and six in Korean, in percent. Null where the model does not know the letters. */
 const SCAN_ACCURACY: Partial<Record<ModelId, { english: number; korean: number | null }>> = {
@@ -75,11 +75,13 @@ export function TaskModels({ task, isLocalOnly = false, device = null }: Props) 
 
   /** An API reads formulas, and a model on this computer finds them. */
   const missing = task === "formulas" && places && places.state !== "ready" ? places : null
-  const names = task === "scans" ? ["English", "Korean", "tok/s"] : ["tok/s"]
+  const names = task === "scans" ? ["English", "Korean", "TTFT", "tok/s"] : ["TTFT", "tok/s"]
   const numbersOf = (apiId: string | null, name: string | null | undefined, id?: ModelId) => {
     const accuracy = id && SCAN_ACCURACY[id]
-    const speed = id && id === measured ? <Loader2 className="ml-auto size-4 animate-spin" /> : pace(timeOf(times, task, apiId, name)?.tokens_per_second)
-    return task === "scans" ? [percent(accuracy?.english), percent(accuracy?.korean), speed] : [speed]
+    const time = timeOf(times, task, apiId, name)
+    const ttft = firstAfter(time?.ttft_ms)
+    const speed = id && id === measured ? <Loader2 className="ml-auto size-4 animate-spin" /> : pace(time?.tokens_per_second)
+    return task === "scans" ? [percent(accuracy?.english), percent(accuracy?.korean), ttft, speed] : [ttft, speed]
   }
   const addModel = ADD[task]
   const able = apis.filter(({ tasks }) => tasks.includes(task))

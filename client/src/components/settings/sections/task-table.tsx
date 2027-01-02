@@ -16,27 +16,29 @@ interface TableProps {
 
 export function TaskTable({ numbers, children }: TableProps) {
   return (
-    <table className="w-full table-fixed border-separate border-spacing-0 rounded-md border text-body">
-      <colgroup>
-        <col className="w-12" />
-        <col />
-        <col span={numbers.length} className="w-20" />
-        <col className="w-24" />
-        <col className="w-32" />
-      </colgroup>
-      <thead className="text-label text-muted-foreground">
-        <tr className="[&>th]:border-b [&>th]:px-2 [&>th]:py-2 [&>th]:text-right [&>th]:font-normal">
-          <th />
-          <th className="text-left!">Model</th>
-          {numbers.map((name) => (
-            <th key={name}>{name}</th>
-          ))}
-          <th>Size</th>
-          <th />
-        </tr>
-      </thead>
-      <tbody className="[&>tr:not(:last-child)>td]:border-b">{children}</tbody>
-    </table>
+    <div className="@container">
+      <table className="w-full table-fixed border-separate border-spacing-0 rounded-md border text-body">
+        <colgroup>
+          <col className="w-10 @2xl:w-12" />
+          <col />
+          <col span={numbers.length} className="w-14 @2xl:w-20" />
+          <col className="w-17 @2xl:w-24" />
+          <col className="w-25 @2xl:w-32" />
+        </colgroup>
+        <thead className="text-label text-muted-foreground">
+          <tr className="[&>th]:border-b [&>th]:px-1 @2xl:[&>th]:px-2 [&>th]:py-2 [&>th]:text-right [&>th]:font-normal [&>th]:whitespace-nowrap">
+            <th />
+            <th className="text-left!">Model</th>
+            {numbers.map((name) => (
+              <th key={name}>{name}</th>
+            ))}
+            <th>Size</th>
+            <th />
+          </tr>
+        </thead>
+        <tbody className="[&>tr:not(:last-child)>td]:border-b">{children}</tbody>
+      </table>
+    </div>
   )
 }
 
@@ -64,7 +66,7 @@ export function TaskRow({ group, name, detail, isReady, isChosen, isDisabled, on
     <>
       <tr
         className={cn(
-          "[&>td]:px-2 [&>td]:py-2 [&>td]:text-right [&>td]:tabular-nums [&>td:not(:nth-child(2))]:whitespace-nowrap",
+          "[&>td]:px-1 @2xl:[&>td]:px-2 [&>td]:py-2 [&>td]:text-right [&>td]:tabular-nums [&>td:not(:nth-child(2))]:whitespace-nowrap",
           isChosen && "[&>td]:bg-muted",
           children && "[&>td]:border-b-0!",
         )}
@@ -76,7 +78,7 @@ export function TaskRow({ group, name, detail, isReady, isChosen, isDisabled, on
           <div className="flex min-h-row-target items-center">
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <span className="truncate font-medium" title={name}>
+                <span className="line-clamp-3 font-medium break-all" title={name}>
                   {name}
                 </span>
                 {isReady && <ReadyMark label={t("translator.installed")} />}

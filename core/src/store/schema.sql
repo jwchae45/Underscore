@@ -288,7 +288,7 @@ CREATE TABLE papers_in_notion (
   paper_key TEXT PRIMARY KEY,
   -- Null while the paper waits to be brought there.
   page_id TEXT,
-  -- Of the PDF that is there.
+  -- Of the PDF that is there, empty without one.
   sha256 TEXT NOT NULL DEFAULT '',
   -- What was written into the other columns, as JSON.
   properties TEXT NOT NULL DEFAULT ''

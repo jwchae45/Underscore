@@ -255,8 +255,27 @@ struct Here {
 struct InNotion {
     /// `None` while it waits to go there.
     page_id: Option<String>,
+    /// Of the PDF that is there, empty without one.
     sha256: String,
     properties: String,
+}
+
+impl InNotion {
+    fn has_file(&self) -> bool {
+        self.page_id.is_some() && !self.sha256.is_empty()
+    }
+}
+
+/// What a paper lacks in Notion.
+struct Missing {
+    paper: Here,
+    properties: Value,
+    page_id: Option<String>,
+    /// As in [`InNotion`], of the one that is there now.
+    sha256: String,
+    /// More than the file is to be written.
+    is_changed: bool,
+    has_file: bool,
 }
 
 pub struct Notion<'a> {
@@ -326,7 +345,7 @@ impl Notion<'_> {
             refused: self.refused(false).await?,
             bytes_here: here.iter().map(|paper| paper.bytes).sum(),
             papers_here: here.len(),
-            papers_in_notion: there.values().filter(|one| one.page_id.is_some()).count(),
+            papers_in_notion: there.values().filter(|one| one.has_file()).count(),
         })
     }
 
@@ -548,7 +567,7 @@ impl Notion<'_> {
         let library = self.core.library()?;
         let there = self.in_notion().await?.into_iter();
         Ok(there
-            .filter(|(key, one)| one.page_id.is_some() && !library.layout.is_held(key))
+            .filter(|(key, one)| one.has_file() && !library.layout.is_held(key))
             .map(|(key, one)| (key, one.sha256))
             .collect())
     }
@@ -622,30 +641,29 @@ impl Notion<'_> {
         let mut missing = Vec::new();
         for paper in here {
             let properties = self.properties(&connection, &paper).await?;
-            match there.get(&paper.key) {
-                Some(InNotion {
-                    page_id: Some(id),
-                    sha256,
-                    properties: old,
-                }) if *sha256 == paper.sha256 => {
-                    if properties != serde_json::from_str::<Value>(old)? {
-                        missing.push((paper, properties, Some(id.clone()), false));
-                    }
-                }
-                other => {
-                    let id = other.and_then(|one| one.page_id.clone());
-                    missing.push((paper, properties, id, true));
-                }
+            let there = there.get(&paper.key).filter(|one| one.page_id.is_some());
+            let old = there.and_then(|one| serde_json::from_str::<Value>(&one.properties).ok());
+            let sha256 = there.map(|one| one.sha256.clone()).unwrap_or_default();
+            let one = Missing {
+                is_changed: old.as_ref() != Some(&properties),
+                has_file: sha256 != paper.sha256,
+                page_id: there.and_then(|one| one.page_id.clone()),
+                sha256,
+                paper,
+                properties,
+            };
+            if one.is_changed || one.has_file {
+                missing.push(one);
             }
         }
         let fits = |bytes: u64| bytes <= connection.limit;
         let is_limit_fresh = self.memory().is_limit_fresh.load(Ordering::Relaxed);
         let has_new = missing
             .iter()
-            .any(|(paper, .., has_file)| !has_file || fits(paper.bytes));
+            .any(|one| one.is_changed || fits(one.paper.bytes));
         let known = self.refused(false).await?;
         let is_known = |key: &str| known.iter().any(|refused| refused.paper_key == key);
-        let has_unknown = missing.iter().any(|(paper, ..)| !is_known(&paper.key));
+        let has_unknown = missing.iter().any(|one| !is_known(&one.paper.key));
         let has_nothing_to_send =
             !has_new && !has_unknown && (missing.is_empty() || is_limit_fresh);
         if has_nothing_to_send && connection.is_tidy {
@@ -669,8 +687,9 @@ impl Notion<'_> {
             .bind(connection.limit as i64)
             .execute(pool)
             .await?;
-        for (paper, _, _, has_file) in &missing {
+        for Missing { paper, has_file, .. } in &mut missing {
             if *has_file && paper.bytes > connection.limit {
+                *has_file = false;
                 sqlx::query(
                     "INSERT OR IGNORE INTO papers_refused (paper_key, bytes) VALUES (?, ?)",
                 )
@@ -680,14 +699,21 @@ impl Notion<'_> {
                 .await?;
             }
         }
-        missing.retain(|(paper, _, _, has_file)| !has_file || paper.bytes <= connection.limit);
+        missing.retain(|one| one.is_changed || one.has_file);
         let (papers, bytes) = missing
             .iter()
-            .filter(|one| one.3)
-            .fold((0, 0), |sum, one| (sum.0 + 1, sum.1 + one.0.bytes));
+            .filter(|one| one.has_file)
+            .fold((0, 0), |sum, one| (sum.0 + 1, sum.1 + one.paper.bytes));
         let started = Instant::now();
         let (mut papers_done, mut bytes_done) = (0, 0);
-        for (paper, properties, page_id, has_file) in missing {
+        for one in missing {
+            let Missing {
+                paper,
+                properties,
+                page_id,
+                has_file,
+                ..
+            } = one;
             let report = |sent: u64| {
                 let bytes_done = bytes_done + sent;
                 let left = (bytes - bytes_done) as f64;
@@ -723,13 +749,14 @@ impl Notion<'_> {
                     { "type": "file_upload", "file_upload": { "id": upload }, "name": name }
                 ] });
             }
+            let was_there = page_id.is_some();
             let is_updated = match &page_id {
                 Some(id) => api.update_page(id, written.clone()).await?,
                 None => false,
             };
             let page_id = match page_id.filter(|_| is_updated) {
                 Some(id) => Some(id),
-                None if has_file => {
+                None if has_file || !was_there => {
                     Some(api.create_page(&connection.data_source_id, written).await?)
                 }
                 // The user has deleted the page. The next run brings the paper anew.
@@ -761,7 +788,7 @@ impl Notion<'_> {
             )
             .bind(paper_key)
             .bind(&page_id)
-            .bind(&paper.sha256)
+            .bind(if has_file { &paper.sha256 } else { &one.sha256 })
             .bind(properties.to_string())
             .execute(pool)
             .await?;
@@ -861,7 +888,7 @@ impl Notion<'_> {
             return Ok(());
         }
         let there = self.in_notion().await?.remove(paper_key);
-        let Some(there) = there.filter(|one| one.page_id.is_some()) else {
+        let Some(there) = there.filter(InNotion::has_file) else {
             return Ok(());
         };
         let bytes = self.file_of(&there).await?;

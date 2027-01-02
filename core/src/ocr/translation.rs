@@ -7,7 +7,7 @@ use super::engine::{
 };
 use super::model::{Fetchable, Folders, TRANSLATION, TRANSLATION_TOKENS, TRANSLATION_WEIGHTS};
 use super::scored::{with_scored_from, SCORED_FROM};
-use super::speed::{Run, Sample};
+use super::speed::{First, Run, Sample};
 use super::table::Table;
 use super::{return_freed_memory, ModelKind, Presence};
 use crate::apis::Task;
@@ -227,6 +227,10 @@ impl Translations<'_> {
 }
 
 /// Keeps how long the first words of a translation took.
+fn is_begun(told: &Translated) -> bool {
+    matches!(told, Translated::Text { text } if !text.is_empty())
+}
+
 fn timing(
     core: Core,
     timed: Timed,
@@ -235,7 +239,7 @@ fn timing(
 ) -> impl Fn(Translated) + Send + Sync + 'static {
     let timed = Mutex::new(Some(timed));
     move |told| {
-        let is_first = matches!(&told, Translated::Text { text } if !text.is_empty());
+        let is_first = is_begun(&told);
         let mut timed = timed.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(timed) = timed.take_if(|_| is_first) {
             core.ocr_machine().began_after(timed, began.elapsed());
@@ -249,10 +253,20 @@ pub(super) fn sample(folders: &Folders, text: &str, run: &Run) -> Result<Sample,
     let mut model = Translator::open(folders)?;
     model.is_working()?;
     let began = Instant::now();
-    let translated = model.translate(text, &[], &|| run.goes_on(), &|_| {})?;
+    let first = First::default();
+    let tell = |told| {
+        if is_begun(&told) {
+            first.is_here();
+        }
+    };
+    let translated = model.translate(text, &[], &|| run.goes_on(), &tell)?;
     let time = began.elapsed();
     run.require()?;
-    Ok((translated.unwrap_or_default(), time))
+    Ok(Sample {
+        text: translated.unwrap_or_default(),
+        ttft: first.after(began),
+        time,
+    })
 }
 
 pub(super) struct Translator {

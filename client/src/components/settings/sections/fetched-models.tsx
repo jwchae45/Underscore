@@ -94,7 +94,12 @@ export function FetchedModel({ name, about, model: { state, bytes, bytes_here },
 }
 
 function Speed({ task }: { task: ModelPurpose }) {
-  const { isMeasuring, speed } = useSpeed(task, task)
+  const { isMeasuring, ttft, speed } = useSpeed(task, task)
   if (isMeasuring) return <Loader2 className="size-4 animate-spin" />
-  return speed && <span className="tabular-nums">{speed} tok/s</span>
+  return (
+    <>
+      {ttft && <span className="tabular-nums">TTFT {ttft}</span>}
+      {speed && <span className="tabular-nums">{speed} tok/s</span>}
+    </>
+  )
 }

@@ -5,6 +5,7 @@ use super::chosen::{license_name, page_at, page_of, Page};
 use super::engine::failed;
 use super::model::{Fetchable, FORMULA_PLACES, FORMULA_TEXT, MEANING, TRANSLATION};
 use super::service::Asked;
+use super::speed::Sample;
 use super::{behind, return_freed_memory, Folders, Gpu, Machine, OcrModel};
 use crate::apis::Task;
 use crate::error::CoreError;
@@ -39,7 +40,7 @@ pub struct ModelAbout {
     pub dimensions: Option<i64>,
 }
 
-/// How long a model took the last time, without the time it was loaded in.
+/// How long a model takes, without the time it is loaded in.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ModelTime {
     pub task: Task,
@@ -47,7 +48,8 @@ pub struct ModelTime {
     pub api_id: Option<String>,
     /// As in [`ModelAbout::name`], or as the API names it.
     pub model: String,
-    /// Until the first word of a translation.
+    /// Until the first token of a text, line of a page or vector when it was measured, else until the
+    /// first word of the last translation.
     pub ttft_ms: Option<f64>,
     /// For a formula, and for a page of a scan or of passages.
     pub latency_ms: Option<f64>,
@@ -70,6 +72,7 @@ struct Use {
 struct Measured {
     #[serde(flatten)]
     of: Use,
+    ttft_ms: Option<f64>,
     /// What read a scan, `None` for the processor.
     gpu: Option<Gpu>,
 }
@@ -254,16 +257,17 @@ impl Machine {
     pub(super) fn keep_measured(
         &self,
         timed: Timed,
-        text: &str,
-        time: Duration,
+        sample: &Sample,
         gpu: Option<Gpu>,
     ) -> Result<(), CoreError> {
-        let tokens = count_of(&tokenizer()?, timed.task, text)?;
+        let tokens = count_of(&tokenizer()?, timed.task, &sample.text)?;
         let of = Use {
             tokens,
-            ms: in_ms(time),
+            ms: in_ms(sample.time),
         };
-        self.keep_time(timed, |kept| kept.measured = Some(Measured { of, gpu }));
+        let ttft_ms = sample.ttft.map(in_ms);
+        let measured = Measured { of, ttft_ms, gpu };
+        self.keep_time(timed, |kept| kept.measured = Some(measured));
         Ok(())
     }
 
@@ -392,7 +396,7 @@ impl Core {
         let gpu = self.ocr().choice()?.gpu;
         let view = |time: KeptTime| {
             let tokens_per_second = time.tokens_per_second(gpu.as_ref());
-            let is_measured = time.measured_on(gpu.as_ref()).is_some();
+            let measured_ttft = time.measured_on(gpu.as_ref()).and_then(|one| one.ttft_ms);
             let mut of_apis = apis.iter();
             let api = of_apis.find(|api| api.id == time.key && api.model_name() == time.model);
             let mut here = here.iter();
@@ -405,10 +409,10 @@ impl Core {
                     (None, None) => return None,
                 },
                 api_id: api.map(|api| api.id.clone()),
-                ttft_ms: time.ttft_ms,
+                ttft_ms: measured_ttft.or(time.ttft_ms),
                 latency_ms: time.latency_ms,
                 tokens_per_second,
-                is_measured,
+                is_measured: measured_ttft.is_some(),
             })
         };
         let times: Vec<KeptTime> = machine.read_about(TIMES);

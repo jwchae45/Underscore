@@ -6,7 +6,7 @@ use super::chosen::{require_known, How, Pooling, Purpose};
 use super::engine::{environment, failed, nothing_kept, numbers_of, open, Threads, PAST};
 use super::model::{Fetchable, Folders, MEANING, MEANING_TOKENS, MEANING_WEIGHTS};
 use super::pieces::Pieces;
-use super::speed::{Run, Sample};
+use super::speed::{First, Run, Sample};
 use super::{ModelKind, ModelState, Presence};
 use crate::apis::Task;
 use crate::error::CoreError;
@@ -481,19 +481,21 @@ struct Reader {
 }
 
 /// How fast the model is that is chosen in `folders`.
-pub(super) fn sample(
-    folders: &Folders,
-    passages: &[&str],
-    run: &Run,
-) -> Result<Sample, CoreError> {
+pub(super) fn sample(folders: &Folders, passages: &[&str], run: &Run) -> Result<Sample, CoreError> {
     let mut reader = Reader::open(folders)?;
     reader.vector(&reader.answer(passages[0]))?;
+    let first = First::default();
     let began = Instant::now();
     for passage in passages {
         run.require()?;
         reader.vector(&reader.answer(passage))?;
+        first.is_here();
     }
-    Ok((passages.join("\n"), began.elapsed()))
+    Ok(Sample {
+        time: began.elapsed(),
+        text: passages.join("\n"),
+        ttft: first.after(began),
+    })
 }
 
 /// The one vector of a text, as models name it that make it themselves.

@@ -6,6 +6,7 @@ use super::engine::{environment, failed, nothing_kept, numbers_of, open, Threads
 use super::formula::{likeliest, PRINT_BELOW};
 use super::model::Folders;
 use super::resize::{resize, CATMULL_ROM, TRIANGLE};
+use super::speed::First;
 use crate::error::CoreError;
 use image::{GrayImage, Luma};
 use ort::session::{RunOptions, Session};
@@ -83,15 +84,20 @@ impl Writer {
     pub fn is_working(&mut self, run: &RunOptions) -> Result<(), CoreError> {
         let seen = self.see(&GrayImage::from_pixel(64, 64, Luma([255])), run)?;
         // The second token is the first that is written with what the model keeps.
-        self.write(&seen, 3, run).map(|_| ())
+        self.write(&seen, 3, run, &First::default()).map(|_| ())
     }
 
-    pub fn read(&mut self, picture: &GrayImage, run: &RunOptions) -> Result<String, CoreError> {
+    pub fn read(
+        &mut self,
+        picture: &GrayImage,
+        run: &RunOptions,
+        first: &First,
+    ) -> Result<String, CoreError> {
         if picture.pixels().all(|shade| shade[0] >= PRINT_BELOW) {
             return Ok(String::new());
         }
         let seen = self.see(picture, run)?;
-        let tokens = self.write(&seen, self.manner.longest, run)?;
+        let tokens = self.write(&seen, self.manner.longest, run, first)?;
         let options = DecodeOptions::default();
         let text = self.tokens.decode(&tokens, &options).map_err(failed)?;
         Ok(undelimited(&text).to_owned())
@@ -124,6 +130,7 @@ impl Writer {
         seen: &DynValue,
         longest: usize,
         run: &RunOptions,
+        first: &First,
     ) -> Result<Vec<u32>, CoreError> {
         let mut kept = match self.keeps {
             true => nothing_kept(&self.text, None)?,
@@ -165,6 +172,7 @@ impl Writer {
                     break 'text;
                 }
                 text.push(next);
+                first.is_here();
                 if guessed.next() != Some(&next) {
                     break;
                 }

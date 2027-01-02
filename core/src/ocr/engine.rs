@@ -5,6 +5,7 @@ use super::correction::{letter_of, likeliest, places, step_of, LetterModel, Step
 use super::gpu::{self, Gpu};
 use super::model::{Folders, OcrModel};
 use super::resize::{resize, TRIANGLE};
+use super::speed::First;
 use crate::error::CoreError;
 use half::f16;
 use half::slice::HalfFloatSliceExt;
@@ -292,8 +293,8 @@ impl Engine {
         })
     }
 
-    pub fn read(&mut self, picture: &GrayImage) -> Result<Vec<Line>, CoreError> {
-        let lines = self.look(picture)?.into_iter();
+    pub fn read(&mut self, picture: &GrayImage, first: &First) -> Result<Vec<Line>, CoreError> {
+        let lines = self.look(picture, first)?.into_iter();
         let lines = lines.filter(|line| !line.letters.is_empty());
         Ok(lines.map(|line| self.corrected(line)).collect())
     }
@@ -317,16 +318,17 @@ impl Engine {
             };
             (line, own)
         };
-        Ok(self.look(picture)?.into_iter().map(cut).collect())
+        let lines = self.look(picture, &First::default())?;
+        Ok(lines.into_iter().map(cut).collect())
     }
 
     /// Every line in the way it is read best.
-    fn look(&mut self, picture: &GrayImage) -> Result<Vec<Seen>, CoreError> {
+    fn look(&mut self, picture: &GrayImage, first: &First) -> Result<Vec<Seen>, CoreError> {
         let found = self.find_lines(picture)?;
         let ways: Vec<(usize, Corners)> = (found.into_iter().enumerate())
             .flat_map(|(line, q)| ways_to_read(q).into_iter().map(move |way| (line, way)))
             .collect();
-        let mut read = self.read_letters(picture, &ways)?;
+        let mut read = self.read_letters(picture, &ways, first)?;
         // Of the ways to read a line the one the model is surest of.
         let sure = |line: &Seen| {
             let all: f32 = line.letters.iter().map(|letter| letter.3).sum();
@@ -434,6 +436,7 @@ impl Engine {
         &mut self,
         picture: &GrayImage,
         ways: &[(usize, Corners)],
+        first: &First,
     ) -> Result<Vec<(usize, Seen)>, CoreError> {
         // Lines of about the same length go together, as the shorter ones are filled up.
         let mut ways: Vec<&(usize, Corners)> = ways.iter().collect();
@@ -482,6 +485,9 @@ impl Engine {
                     step,
                 };
                 seen.look(of_line, classes, &self.alphabet, self.usual.is_some());
+                if !seen.letters.is_empty() {
+                    first.is_here();
+                }
                 read.push((*line, seen));
             }
         }
