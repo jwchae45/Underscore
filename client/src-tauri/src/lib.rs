@@ -133,6 +133,11 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(commands::handler())
-        .run(tauri::generate_context!())
-        .expect("error while running Underscore");
+        .build(tauri::generate_context!())
+        .expect("error while running Underscore")
+        .run(|_, event| {
+            if let tauri::RunEvent::Exit = event {
+                underscore_core::pdf::unfinished::leave();
+            }
+        });
 }

@@ -46,7 +46,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 use tokio::sync::Notify;
 
-pub use about::{ModelAbout, ModelTime};
+pub use about::{offered_models, ModelAbout, ModelTime, OfferedModel};
 pub use chosen::{LocalModel, ModelChoice, ModelChoices, Offer, Offers, Purpose};
 pub use figure::FloatArea;
 pub use formula::{Formula, Formulas, PageFormulas};

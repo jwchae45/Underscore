@@ -282,6 +282,9 @@ impl Projects<'_> {
             Some(tab) => (tab.paper_key, tab.place.map_or(1, |place| place.page)),
             None => (self.require(id).await?.root_paper_key, 1),
         };
+        if self.core.is_unfinished(&paper_key).await? {
+            return Ok(());
+        }
         self.core
             .pdf()
             .page_picture(&paper_key, page, scale)

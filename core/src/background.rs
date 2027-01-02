@@ -235,10 +235,20 @@ impl Background<'_> {
         .fetch_all(library.store.pool())
         .await?;
         let models = self.models().await;
-        let known = self.core.background_queue().known();
-        let looked_at = known.looked_at.iter().map(|(paper_key, _)| paper_key);
-        let mut papers = looked_at.cloned().chain(used);
-        Ok(papers.find(|paper| known.done.get(paper) != Some(&models)))
+        let papers: Vec<String> = {
+            let known = self.core.background_queue().known();
+            let looked_at = known.looked_at.iter().map(|(paper_key, _)| paper_key);
+            let papers = looked_at.cloned().chain(used);
+            papers
+                .filter(|paper| known.done.get(paper) != Some(&models))
+                .collect()
+        };
+        for paper in papers {
+            if !self.core.is_unfinished(&paper).await? {
+                return Ok(Some(paper));
+            }
+        }
+        Ok(None)
     }
 
     /// Reads what is left of a paper, until there is another one to be read before it.

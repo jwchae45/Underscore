@@ -64,7 +64,7 @@
     "done": "완료"
   },
   "home": {
-    "ask": "Semantic Search",
+    "ask": "의미 검색",
     "asking": "검색 중",
     "passages": "관련 구절",
     "noPassages": "관련 구절이 없습니다.",
@@ -191,13 +191,13 @@
     "kinds": {
       "scan": "OCR 실행 중",
       "places": "수식과 그림 찾는 중",
-      "meanings": "Semantic Search 색인 중",
+      "meanings": "의미 검색 색인 중",
       "formulas": "수식 인식 중"
     },
     "background": "백그라운드 작업"
   },
   "scans": {
-    "meaning": "Semantic Search",
+    "meaning": "의미 검색",
     "fetchAgain": "수식 모델 다시 다운로드",
     "formulas": "수식 인식",
     "gpu": "GPU 가속",
@@ -548,7 +548,7 @@
     "tools": {
       "read_pages": "본문 읽기",
       "search_papers": "키워드 검색",
-      "ask_papers": "Semantic Search",
+      "ask_papers": "의미 검색",
       "view_page": "페이지 이미지 보기",
       "get_marks": "하이라이트와 노트 보기",
       "add_highlight": "하이라이트 추가",
@@ -649,7 +649,7 @@
     "load": "로드",
     "kinds": {
       "scans": "OCR",
-      "meanings": "Semantic Search",
+      "meanings": "의미 검색",
       "formulas": "수식",
       "translation": "번역"
     }
@@ -662,7 +662,7 @@
     "kinds": {
       "text": "텍스트",
       "latex": "LaTeX",
-      "meaning": "Semantic Search"
+      "meaning": "의미 검색"
     },
     "passages": "관련 구절",
     "onPage": "{{page}}페이지",

@@ -1,17 +1,31 @@
 use crate::error::{io_at, CoreError};
+use std::fs::{File, OpenOptions};
 use std::io::Read;
 use std::path::Path;
 
 /// Writes through a `.part` sibling, fsyncs, renames over the destination, fsyncs the
 /// directory. A crash leaves either the old file or the new one, never a torn one.
 pub fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), CoreError> {
+    write_with(path, bytes, File::options())
+}
+
+/// [`atomic_write`] of a file that no other account of a Unix machine can read at any time.
+pub fn atomic_write_private(path: &Path, bytes: &[u8]) -> Result<(), CoreError> {
+    let mut options = File::options();
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    write_with(path, bytes, options)
+}
+
+fn write_with(path: &Path, bytes: &[u8], mut options: OpenOptions) -> Result<(), CoreError> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| io_at(parent, e))?;
     }
     let part = part_path(path);
     // One that was left behind can be a second name of a file of the user.
     let _ = std::fs::remove_file(&part);
-    let written = std::fs::File::create(&part).and_then(|mut file| {
+    let created = options.write(true).create_new(true).open(&part);
+    let written = created.and_then(|mut file| {
         use std::io::Write;
         file.write_all(bytes)?;
         file.sync_all()

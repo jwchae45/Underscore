@@ -228,6 +228,10 @@ impl ModelFile {
         self.source.0
     }
 
+    pub fn revision(&self) -> &'static str {
+        self.source.1
+    }
+
     /// The name of a model, another one for each version of it.
     pub fn id(&self) -> String {
         let (repository, revision, path) = self.source;
@@ -250,6 +254,11 @@ impl Fetchable {
             let names = Fetchable::ALL.map(Fetchable::name).join(", ");
             CoreError::InvalidInput(format!("there is no model {name}, only {names}"))
         })
+    }
+
+    /// Of all that is fetched for the one the app was made with.
+    pub fn offered_bytes(self) -> u64 {
+        self.fetched().iter().map(|file| file.bytes).sum()
     }
 
     fn fetched(self) -> &'static [&'static ModelFile] {

@@ -2,6 +2,7 @@
 
 use underscore_core::credentials::CredentialBackend;
 use underscore_core::mcp::Mcp;
+use underscore_core::ocr::offered_models;
 use underscore_core::papers::PaperIdentity;
 use underscore_core::projects::Project;
 use underscore_core::{paper_key, Config, Core, CoreError, Models};
@@ -29,6 +30,31 @@ pub async fn fetch_models(names: impl Iterator<Item = String>) -> Result<(), Str
         models.fetch(&name, tell).await.map_err(explain)?;
     }
     Ok(())
+}
+
+/// Writes for NSIS what the installer says of the models it offers.
+pub async fn describe_models(file: &str) -> Result<(), String> {
+    let mut text = String::new();
+    for model in offered_models().await.map_err(explain)? {
+        let key = model.key.to_uppercase();
+        for (about, value) in [
+            ("NAME", &model.name),
+            ("LICENSE", &model.license),
+            ("MB", &((model.bytes + 500_000) / 1_000_000).to_string()),
+            ("KB", &model.bytes.div_ceil(1024).to_string()),
+        ] {
+            // NSIS runs what it reads, in a build that holds the key of the updates.
+            let is_plain = |c: char| c.is_ascii_alphanumeric() || " .-_".contains(c);
+            if !value.chars().all(is_plain) {
+                return Err(format!("{value:?} is no plain {about} of a model"));
+            }
+            text += &format!("!define MODEL_{key}_{about} \"{value}\"\n");
+        }
+    }
+    if let Some(dir) = Path::new(file).parent() {
+        std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    }
+    std::fs::write(file, text).map_err(|e| format!("{file}: {e}"))
 }
 
 /// Whether AI apps may use the library, and what they did.

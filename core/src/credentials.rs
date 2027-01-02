@@ -107,13 +107,7 @@ impl FileStore {
     fn write(&self, map: &BTreeMap<String, String>) -> Result<(), CoreError> {
         let bytes =
             serde_json::to_vec_pretty(map).map_err(|e| CoreError::Credential(e.to_string()))?;
-        crate::papers::fs::atomic_write(&self.path, &bytes)?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = std::fs::set_permissions(&self.path, std::fs::Permissions::from_mode(0o600));
-        }
-        Ok(())
+        crate::papers::fs::atomic_write_private(&self.path, &bytes)
     }
 }
 

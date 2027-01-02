@@ -6,7 +6,6 @@ import { IconButton } from "@/components/ui/icon-button"
 import * as api from "@/lib/api"
 import { LANGUAGE_MODELS, newApi } from "@/lib/apis"
 import { megabytes } from "@/lib/format"
-import { licenseName } from "@/lib/license"
 import { loadPrefs, savePrefs } from "@/lib/prefs"
 import type { Api, ApiKind, ModelTime, Presence, Task } from "@/lib/types"
 import { useAppStore } from "@/stores/app-store"
@@ -85,7 +84,7 @@ export function TaskModels({ task, isLocalOnly = false }: Props) {
         key={id}
         group={`task-${task}`}
         name={model?.name ?? ""}
-        detail={model?.license && licenseName(model.license)}
+        detail={model?.license}
         isReady={state === "ready"}
         isChosen={choice === null && isUsed}
         isDisabled={state !== "ready" || isBusy}

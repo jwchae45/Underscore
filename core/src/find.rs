@@ -609,6 +609,10 @@ impl Find<'_> {
             if kept.contains(&paper.file) {
                 continue;
             }
+            if self.core.is_unfinished(&paper.paper_key).await? {
+                unread += 1;
+                continue;
+            }
             // Keeps the text too, and a paper that is being opened is read once for both.
             let _ = self.core.extraction().view(&paper.paper_key).await;
             if self.kept(&paper.file).await?.is_none() {

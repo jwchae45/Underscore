@@ -3,6 +3,7 @@
 pub(crate) mod engine;
 pub mod render;
 pub mod text;
+pub mod unfinished;
 
 use crate::error::{io_at, CoreError};
 use crate::facade::Core;

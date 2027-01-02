@@ -19,7 +19,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         None => {}
         // For the installer.
         Some("fetch") => return Ok(library::fetch_models(arguments).await?),
-        Some(other) => return Err(format!("there is no command {other}, only fetch").into()),
+        // While the installer is built.
+        Some("installer") => {
+            let file = arguments.next().ok_or("installer needs a file to write")?;
+            return Ok(library::describe_models(&file).await?);
+        }
+        Some(other) => {
+            return Err(format!("there is no command {other}, only fetch and installer").into())
+        }
     }
     tokio::spawn(async {
         loop {
@@ -35,6 +42,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .await?
         .waiting()
         .await?;
+    underscore_core::pdf::unfinished::leave();
     // Not to wait for the page that is being read.
     std::process::exit(0)
 }

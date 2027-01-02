@@ -9,7 +9,7 @@ on:
         default: true
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release
@@ -51,7 +51,6 @@ jobs:
           Export-Certificate -Cert $certificate -FilePath "$env:RUNNER_TEMP/Underscore.cer"
           @{
             bundle = @{
-              createUpdaterArtifacts = $true
               windows = @{ certificateThumbprint = $certificate.Thumbprint; digestAlgorithm = 'sha256' }
               resources = @{
                 '../../target/rust-licenses.txt' = 'licenses/Rust-packages.txt'
@@ -63,12 +62,9 @@ jobs:
         working-directory: client
       - run: npx tauri build --config "$env:RUNNER_TEMP/signing.json"
         working-directory: client
-        env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
       - run: |
           New-Item -ItemType Directory -Force release
-          Copy-Item target/release/bundle/nsis/*.exe, target/release/bundle/nsis/*.sig, "$env:RUNNER_TEMP/Underscore.cer" release
+          Copy-Item target/release/bundle/nsis/*.exe, "$env:RUNNER_TEMP/Underscore.cer" release
       - uses: actions/upload-artifact@v7
         with:
           name: windows
@@ -103,7 +99,6 @@ jobs:
           cat > "$RUNNER_TEMP/release.json" <<'JSON'
           {
             "bundle": {
-              "createUpdaterArtifacts": true,
               "resources": {
                 "../../target/rust-licenses.txt": "licenses/Rust-packages.txt",
                 "../dist/licenses.md": "licenses/JavaScript-packages.md"
@@ -115,15 +110,10 @@ jobs:
         working-directory: client
       - run: npx tauri build --config src-tauri/tauri.deb.json --config "$RUNNER_TEMP/release.json"
         working-directory: client
-        env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
       - uses: actions/upload-artifact@v7
         with:
           name: linux
-          path: |
-            target/release/bundle/deb/*.deb
-            target/release/bundle/deb/*.deb.sig
+          path: target/release/bundle/deb/*.deb
           if-no-files-found: error
 
   macos:
@@ -152,7 +142,6 @@ jobs:
           cat > "$RUNNER_TEMP/release.json" <<'JSON'
           {
             "bundle": {
-              "createUpdaterArtifacts": true,
               "resources": {
                 "../../target/rust-licenses.txt": "licenses/Rust-packages.txt",
                 "../dist/licenses.md": "licenses/JavaScript-packages.md"
@@ -164,40 +153,47 @@ jobs:
         working-directory: client
       - run: npx tauri build --config "$RUNNER_TEMP/release.json"
         working-directory: client
-        env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
       # What the update takes has no version in its name.
       - run: |
           mkdir release
           name=Underscore_$(jq --raw-output .version client/package.json)_aarch64
           cp target/release/bundle/dmg/*.dmg "release/$name.dmg"
-          cp target/release/bundle/macos/Underscore.app.tar.gz "release/$name.app.tar.gz"
-          cp target/release/bundle/macos/Underscore.app.tar.gz.sig "release/$name.app.tar.gz.sig"
+          COPYFILE_DISABLE=1 tar -czf "release/$name.app.tar.gz" -C target/release/bundle/macos Underscore.app
       - uses: actions/upload-artifact@v7
         with:
           name: macos
           path: release/
           if-no-files-found: error
 
+  # The key is only where nothing of npm or Cargo runs.
   draft:
-    needs: [windows, linux, macos]
-    if: ${{ !cancelled() && needs.windows.result == 'success' && needs.linux.result == 'success' && needs.macos.result == (inputs.macos && 'success' || 'skipped') }}
+    needs: [windows, linux]
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
+          name: windows
           path: release
-          merge-multiple: true
-      - name: Draft a release
+      - uses: actions/download-artifact@v8
+        with:
+          name: linux
+          path: release
+      - run: sudo apt-get update --quiet && sudo apt-get install --quiet --yes --no-install-recommends minisign
+      - name: Sign the files and draft a release
         env:
           GH_TOKEN: ${{ github.token }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           version=$(jq --raw-output .version client/package.json)
+          exe=$(basename release/*_"$version"_*.exe)
+          deb=$(basename release/*_"$version"_*.deb)
+          scripts/sign-update.sh "$version" "release/$exe"
+          scripts/sign-update.sh "$version" "release/$deb"
           cd release
-          exe=$(ls *_"$version"_*.exe)
-          deb=$(ls *_"$version"_*.deb)
           jq --null-input --arg version "$version" \
             --arg from "https://github.com/$GITHUB_REPOSITORY/releases/download/v$version" \
             --arg exe "$exe" --rawfile exe_signature "$exe.sig" \
@@ -205,19 +201,39 @@ jobs:
             '{
               version: $version,
               platforms: {
-                "windows-x86_64": { url: "\($from)/\($exe)", signature: ($exe_signature | rtrimstr("\n")) },
-                "linux-x86_64-deb": { url: "\($from)/\($deb)", signature: ($deb_signature | rtrimstr("\n")) }
+                "windows-x86_64": { url: "\($from)/\($exe)", signature: $exe_signature },
+                "linux-x86_64-deb": { url: "\($from)/\($deb)", signature: $deb_signature }
               }
             }' > latest.json
-          mac=()
-          if [ "${{ inputs.macos }}" = true ]; then
-            app=$(ls *_"$version"_*.app.tar.gz)
-            mac=("$app" *_"$version"_*.dmg)
-            url=https://github.com/$GITHUB_REPOSITORY/releases/download/v$version/$app
-            jq --arg url "$url" --rawfile signature "$app.sig" \
-              '.platforms["darwin-aarch64"] = { url: $url, signature: ($signature | rtrimstr("\n")) }' \
-              latest.json > with-macos.json
-            mv with-macos.json latest.json
-          fi
-          gh release create "v$version" "$exe" "$deb" "${mac[@]}" latest.json Underscore.cer \
+          gh release create "v$version" "$exe" "$deb" latest.json Underscore.cer \
             --draft --target "$GITHUB_SHA" --title "Underscore $version" --generate-notes
+
+  # A Mac can take hours to come, so its files are added to the release, drafted or published.
+  add-macos:
+    needs: [macos, draft]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: macos
+          path: release
+      - run: sudo apt-get update --quiet && sudo apt-get install --quiet --yes --no-install-recommends minisign
+      - name: Sign the files and add them to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          version=$(jq --raw-output .version client/package.json)
+          app=$(basename release/*_"$version"_*.app.tar.gz)
+          scripts/sign-update.sh "$version" "release/$app"
+          cd release
+          gh release upload "v$version" "$app" *_"$version"_*.dmg
+          gh release download "v$version" --pattern latest.json --output former.json
+          jq --arg url "https://github.com/$GITHUB_REPOSITORY/releases/download/v$version/$app" \
+            --rawfile signature "$app.sig" \
+            '.platforms["darwin-aarch64"] = { url: $url, signature: $signature }' former.json > latest.json
+          gh release upload "v$version" latest.json --clobber

@@ -18,6 +18,7 @@ use crate::identifiers;
 use crate::openalex::resolver::squashed;
 use crate::pdf::engine::{with_document, with_same_document};
 use crate::pdf::text::{page_text_lines, Glyph, TextLine, TextPages};
+use crate::pdf::unfinished::reading;
 use crate::references::{self, Author};
 use crate::util::now;
 use entries::Entry;
@@ -211,6 +212,12 @@ impl Extraction<'_> {
     /// What is kept about a paper, read from its PDF now when nothing is or an older reader read it.
     pub async fn view(&self, paper_key: &str) -> Result<ExtractionView, CoreError> {
         let library = self.core.library()?;
+        if let Ok(path) = library
+            .layout
+            .require_held(library.keys.read().await.now(paper_key))
+        {
+            self.core.unfinished().forget(&path)?;
+        }
         let extracting = self
             .core
             .extracting(library.keys.read().await.now(paper_key));
@@ -452,7 +459,7 @@ pub(crate) async fn seed_if_read(
 async fn read_pdf(path: PathBuf) -> Result<(ExtractionOutputs, Vec<String>), CoreError> {
     let failed = |e| CoreError::Pdf(format!("the PDF task failed: {e}"));
     let file = path.clone();
-    let structure = tokio::task::spawn_blocking(move || structure::read(&file));
+    let structure = tokio::task::spawn_blocking(move || reading(&file, || structure::read(&file)));
     let count = with_document(path.clone(), |document| Ok(document.pages().len())).await?;
     let mut pages = Vec::new();
     // One by one, so that a page on the screen is drawn in between.

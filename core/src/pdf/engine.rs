@@ -1,6 +1,7 @@
 //! PDFium is bound once per process and every load-and-work sequence runs under one lock on a
 //! blocking thread, because the library is not safe across concurrent documents.
 
+use super::unfinished::reading;
 use crate::error::{io_at, CoreError};
 use pdfium_render::prelude::*;
 use std::collections::VecDeque;
@@ -151,20 +152,22 @@ where
         if looks_at_file {
             open.retain(OpenDocument::is_current);
         }
-        let used = match open.iter().position(|kept| kept.path == path) {
-            Some(at) => open.remove(at),
-            None => None,
-        };
-        let is_other =
-            |kept: &OpenDocument| scale.is_some() && ![None, scale].contains(&kept.scale);
-        let mut used = match used.filter(|kept| !is_other(kept)) {
-            Some(used) => used,
-            None => OpenDocument::read(&path)?,
-        };
-        used.scale = scale.or(used.scale);
-        open.truncate(KEPT - 1);
-        open.push_front(used);
-        f(&open[0].document)
+        reading(&path.clone(), || {
+            let used = match open.iter().position(|kept| kept.path == path) {
+                Some(at) => open.remove(at),
+                None => None,
+            };
+            let is_other =
+                |kept: &OpenDocument| scale.is_some() && ![None, scale].contains(&kept.scale);
+            let mut used = match used.filter(|kept| !is_other(kept)) {
+                Some(used) => used,
+                None => OpenDocument::read(&path)?,
+            };
+            used.scale = scale.or(used.scale);
+            open.truncate(KEPT - 1);
+            open.push_front(used);
+            f(&open[0].document)
+        })
     })
     .await
     .unwrap_or_else(|e| Err(CoreError::Pdf(format!("the PDF task failed: {e}"))))

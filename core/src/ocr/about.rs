@@ -1,7 +1,7 @@
 //! What is known of the models without anybody having written it down: the name and the licence that the page
 //! of each states, and how long each took the last time on this machine.
 
-use super::chosen::{page_of, Page};
+use super::chosen::{license_name, page_at, page_of, Page};
 use super::engine::failed;
 use super::model::{Fetchable, FORMULA_PLACES, FORMULA_TEXT, MEANING, TRANSLATION};
 use super::service::Asked;
@@ -293,7 +293,9 @@ impl Core {
             };
             let about = ModelAbout {
                 name: name_of(&repository, &pages),
-                license: pages.get(&repository).and_then(|page| page.license.clone()),
+                license: pages
+                    .get(&repository)
+                    .and_then(|page| page.license.as_deref().map(license_name)),
                 repository,
                 dimensions,
             };
@@ -356,6 +358,41 @@ impl Core {
         let times: Vec<KeptTime> = machine.read_about(TIMES);
         Ok(times.into_iter().filter_map(view).collect())
     }
+}
+
+/// A model the app was made with, for the installer, which offers to fetch it.
+pub struct OfferedModel {
+    /// What [`crate::Models::fetch`] knows it by.
+    pub key: &'static str,
+    /// As its page names it.
+    pub name: String,
+    /// As its page names it.
+    pub license: String,
+    /// Of all that is fetched for it.
+    pub bytes: u64,
+}
+
+/// Fails when the page of one cannot be asked or names no licence.
+pub async fn offered_models() -> Result<Vec<OfferedModel>, CoreError> {
+    let mut models = Vec::new();
+    for (model, file) in [
+        (Fetchable::Translation, &TRANSLATION),
+        (Fetchable::Formulas, &FORMULA_TEXT),
+        (Fetchable::Meanings, &MEANING),
+    ] {
+        let repository = file.repository();
+        let page = page_at(repository, file.revision()).await?;
+        let pages = BTreeMap::from([(repository.to_owned(), page)]);
+        let license = pages[repository].license.as_deref().map(license_name);
+        models.push(OfferedModel {
+            key: model.name(),
+            name: name_of(repository, &pages),
+            license: license
+                .ok_or_else(|| CoreError::Network(format!("{repository} names no licence")))?,
+            bytes: model.offered_bytes(),
+        });
+    }
+    Ok(models)
 }
 
 fn name_of(repository: &str, pages: &BTreeMap<String, Page>) -> String {

@@ -1,6 +1,6 @@
 [package]
 name = "underscore-core"
-version = "1.0.0-beta.21"
+version = "1.0.0-beta.22"
 edition = "2021"
 rust-version = "1.92"
 license = "AGPL-3.0-only"

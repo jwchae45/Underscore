@@ -233,7 +233,7 @@ impl ModelChoices<'_> {
         }
         models.sort_by_key(|offer| offer.bytes);
         Ok(Offers {
-            license: repository.license(),
+            license: repository.license().as_deref().map(license_name),
             repository: repository.name,
             models,
         })
@@ -419,19 +419,42 @@ pub(super) struct Page {
     pub model: Option<String>,
 }
 
+/// A licence as it writes its own name, from the way Hugging Face writes it.
+pub(super) fn license_name(id: &str) -> String {
+    let creative = id.strip_prefix("cc-").and_then(|rest| rest.rsplit_once('-'));
+    match (id, creative) {
+        ("apache-2.0", _) => "Apache 2.0".to_owned(),
+        ("mit", _) => "MIT".to_owned(),
+        (_, Some((terms, version))) => format!("CC {} {version}", terms.to_uppercase()),
+        _ => id.to_owned(),
+    }
+}
+
 pub(super) async fn page_of(repository: &str) -> Result<Page, CoreError> {
-    let repository = Repository::ask(repository).await?;
-    Ok(Page {
-        license: repository.license(),
-        model: match repository.converted_from() {
-            Some(model) => Some(model),
-            None => repository.named_by_paddle().await?,
-        },
-    })
+    Repository::ask(repository).await?.page().await
+}
+
+/// What the page stated at one revision, which its owner cannot change any more.
+pub(super) async fn page_at(repository: &str, revision: &str) -> Result<Page, CoreError> {
+    Repository::ask_at(repository, Some(revision)).await?.page().await
 }
 
 impl Repository {
+    async fn page(&self) -> Result<Page, CoreError> {
+        Ok(Page {
+            license: self.license(),
+            model: match self.converted_from() {
+                Some(model) => Some(model),
+                None => self.named_by_paddle().await?,
+            },
+        })
+    }
+
     async fn ask(name: &str) -> Result<Repository, CoreError> {
+        Repository::ask_at(name, None).await
+    }
+
+    async fn ask_at(name: &str, revision: Option<&str>) -> Result<Repository, CoreError> {
         #[derive(Deserialize)]
         struct Described {
             id: String,
@@ -454,7 +477,8 @@ impl Repository {
         if !(is_part(owner) && is_part(own)) {
             return Err(CoreError::UnknownRepository(name.to_owned()));
         }
-        let url = format!("{HUB}/api/models/{owner}/{own}?blobs=true");
+        let at = revision.map_or(String::new(), |revision| format!("/revision/{revision}"));
+        let url = format!("{HUB}/api/models/{owner}/{own}{at}?blobs=true");
         let described: Described =
             serde_json::from_str(&text_of(&format!("{owner}/{own}"), &url).await?)?;
         Ok(Repository {

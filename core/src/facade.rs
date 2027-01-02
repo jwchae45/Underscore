@@ -5,6 +5,7 @@ use crate::papers::cloud_sync::SyncEnvironment;
 use crate::papers::inspect::FolderInspection;
 use crate::papers::keys::Keys;
 use crate::papers::{cloud_sync, inspect, mover, pointer, Layout};
+use crate::pdf::unfinished::Unfinished;
 use crate::pdf::Pictures;
 use crate::store::Store;
 use serde::Serialize;
@@ -175,6 +176,11 @@ impl Core {
 
     fn with_models(config: Config, models: &Models) -> Core {
         crate::pdf::engine::configure(config.bundled_dir.clone());
+        let unfinished = Unfinished {
+            app_config_dir: &config.app_config_dir,
+        };
+        // Without a folder for settings nothing can be remembered.
+        let _ = unfinished.look();
         let credentials = config.credentials.open();
         Core {
             inner: Arc::new(Inner {
@@ -208,6 +214,21 @@ impl Core {
 
     pub fn config(&self) -> &Config {
         &self.inner.config
+    }
+
+    pub(crate) fn unfinished(&self) -> Unfinished<'_> {
+        Unfinished {
+            app_config_dir: &self.inner.config.app_config_dir,
+        }
+    }
+
+    /// Whether reading the paper once ended the program, and the user has not opened it since.
+    pub(crate) async fn is_unfinished(&self, paper_key: &str) -> Result<bool, CoreError> {
+        let library = self.library()?;
+        let path = library
+            .layout
+            .require_held(library.keys.read().await.now(paper_key));
+        Ok(path.is_ok_and(|path| self.unfinished().papers().contains(&path)))
     }
 
     pub(crate) fn credential_store(&self) -> &dyn CredentialStore {

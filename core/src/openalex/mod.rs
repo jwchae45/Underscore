@@ -562,7 +562,9 @@ impl OpenAlex<'_> {
     pub async fn promote_pending(&self) -> Result<Vec<PromotionOutcome>, CoreError> {
         let mut outcomes = Vec::new();
         for paper in self.core.papers().list().await? {
-            if !crate::paper_key::is_provisional(&paper.paper_key) {
+            if !crate::paper_key::is_provisional(&paper.paper_key)
+                || self.core.is_unfinished(&paper.paper_key).await?
+            {
                 continue;
             }
             match self.identify(&paper.paper_key).await {
