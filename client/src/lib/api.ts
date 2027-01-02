@@ -365,6 +365,7 @@ export const openalexResolveReferences = (paper_key: string) =>
 export const openalexResolveHeldPaper = (paper_key: string) =>
   call<T.PromotionOutcome>("openalex_resolve_held_paper", { paper_key })
 export const openalexPromotePending = () => call<T.PromotionOutcome[]>("openalex_promote_pending")
+export const openalexLearnDates = () => call<boolean>("openalex_learn_dates")
 
 export const fetchPlan = (paper_key: string) => call<T.FetchPlan>("fetch_plan", { paper_key })
 export const fetchReference = (paper_key: string) => call<T.FetchOutcome>("fetch_reference", { paper_key })

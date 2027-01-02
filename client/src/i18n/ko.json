@@ -83,7 +83,7 @@
     "orders": {
       "opened": "최근 열람",
       "added": "추가한 날짜",
-      "year": "연도"
+      "published": "출판"
     },
     "inText": "본문 검색 결과 {{count}}편",
     "newTag": "새 태그",
@@ -162,7 +162,6 @@
   "formula": {
     "title": "LaTeX",
     "copy": "LaTeX 복사",
-    "copied": "복사됨",
     "reading": "수식 인식 중…",
     "undrawn": "렌더링할 수 없는 LaTeX 입니다.",
     "none": "선택한 영역에 수식이 없습니다."

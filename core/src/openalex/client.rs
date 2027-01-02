@@ -19,7 +19,7 @@ const MAX_PER_PAGE: &str = "200";
 /// OpenAlex refuses a longer request address.
 const MAX_URL_BYTES: usize = 8190;
 /// What [`Work`] holds.
-const SELECT: &str = "id,type,doi,title,display_name,publication_year,open_access,primary_location,best_oa_location,authorships,locations,referenced_works,cited_by_count";
+const SELECT: &str = "id,type,doi,title,display_name,publication_year,publication_date,open_access,primary_location,best_oa_location,authorships,locations,referenced_works,cited_by_count";
 /// A free key may send 30 requests a second, and 2 searches with more than 5 operators. OpenAlex
 /// can refuse bursts below that, so requests start evenly spaced.
 const REQUEST_EVERY: Duration = Duration::from_nanos(1_000_000_000 / 30);

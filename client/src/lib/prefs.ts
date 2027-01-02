@@ -5,7 +5,7 @@ import type { Task } from "./types"
 const KEY = "underscore:prefs"
 
 /** What the projects can be sorted by. */
-export const PROJECT_ORDERS = ["opened", "added", "year"] as const
+export const PROJECT_ORDERS = ["opened", "added", "published"] as const
 export type ProjectOrder = (typeof PROJECT_ORDERS)[number]
 
 export interface Prefs {

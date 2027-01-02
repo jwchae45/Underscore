@@ -19,6 +19,7 @@ import { useTranslationStore } from "@/stores/translation-store"
 import { CitationPopover } from "./citation-popover"
 import { CorrectionMarks } from "./correction-marks"
 import { FigureRegions } from "./figure-regions"
+import { copyWhenThere } from "@/components/ui/copy-button"
 import { FormulaCard } from "./formula-card"
 import { FormulaMarks } from "./formula-marks"
 import { TextBoxLayer } from "./text-box-layer"
@@ -547,6 +548,12 @@ export function PdfViewer({ paper, place: left, onRest, palette, invert }: Props
     e.clipboardData.setData("text/plain", textOf(selection))
   }
 
+  function copyFormula(formula: PageArea) {
+    setAsked(formula)
+    // The card says why there is nothing to copy, and has a button for it.
+    copyWhenThere(reader.getState().readFormula(formula.page, formula.area)).catch(() => {})
+  }
+
   function openPageMenu(e: React.MouseEvent) {
     if (e.target instanceof Element && e.target.closest("[data-overlay]")) return
     const { at, isOnSelection, highlight, words, cited, formula } = thingsAt(e.clientX, e.clientY)
@@ -559,7 +566,7 @@ export function PdfViewer({ paper, place: left, onRest, palette, invert }: Props
         { kind: "colors", chosen: null, choose: (color) => highlightSelection(selection, color) },
       ])
     }
-    const ofFormula: MenuEntry[] = formula ? [{ kind: "action", label: t("formula.copy"), icon: Sigma, run: () => setAsked(formula) }] : []
+    const ofFormula: MenuEntry[] = formula ? [{ kind: "action", label: t("formula.copy"), icon: Sigma, run: () => copyFormula(formula) }] : []
     if (highlight) return openMenu(e, [...ofFormula, ...highlightMenu(reader, highlight, words, t)])
     const own = cited ? ownOf(cited) : []
     if (own.length > 0) {

@@ -83,7 +83,7 @@
     "orders": {
       "opened": "Last opened",
       "added": "Added",
-      "year": "Year"
+      "published": "Published"
     },
     "inText_one": "{{count}} paper with matching text",
     "inText_other": "{{count}} papers with matching text",
@@ -163,7 +163,6 @@
   "formula": {
     "title": "LaTeX",
     "copy": "Copy LaTeX",
-    "copied": "Copied",
     "reading": "Recognizing formula…",
     "undrawn": "This LaTeX can't be rendered.",
     "none": "No formula in the selected area."

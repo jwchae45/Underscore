@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next"
 import { Loader2, X } from "lucide-react"
 import { Failure } from "@/components/failure"
 import { Formula } from "@/components/formula"
-import { CopyButton, useCopy } from "@/components/ui/copy-button"
+import { CopyButton } from "@/components/ui/copy-button"
 import { IconButton } from "@/components/ui/icon-button"
 import type { PageArea } from "@/lib/types"
 import { useReaderStore } from "@/stores/reader-store"
@@ -20,28 +20,23 @@ interface Props {
   onClose: () => void
 }
 
-/** The LaTeX of a formula, copied as soon as it is read, and drawn. */
+/** The LaTeX of a formula, and drawn. */
 export function FormulaCard({ asked: { page, area }, metrics, scale, scroller, onClose }: Props) {
   const { t } = useTranslation()
   const readFormula = useReaderStore((s) => s.readFormula)
   const [latex, setLatex] = useState<string | null>(null)
-  const copier = useCopy()
-  const { isCopied, copyLater } = copier
   const [error, setError] = useState<unknown>(null)
 
   useEffect(() => {
     let isCurrent = true
-    const reading = readFormula(page, area)
-    reading.then(
+    readFormula(page, area).then(
       (found) => isCurrent && setLatex(found),
       (err) => isCurrent && setError(err),
     )
-    // Without the copy its button is still there.
-    copyLater(reading.then((found) => (isCurrent ? found : ""))).catch(() => {})
     return () => {
       isCurrent = false
     }
-  }, [page, area, readFormula, copyLater])
+  }, [page, area, readFormula])
 
   const at = inColumn(metrics.pages[page - 1], area)
   return (
@@ -54,8 +49,8 @@ export function FormulaCard({ asked: { page, area }, metrics, scale, scroller, o
       className="thin-scroll overflow-y-auto select-text rounded-xl p-3 text-body shadow-lg space-y-2"
     >
       <div className="flex items-center gap-1">
-        <span className="min-w-0 flex-1 font-medium">{isCopied ? t("formula.copied") : t("formula.title")}</span>
-        <CopyButton label={t("formula.copy")} text={latex} copier={copier} />
+        <span className="min-w-0 flex-1 font-medium">{t("formula.title")}</span>
+        <CopyButton label={t("formula.copy")} text={latex} />
         <IconButton size="row" label={t("common.close")} onClick={onClose}>
           <X />
         </IconButton>

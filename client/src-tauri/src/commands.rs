@@ -1388,6 +1388,11 @@ pub async fn openalex_promote_pending(state: State<'_, AppState>) -> Cmd<Vec<Pro
     Ok(state.core.openalex().promote_pending().await?)
 }
 
+#[tauri::command(rename_all = "snake_case")]
+pub async fn openalex_learn_dates(state: State<'_, AppState>) -> Cmd<bool> {
+    Ok(state.core.openalex().learn_dates().await?)
+}
+
 // ---- open-access fetch -------------------------------------------------------------------
 
 #[tauri::command(rename_all = "snake_case")]
@@ -1838,6 +1843,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         references_from_openalex,
         openalex_resolve_held_paper,
         openalex_promote_pending,
+        openalex_learn_dates,
         fetch_plan,
         fetch_reference,
         settings_get,

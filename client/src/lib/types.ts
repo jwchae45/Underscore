@@ -62,6 +62,8 @@ export interface Project {
   title: string | null
   authors: string[]
   year: number | null
+  /** As `2026-02`. Null when the month is not known. */
+  published: string | null
   venue: string | null
   venue_short: string | null
   status: ProjectStatus

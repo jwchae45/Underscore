@@ -13,6 +13,8 @@ pub struct Work {
     pub title: Option<String>,
     pub display_name: Option<String>,
     pub publication_year: Option<i32>,
+    #[serde(default)]
+    pub publication_date: Option<String>,
     pub open_access: OpenAccess,
     #[serde(default)]
     pub primary_location: Option<Location>,

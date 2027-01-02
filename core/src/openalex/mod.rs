@@ -76,6 +76,11 @@ const UNTYPED_WORKS: &str =
     "FROM project_references r JOIN openalex_works w ON w.openalex_id = r.openalex_id \
      WHERE r.paper_key = ? AND json_type(w.payload, '$.type') IS NULL";
 
+/// The works of projects that were kept without a date.
+const UNDATED_WORKS: &str =
+    "FROM projects p JOIN openalex_works w ON w.openalex_id = p.root_paper_key \
+     WHERE json_type(w.payload, '$.publication_date') IS NULL";
+
 pub struct OpenAlex<'a> {
     core: &'a Core,
 }
@@ -503,6 +508,35 @@ impl OpenAlex<'_> {
         .execute(library.store.pool())
         .await?;
         Ok(())
+    }
+
+    /// Works of projects that were kept before their date was asked for are fetched again, many
+    /// with one request. Tells whether there were any. Does nothing without a key.
+    pub async fn learn_dates(&self) -> Result<bool, CoreError> {
+        let library = self.core.library()?;
+        let undated: Vec<String> = sqlx::query_scalar(AssertSqlSafe(format!(
+            "SELECT DISTINCT w.openalex_id {UNDATED_WORKS}"
+        )))
+        .fetch_all(library.store.pool())
+        .await?;
+        if undated.is_empty() || self.key()?.is_none() {
+            return Ok(false);
+        }
+        let client = self.client().await?;
+        for ids in undated.chunks(MAX_OR_VALUES_PER_FILTER) {
+            let works = self
+                .ask(&client, client.works_with("openalex", ids))
+                .await?;
+            self.cache(&works).await?;
+        }
+        // What is left is no longer in OpenAlex, and is not asked for again.
+        sqlx::query(AssertSqlSafe(format!(
+            "UPDATE openalex_works SET payload = json_set(payload, '$.publication_date', NULL) \
+             WHERE openalex_id IN (SELECT w.openalex_id {UNDATED_WORKS})"
+        )))
+        .execute(library.store.pool())
+        .await?;
+        Ok(true)
     }
 
     pub(crate) async fn has_untyped_works(&self, paper_key: &str) -> Result<bool, CoreError> {

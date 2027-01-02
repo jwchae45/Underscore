@@ -243,6 +243,7 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   identifyPending: async () => {
     if ((await api.openalexPromotePending()).some(isNews)) await showPromoted(get, set)
+    if (await api.openalexLearnDates()) await get().refreshProjects()
   },
 
   identify: async (paperKey, opening) => {

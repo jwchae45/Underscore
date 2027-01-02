@@ -63,6 +63,8 @@ pub struct Project {
     /// Those of the root paper.
     pub authors: Vec<String>,
     pub year: Option<i32>,
+    /// The month of that year, as `2026-02`, when it is known.
+    pub published: Option<String>,
     pub venue: Option<String>,
     /// What the venue is called in short, when that is known.
     pub venue_short: Option<String>,
@@ -98,7 +100,16 @@ pub struct OpenedProject {
     pub tabs: Vec<ProjectTab>,
 }
 
+/// The month of a date, when it is in the year that is shown.
+fn month_in(year: Option<i32>, date: &str) -> Option<&str> {
+    // OpenAlex writes the first of January for a work of which it knows only the year.
+    let month = date.get(..7).filter(|_| !date.ends_with("-01-01"))?;
+    (month.get(..4)?.parse().ok() == year).then_some(month)
+}
+
 fn project_from(row: &SqliteRow) -> Result<Project, CoreError> {
+    let year: Option<i32> = row.try_get("identity_year")?;
+    let date: Option<String> = row.try_get("publication_date")?;
     let venue: Option<String> = row.try_get("identity_venue")?;
     Ok(Project {
         id: row.try_get("id")?,
@@ -106,7 +117,9 @@ fn project_from(row: &SqliteRow) -> Result<Project, CoreError> {
         name: row.try_get("shown_name")?,
         title: row.try_get("identity_title")?,
         authors: serde_json::from_str(row.try_get("identity_authors")?)?,
-        year: row.try_get("identity_year")?,
+        year,
+        published: date
+            .and_then(|date| month_in(year, &date).map(str::to_owned)),
         venue_short: venue.as_deref().and_then(short_name),
         venue,
         status: ProjectStatus::parse(row.try_get("status")?)?,
@@ -148,7 +161,9 @@ fn tab_from(row: &SqliteRow) -> Result<ProjectTab, CoreError> {
 }
 
 const PROJECTS: &str = "SELECT p.id, p.root_paper_key, COALESCE(p.name, l.identity_title, p.root_paper_key) AS shown_name, l.identity_title, \
-     COALESCE(l.identity_authors, '[]') AS identity_authors, l.identity_year, l.identity_venue, p.status, p.opened_at, p.created_at, p.updated_at, \
+     COALESCE(l.identity_authors, '[]') AS identity_authors, l.identity_year, l.identity_venue, \
+     (SELECT json_extract(w.payload, '$.publication_date') FROM openalex_works w WHERE w.openalex_id = p.root_paper_key) AS publication_date, \
+     p.status, p.opened_at, p.created_at, p.updated_at, \
      (SELECT json_group_array(id) FROM (SELECT g.id FROM project_tags o JOIN tags g ON g.id = o.tag_id \
      WHERE o.project_id = p.id ORDER BY g.created_at, g.rowid)) AS tag_ids, \
      (SELECT COUNT(*) FROM highlights h WHERE h.paper_key = p.root_paper_key) AS highlight_count, \

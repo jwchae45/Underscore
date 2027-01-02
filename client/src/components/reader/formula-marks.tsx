@@ -23,7 +23,7 @@ export function FormulaMarks({ metrics, first, last, scale, onAsk }: Props) {
           key={`${page} ${i}`}
           type="button"
           data-overlay
-          aria-label={t("formula.copy")}
+          aria-label={t("formula.title")}
           onClick={() => onAsk({ page, area: bounds })}
           className="absolute cursor-pointer rounded-xs bg-violet-500/10 outline-1 outline-violet-500/70 hover:bg-violet-500/25 focus-visible:bg-violet-500/25"
           style={frame({ ...bounds, ...inColumn(metrics.pages[page - 1], bounds) }, scale)}

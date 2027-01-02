@@ -14,7 +14,7 @@ import { useReader } from "@/stores/reader-store"
 import { useStorageStore } from "@/stores/storage-store"
 import * as api from "@/lib/api"
 import type { Project, ProjectStatus, Tag } from "@/lib/types"
-import { authorLine, localTime, sinceThen } from "@/lib/format"
+import { authorLine, localTime, sinceThen, yearAndMonth } from "@/lib/format"
 import type { ProjectOrder } from "@/lib/prefs"
 import { cn } from "@/lib/utils"
 import { FilterChip } from "./filter-chip"
@@ -25,9 +25,14 @@ export const STATUSES: ProjectStatus[] = ["planned", "reading", "done"]
 /** The controls above the list and every row of it stand in the same columns with the same margins. */
 export const LINE = "flex items-center gap-4 px-5 lg:gap-6"
 export const COLUMNS = { tag: "w-36 shrink-0 lg:w-52", venue: "w-24 shrink-0 lg:w-32", order: "w-34 shrink-0 lg:w-40", status: "w-24 shrink-0" }
+/** In the column of the order: the arrow, and the name of the order with what stands under it. */
+export const ORDER_PARTS = { arrow: "-ml-1.5 w-7 shrink-0", text: "min-w-0 px-1.5" }
 
 /** What the venue of a project goes by, in its row and in the filter. */
 export const venueOf = (project: Project) => project.venue_short ?? project.venue
+
+/** As `2026-02`, or only the year where the month is not known. */
+export const publishedIn = ({ published, year }: Project) => published ?? (year === null ? null : `${year}`)
 
 /** What a row asks of the list. */
 export type RowActions = {
@@ -188,8 +193,11 @@ export const ProjectRow = memo(function ProjectRow({ project, chosenTags, chosen
         <div className={cn(COLUMNS.venue, "flex")}>
           {venue && <FilterChip name={venue} wholeName={project.venue} isChosen={venue === chosenVenue} onFilter={() => actions.filterByVenue(venue)} />}
         </div>
-        <div className={cn(COLUMNS.order, "truncate text-label text-muted-foreground")}>
-          <SortedBy project={project} order={order} />
+        <div className={cn(COLUMNS.order, "flex text-label text-muted-foreground")}>
+          <span className={ORDER_PARTS.arrow} />
+          <div className={cn(ORDER_PARTS.text, "truncate")}>
+            <SortedBy project={project} order={order} />
+          </div>
         </div>
         <div className={COLUMNS.status}>
           <Dropdown
@@ -209,7 +217,7 @@ export const ProjectRow = memo(function ProjectRow({ project, chosenTags, chosen
 /** What gives a project its place in the list. */
 function SortedBy({ project, order }: { project: Project; order: ProjectOrder }) {
   const { t, i18n } = useTranslation()
-  if (order === "year") return project.year
+  if (order === "published") return yearAndMonth(publishedIn(project))
   // Making a project opens it.
   const at = order === "added" ? project.created_at : (project.opened_at ?? project.created_at)
   return (

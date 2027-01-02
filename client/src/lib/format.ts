@@ -65,3 +65,11 @@ export function sinceThen(iso: string, language: string): string {
 
 /** As the sizes of files are given: 1 MB is a million bytes. */
 export const megabytes = (bytes: number) => `${bytes < 1e7 ? (bytes / 1e6).toFixed(1) : Math.round(bytes / 1e6)} MB`
+
+const MONTH = new Intl.DateTimeFormat("en", { month: "short", timeZone: "UTC" })
+
+/** `2026 Feb` for `2026-02`, and a year as it is. */
+export function yearAndMonth(date: string | null): string | null {
+  if (date === null || !date.includes("-")) return date
+  return `${date.slice(0, 4)} ${MONTH.format(new Date(date))}`
+}

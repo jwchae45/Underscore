@@ -22,7 +22,7 @@ import { isPending, useAddingStore } from "@/stores/adding-store"
 import { isFormulaModelStale, useAppStore } from "@/stores/app-store"
 import { ClosePassages, FoundPapers, useLibrarySearch } from "./found-papers"
 import { ProjectList } from "./project-list"
-import { COLUMNS, LINE, STATUSES, venueOf, type RowActions, type SelectHow } from "./project-row"
+import { COLUMNS, LINE, ORDER_PARTS, publishedIn, STATUSES, venueOf, type RowActions, type SelectHow } from "./project-row"
 
 function compare(order: ProjectOrder, isAscending: boolean, a: Project, b: Project): number {
   const direction = isAscending ? 1 : -1
@@ -31,10 +31,12 @@ function compare(order: ProjectOrder, isAscending: boolean, a: Project, b: Proje
       return direction * (a.opened_at ?? a.created_at).localeCompare(b.opened_at ?? b.created_at)
     case "added":
       return direction * a.created_at.localeCompare(b.created_at)
-    case "year":
+    case "published": {
+      const [one, other] = [publishedIn(a), publishedIn(b)]
       // Those without a year stand at the end either way.
-      if (a.year === null || b.year === null) return Number(a.year === null) - Number(b.year === null)
-      return direction * (a.year - b.year)
+      if (one === null || other === null) return Number(one === null) - Number(other === null)
+      return direction * one.localeCompare(other)
+    }
   }
 }
 
@@ -321,14 +323,17 @@ export function HomeScreen() {
                   aria-label={t(isAscending ? "home.ascending" : "home.descending")}
                   title={t(isAscending ? "home.ascending" : "home.descending")}
                   onClick={() => sortBy(order, !isAscending)}
-                  className="-ml-1.5 flex h-row-target w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-4"
+                  className={cn(
+                    ORDER_PARTS.arrow,
+                    "flex h-row-target items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-4",
+                  )}
                 >
                   {isAscending ? <ArrowUp /> : <ArrowDown />}
                 </button>
                 <Dropdown
                   label={t("home.order")}
                   isPlain
-                  className="mx-0 min-w-0 px-1.5"
+                  className={cn("mx-0", ORDER_PARTS.text)}
                   sections={[
                     PROJECT_ORDERS.map((o) => ({
                       label: t(`home.orders.${o}`),
