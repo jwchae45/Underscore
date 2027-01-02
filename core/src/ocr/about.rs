@@ -328,7 +328,7 @@ impl Core {
         self.models_about().await
     }
 
-    /// The last times of the models that are there now.
+    /// The last times of the models that are there now. A use counts in them some seconds later.
     pub async fn model_times(&self) -> Result<Vec<ModelTime>, CoreError> {
         let machine = self.ocr_machine();
         let here = machine.known_models()?;
@@ -353,9 +353,6 @@ impl Core {
                 tokens_per_second,
             })
         };
-        let counting = machine.clone();
-        let counted = tokio::task::spawn_blocking(move || counting.count());
-        counted.await.map_err(failed)??;
         let times: Vec<KeptTime> = machine.read_about(TIMES);
         Ok(times.into_iter().filter_map(view).collect())
     }

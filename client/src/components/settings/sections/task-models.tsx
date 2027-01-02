@@ -21,6 +21,9 @@ const pace = (tokens: number | null | undefined) => tokens != null && Number(tok
 
 const sizeOf = ({ state, bytes, bytes_here }: Presence, size = bytes) => (state === "fetching" ? `${Math.floor((100 * bytes_here) / bytes)}%` : megabytes(size))
 
+/** Nothing tells when the last use of a model is counted. */
+const LOOK_EVERY_MS = 5000
+
 interface Props {
   task: Task
   /** Before the app is set up, when there are no keys yet. */
@@ -40,7 +43,12 @@ export function TaskModels({ task, isLocalOnly = false }: Props) {
   const openSettings = useAppStore((s) => s.openSettings)
   const [listed, setListed] = useState(() => loadPrefs().taskApis[task] ?? [])
   const [isPromptOpen, setPromptOpen] = useState(false)
-  useEffect(() => void api.modelTimes().then(setTimes, () => {}), [])
+  useEffect(() => {
+    const look = () => void api.modelTimes().then(setTimes, () => {})
+    look()
+    const timer = setInterval(look, LOOK_EVERY_MS)
+    return () => clearInterval(timer)
+  }, [])
 
   /** An API reads formulas, and a model on this computer finds them. */
   const missing = task === "formulas" && places && places.state !== "ready" ? places : null
