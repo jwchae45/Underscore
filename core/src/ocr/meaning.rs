@@ -1,6 +1,6 @@
 //! Finds passages of the papers by what they mean.
 
-use super::about::{Pace, Timed};
+use super::about::Timed;
 use super::behind;
 use super::chosen::{require_known, How, Pooling, Purpose};
 use super::engine::{environment, failed, nothing_kept, numbers_of, open, Threads, PAST};
@@ -197,14 +197,13 @@ impl Meanings<'_> {
                 let passages = divide(&text, PASSAGE_IN_WORDS, words)?;
                 let texts = passages.iter().map(|lines| text_of(&text, *lines));
                 let texts: Vec<String> = texts.collect();
-                let (given, tokens) = service.vectors(&texts).await?;
-                let (tokens, time) = (tokens.unwrap_or(0), began.elapsed());
-                for vector in given {
+                for vector in service.vectors(&texts).await? {
                     vectors.extend(shortened(&vector));
                 }
                 if !passages.is_empty() {
                     let timed = Timed::of_service(Task::Meanings, &service);
-                    machine.took(timed, time, Pace { tokens, time });
+                    let time = began.elapsed();
+                    machine.took(timed, time, texts.join("\n"), time);
                 }
                 passages
             }
@@ -213,22 +212,20 @@ impl Meanings<'_> {
                 let passages = self.with_model(move |r| r.divide(&divided)).await?;
                 // After the model was loaded.
                 let began = Instant::now();
-                let mut tokens = 0;
                 // One at a time, so that a question comes in between.
                 for &lines in &passages {
                     let answer = text_of(&text, lines);
-                    let read = move |r: &mut Reader| {
-                        let answer = r.answer(&answer);
-                        Ok((r.vector(&answer)?, r.tokens.whole(&answer)?.len()))
-                    };
-                    let (vector, count) = self.with_model(read).await?;
-                    tokens += count;
+                    let vector = self
+                        .with_model(move |r| r.vector(&r.answer(&answer)))
+                        .await?;
                     vectors.extend(shortened(&vector));
                 }
                 if !passages.is_empty() {
                     let timed = machine.timed_here(Fetchable::Meanings)?;
                     let time = began.elapsed();
-                    machine.took(timed, time, Pace { tokens, time });
+                    let texts = passages.iter().map(|lines| text_of(&text, *lines));
+                    let texts: Vec<String> = texts.collect();
+                    machine.took(timed, time, texts.join("\n"), time);
                 }
                 passages
             }
@@ -281,7 +278,7 @@ impl Meanings<'_> {
         let asked = question.trim().to_owned();
         let model = self.model().await?;
         let asked = match self.core.asked(Task::Meanings).await? {
-            Some(service) => service.vectors(&[asked]).await?.0.remove(0),
+            Some(service) => service.vectors(&[asked]).await?.remove(0),
             None => {
                 self.with_model(move |reader| reader.vector(&reader.question(&asked)))
                     .await?

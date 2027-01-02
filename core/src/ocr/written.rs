@@ -1,7 +1,6 @@
 //! Reads a formula with a model of the user's choice, whose one half sees a picture and whose other
 //! half writes what it shows.
 
-use super::about::Pace;
 use super::chosen::require_known;
 use super::engine::{environment, failed, nothing_kept, numbers_of, open, Threads, PAST};
 use super::formula::{likeliest, PRINT_BELOW};
@@ -13,7 +12,6 @@ use ort::session::{RunOptions, Session};
 use ort::value::{DynValue, Tensor};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
-use std::time::Instant;
 use tokenizers::{DecodeOptions, Tokenizer};
 
 const SEEN: &str = "encoder_hidden_states";
@@ -88,19 +86,15 @@ impl Writer {
         self.write(&seen, 3, run).map(|_| ())
     }
 
-    pub fn read(
-        &mut self,
-        picture: &GrayImage,
-        run: &RunOptions,
-    ) -> Result<(String, Pace), CoreError> {
+    pub fn read(&mut self, picture: &GrayImage, run: &RunOptions) -> Result<String, CoreError> {
         if picture.pixels().all(|shade| shade[0] >= PRINT_BELOW) {
-            return Ok(Default::default());
+            return Ok(String::new());
         }
         let seen = self.see(picture, run)?;
-        let (tokens, pace) = self.write(&seen, self.manner.longest, run)?;
+        let tokens = self.write(&seen, self.manner.longest, run)?;
         let options = DecodeOptions::default();
         let text = self.tokens.decode(&tokens, &options).map_err(failed)?;
-        Ok((undelimited(&text).to_owned(), pace))
+        Ok(undelimited(&text).to_owned())
     }
 
     fn see(&mut self, picture: &GrayImage, run: &RunOptions) -> Result<DynValue, CoreError> {
@@ -130,14 +124,13 @@ impl Writer {
         seen: &DynValue,
         longest: usize,
         run: &RunOptions,
-    ) -> Result<(Vec<u32>, Pace), CoreError> {
+    ) -> Result<Vec<u32>, CoreError> {
         let mut kept = match self.keeps {
             true => nothing_kept(&self.text, None)?,
             false => Vec::new(),
         };
         let mut text = vec![self.manner.begin];
-        let (mut first, mut pace) = (None, Pace::default());
-        while text.len() < longest {
+        'text: while text.len() < longest {
             let goes_on = self.keeps && text.len() > 1;
             let from = if goes_on { text.len() - 1 } else { 0 };
             // It says what follows each token it reads, so guesses are checked at no cost, and only
@@ -167,23 +160,14 @@ impl Writer {
             let classes = sure.len() / read;
             let said = sure.chunks_exact(classes).skip(read - guessed.len() - 1);
             let mut guessed = guessed.iter();
-            let mut is_end = false;
             for next in said.map(|row| likeliest(row) as u32) {
-                is_end = self.manner.ends.contains(&next);
-                if is_end {
-                    break;
+                if self.manner.ends.contains(&next) {
+                    break 'text;
                 }
                 text.push(next);
                 if guessed.next() != Some(&next) {
                     break;
                 }
-            }
-            let count = text.len() + usize::from(is_end);
-            let (before, began) = *first.get_or_insert_with(|| (count, Instant::now()));
-            pace.tokens = count - before;
-            pace.time = began.elapsed();
-            if is_end {
-                break;
             }
             for (name, value) in &mut kept {
                 // What it keeps of the picture is complete after the first step, and empty in what
@@ -195,7 +179,7 @@ impl Writer {
             }
         }
         text.remove(0);
-        Ok((text, pace))
+        Ok(text)
     }
 }
 

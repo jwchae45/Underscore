@@ -42,7 +42,8 @@
       "../src/assets/fonts/KaTeX-OFL.txt": "licenses/KaTeX-fonts-OFL.txt",
       "../src/assets/fonts/pretendard/LICENSE.txt": "licenses/Pretendard-LICENSE.txt",
       "../../core/assets/ocr/letters-LICENSE.txt": "licenses/OCR-letters-LICENSE.txt",
-      "../../core/assets/repositories-LICENSE.txt": "licenses/Repositories-LICENSE.txt"
+      "../../core/assets/repositories-LICENSE.txt": "licenses/Repositories-LICENSE.txt",
+      "../../core/assets/tokens-LICENSE.txt": "licenses/Tokenizer-LICENSE.txt"
     }
   },
   "plugins": {

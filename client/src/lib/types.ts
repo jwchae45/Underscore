@@ -641,7 +641,7 @@ export interface ModelTime {
   ttft_ms: number | null
   /** For a formula, or a page for the search by meaning and for scans. */
   latency_ms: number | null
-  /** Written after the first ones, or read for the search by meaning. Null where tokens are not known. */
+  /** Of the text that was written, or read for the search by meaning, counted alike for all models. Null until it was used. */
   tokens_per_second: number | null
 }
 export interface KeyStatus { configured: boolean; fault: string | null }

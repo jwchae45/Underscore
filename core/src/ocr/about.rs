@@ -2,6 +2,7 @@
 //! of each states, and how long each took the last time on this machine.
 
 use super::chosen::{page_of, Page};
+use super::engine::failed;
 use super::model::{Fetchable, FORMULA_PLACES, FORMULA_TEXT, MEANING, TRANSLATION};
 use super::service::Asked;
 use super::{Machine, OcrModel};
@@ -9,15 +10,20 @@ use crate::apis::Task;
 use crate::error::CoreError;
 use crate::facade::Core;
 use crate::papers::fs::atomic_write;
+use flate2::read::ZlibDecoder;
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet};
-use std::ops::AddAssign;
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::io::Read;
 use std::path::PathBuf;
 use std::sync::PoisonError;
 use std::time::Duration;
+use tokenizers::{EncodeOptions, Tokenizer};
 
 const PAGES: &str = "model-pages.json";
 const TIMES: &str = "model-times.json";
+const TOKENS: &[u8] = include_bytes!("../../assets/tokens.json.z");
+/// One use can be a single letter, which says little of the speed.
+const USES: usize = 10;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ModelAbout {
@@ -43,30 +49,16 @@ pub struct ModelTime {
     pub ttft_ms: Option<f64>,
     /// For a formula, and for a page of a scan or of passages.
     pub latency_ms: Option<f64>,
-    /// As in [`Pace`], `None` for what has no tokens and for a service that does not count them.
+    /// Of the text it wrote, or read for the search by meaning, over its last uses. Counted with
+    /// one tokenizer for all models.
     pub tokens_per_second: Option<f64>,
 }
 
-/// The tokens that were written after the first ones were there, without those a service only
-/// thought, or the tokens of the passages that were read for the search by meaning.
-#[derive(Debug, Clone, Copy, Default)]
-pub(super) struct Pace {
-    pub tokens: usize,
-    pub time: Duration,
-}
-
-impl Pace {
-    fn per_second(self) -> Option<f64> {
-        let is_known = self.tokens > 0 && !self.time.is_zero();
-        is_known.then(|| self.tokens as f64 / self.time.as_secs_f64())
-    }
-}
-
-impl AddAssign for Pace {
-    fn add_assign(&mut self, other: Pace) {
-        self.tokens += other.tokens;
-        self.time += other.time;
-    }
+/// The text of one use, and how long the model took for it from the request to the end.
+#[derive(Serialize, Deserialize)]
+struct Use {
+    text: String,
+    ms: f64,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -78,7 +70,9 @@ struct KeptTime {
     model: String,
     ttft_ms: Option<f64>,
     latency_ms: Option<f64>,
-    tokens_per_second: Option<f64>,
+    /// The last ones. Their tokens are counted when somebody asks, not while a model works.
+    #[serde(default)]
+    uses: VecDeque<Use>,
 }
 
 /// Something to be timed.
@@ -187,7 +181,7 @@ impl Machine {
                 model,
                 ttft_ms: None,
                 latency_ms: None,
-                tokens_per_second: None,
+                uses: VecDeque::new(),
             });
         set(&mut time);
         times.push(time);
@@ -197,22 +191,51 @@ impl Machine {
         }
     }
 
-    pub(super) fn took(&self, timed: Timed, latency: Duration, pace: Pace) {
-        self.keep_time(timed, |time| {
-            time.latency_ms = Some(in_ms(latency));
-            time.tokens_per_second = pace.per_second().or(time.tokens_per_second);
+    pub(super) fn took(&self, timed: Timed, latency: Duration, text: String, time: Duration) {
+        self.keep_time(timed, |kept| {
+            kept.latency_ms = Some(in_ms(latency));
+            kept.add(text, time);
         });
     }
 
     pub(super) fn began_after(&self, timed: Timed, ttft: Duration) {
-        self.keep_time(timed, |time| time.ttft_ms = Some(in_ms(ttft)));
+        self.keep_time(timed, |kept| kept.ttft_ms = Some(in_ms(ttft)));
     }
 
-    pub(super) fn wrote(&self, timed: Timed, pace: Pace) {
-        if let Some(pace) = pace.per_second() {
-            self.keep_time(timed, |time| time.tokens_per_second = Some(pace));
-        }
+    pub(super) fn wrote(&self, timed: Timed, text: String, time: Duration) {
+        self.keep_time(timed, |kept| kept.add(text, time));
     }
+}
+
+impl KeptTime {
+    fn add(&mut self, text: String, time: Duration) {
+        self.uses.truncate(USES - 1);
+        let ms = in_ms(time);
+        self.uses.push_front(Use { text, ms });
+    }
+
+    fn tokens_per_second(&self, tokens: &Tokenizer) -> Option<f64> {
+        let options = EncodeOptions::no_specials();
+        let count = |one: &Use| {
+            // Some models write a space between all parts of a formula.
+            let text = match self.task {
+                Task::Formulas => one.text.split_whitespace().collect(),
+                _ => one.text.clone(),
+            };
+            let encoded = tokens.encode(text.as_str(), &options).wait().ok()?;
+            Some(encoded.iter().map(|part| part.ids().len()).sum::<usize>())
+        };
+        let all: usize = self.uses.iter().filter_map(count).sum();
+        let ms: f64 = self.uses.iter().map(|one| one.ms).sum();
+        (all > 0 && ms > 0.0).then(|| all as f64 * 1000.0 / ms)
+    }
+}
+
+/// The tokenizer that counts for all models, see `tokens-LICENSE.txt`.
+fn tokenizer() -> Result<Tokenizer, CoreError> {
+    let mut json = Vec::new();
+    ZlibDecoder::new(TOKENS).read_to_end(&mut json)?;
+    tokenizers::from_bytes(json).map_err(failed)
 }
 
 fn in_ms(time: Duration) -> f64 {
@@ -273,7 +296,17 @@ impl Core {
         let here = machine.known_models()?;
         let apis = self.apis().kept().await?;
         let pages: BTreeMap<String, Page> = machine.read_about(PAGES);
-        let view = |time: KeptTime| {
+        let times: Vec<KeptTime> = machine.read_about(TIMES);
+        let counted = tokio::task::spawn_blocking(move || {
+            let tokens = tokenizer()?;
+            let paces: Vec<_> = times
+                .iter()
+                .map(|time| time.tokens_per_second(&tokens))
+                .collect();
+            Ok::<_, CoreError>(times.into_iter().zip(paces).collect::<Vec<_>>())
+        });
+        let times = counted.await.map_err(failed)??;
+        let view = |(time, tokens_per_second): (KeptTime, Option<f64>)| {
             let mut of_apis = apis.iter();
             let api = of_apis.find(|api| api.id == time.key && api.model_name() == time.model);
             let mut here = here.iter();
@@ -288,10 +321,9 @@ impl Core {
                 api_id: api.map(|api| api.id.clone()),
                 ttft_ms: time.ttft_ms,
                 latency_ms: time.latency_ms,
-                tokens_per_second: time.tokens_per_second,
+                tokens_per_second,
             })
         };
-        let times: Vec<KeptTime> = machine.read_about(TIMES);
         Ok(times.into_iter().filter_map(view).collect())
     }
 }

@@ -1,6 +1,5 @@
 //! Asks a service with the user's own key to do what a model on this machine does else.
 
-use super::about::Pace;
 use super::translation::{Place, Translated};
 use crate::apis::{Able, ApiKind, Kept, Keys, Task, COMPLETIONS};
 use crate::error::CoreError;
@@ -9,7 +8,7 @@ use crate::secret::Secret;
 use reqwest::{redirect, RequestBuilder, StatusCode};
 use serde_json::{json, Value};
 use std::future::Future;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 const OPENAI: &str = "https://api.openai.com/v1";
 const GEMINI: &str = "https://generativelanguage.googleapis.com/v1beta";
@@ -24,9 +23,6 @@ const MOST_TOKENS: u32 = 16_000;
 
 /// A server may load the model first.
 const TRIAL: Duration = Duration::from_secs(20);
-
-/// How long the count of its tokens may come after an answer.
-const COUNT_PATIENCE: Duration = Duration::from_secs(2);
 
 /// A list needs no model to be loaded.
 const MODELS_PATIENCE: Duration = Duration::from_secs(5);
@@ -149,7 +145,7 @@ pub(crate) async fn able(api: &Kept, key: Secret<String>) -> Result<Option<Able>
         match asked.service {
             // A server of the user may answer to both with one model.
             ApiKind::OpenaiCompatible => {
-                let question = asked.question(&http, INSTRUCTION, Given::Text(&text[0]), false);
+                let question = asked.question(&http, INSTRUCTION, Given::Text(&text[0]));
                 asked.takes(question).await
             }
             _ => Ok(None),
@@ -264,7 +260,8 @@ impl Asked {
         Ok(is_about_model.then_some(false))
     }
 
-    /// Tells the translation as far as it is written. Gives `None` when it is no longer wanted.
+    /// Tells the translation as far as it is written. Gives it whole, or `None` when it is no longer
+    /// wanted.
     pub(super) async fn translate(
         &self,
         text: &str,
@@ -272,24 +269,23 @@ impl Asked {
         instruction: &str,
         goes_on: &(impl Fn() -> bool + Sync),
         tell: &(impl Fn(Translated) + Sync),
-    ) -> Result<Option<Pace>, CoreError> {
+    ) -> Result<Option<String>, CoreError> {
         let http = self.client()?;
         let work = async {
             match self.service.has_models() {
                 true => {
                     let instruction = instruction_with(instruction, places);
-                    let given = Given::Text(text);
-                    let response = self.answered(&http, &instruction, given).await?;
+                    let request = self.question(&http, &instruction, Given::Text(text));
                     let tell = |text: &str| {
                         let text = text.to_owned();
                         tell(Translated::Text { text });
                     };
-                    self.listen(response, &tell).await.map(|(_, pace)| pace)
+                    self.listen(request, &tell).await
                 }
                 false => {
                     let text = self.at_once(&http, text, places).await?;
-                    tell(Translated::Text { text });
-                    Ok(Pace::default())
+                    tell(Translated::Text { text: text.clone() });
+                    Ok(text)
                 }
             }
         };
@@ -301,7 +297,7 @@ impl Asked {
     pub(super) async fn read_formulas(
         &self,
         pictures: &[String],
-    ) -> Result<(Vec<Option<String>>, Pace), CoreError> {
+    ) -> Result<Vec<Option<String>>, CoreError> {
         self.read_pictures(FORMULA_INSTRUCTION, pictures).await
     }
 
@@ -309,7 +305,7 @@ impl Asked {
     pub(super) async fn read_lines(
         &self,
         pictures: &[String],
-    ) -> Result<(Vec<Option<String>>, Pace), CoreError> {
+    ) -> Result<Vec<Option<String>>, CoreError> {
         self.read_pictures(LINE_INSTRUCTION, pictures).await
     }
 
@@ -317,26 +313,21 @@ impl Asked {
         &self,
         instruction: &str,
         pictures: &[String],
-    ) -> Result<(Vec<Option<String>>, Pace), CoreError> {
+    ) -> Result<Vec<Option<String>>, CoreError> {
         let http = self.client()?;
-        let (mut read, mut pace) = (Vec::new(), Pace::default());
+        let mut read = Vec::new();
         for pictures in pictures.chunks(MOST_PICTURES) {
             let given = Given::Pictures(pictures);
-            let response = self.answered(&http, instruction, given).await?;
-            let (answer, own) = self.listen(response, &|_| {}).await?;
+            let request = self.question(&http, instruction, given);
+            let answer = self.listen(request, &|_| {}).await?;
             read.extend(numbered(&answer, pictures.len()));
-            pace += own;
         }
-        Ok((read, pace))
+        Ok(read)
     }
 
-    /// What each text means, all in vectors of one length, and how many tokens were read.
-    pub(super) async fn vectors(
-        &self,
-        texts: &[String],
-    ) -> Result<(Vec<Vec<f32>>, Option<usize>), CoreError> {
+    /// What each text means, all in vectors of one length.
+    pub(super) async fn vectors(&self, texts: &[String]) -> Result<Vec<Vec<f32>>, CoreError> {
         let http = self.client()?;
-        let mut read = Some(0);
         let mut all: Vec<Vec<f32>> = Vec::with_capacity(texts.len());
         for texts in texts.chunks(MOST_TEXTS) {
             let (request, list, values) = self.question_of_vectors(&http, texts);
@@ -344,13 +335,6 @@ impl Asked {
             let body = response.text().await;
             let body = body.map_err(|e| self.service.unreachable(e))?;
             let mut answer: Value = serde_json::from_str(&body).unwrap_or_default();
-            let tokens = match self.service {
-                ApiKind::Gemini => &answer["usageMetadata"]["promptTokenCount"],
-                _ => &answer["usage"]["prompt_tokens"],
-            };
-            read = read
-                .zip(tokens.as_u64())
-                .map(|(read, tokens)| read + tokens as usize);
             let mut given = match answer[list].take() {
                 Value::Array(given) => given,
                 _ => Vec::new(),
@@ -369,7 +353,7 @@ impl Asked {
         }
         let length = all.first().map_or(0, Vec::len);
         match all.iter().all(|one| one.len() == length && length > 0) {
-            true => Ok((all, read)),
+            true => Ok(all),
             false => Err(self.service.failed("the vectors are not of one length")),
         }
     }
@@ -416,41 +400,14 @@ impl Asked {
     }
 
     async fn sent(&self, request: RequestBuilder) -> Result<reqwest::Response, CoreError> {
-        let response = request.send().await;
-        self.accepted(response.map_err(|e| self.service.unreachable(e))?)
-            .await
-    }
-
-    async fn accepted(&self, response: reqwest::Response) -> Result<reqwest::Response, CoreError> {
         let unreachable = |e| self.service.unreachable(e);
+        let response = request.send().await.map_err(unreachable)?;
         let status = response.status();
         if status.is_success() {
             return Ok(response);
         }
         let body = response.text().await.map_err(unreachable)?;
         Err(self.service.refused(status, &body))
-    }
-
-    async fn answered(
-        &self,
-        http: &reqwest::Client,
-        instruction: &str,
-        given: Given<'_>,
-    ) -> Result<reqwest::Response, CoreError> {
-        if self.service == ApiKind::OpenaiCompatible {
-            let request = self.question(http, instruction, given, true);
-            let response = request.send().await;
-            let response = response.map_err(|e| self.service.unreachable(e))?;
-            // Not every such server takes a field it does not know.
-            if !matches!(
-                response.status(),
-                StatusCode::BAD_REQUEST | StatusCode::UNPROCESSABLE_ENTITY
-            ) {
-                return self.accepted(response).await;
-            }
-        }
-        self.sent(self.question(http, instruction, given, false))
-            .await
     }
 
     /// By a service that only translates. A term of the user goes into the text in a tag that such a
@@ -522,14 +479,7 @@ impl Asked {
         Ok(if is_escaped { unescaped(&plain) } else { plain })
     }
 
-    /// A compatible server counts the tokens only when it is asked to, the others always do.
-    fn question(
-        &self,
-        http: &reqwest::Client,
-        instruction: &str,
-        given: Given,
-        is_counted: bool,
-    ) -> RequestBuilder {
+    fn question(&self, http: &reqwest::Client, instruction: &str, given: Given) -> RequestBuilder {
         let (key, model) = (self.key.expose(), self.model.as_str());
         // What makes the default model quick is refused by some of the others.
         let is_default = self.service.default_model() == Some(model);
@@ -579,30 +529,26 @@ impl Asked {
                     .json(&body)
             }
             ApiKind::OpenaiCompatible => {
-                let mut body = json!({
-                    "model": model,
-                    "messages": [
-                        { "role": "system", "content": instruction },
-                        { "role": "user", "content": match given {
-                            // Not every such server takes a list for a text alone.
-                            Given::Text(text) => json!(text),
-                            Given::Pictures(_) => given.parts(
-                                |text| json!({ "type": "text", "text": text }),
-                                |picture| json!({
-                                    "type": "image_url",
-                                    "image_url": { "url": address_of(picture) },
-                                }),
-                            ),
-                        } },
-                    ],
-                    "stream": true,
-                });
-                if is_counted {
-                    body["stream_options"] = json!({ "include_usage": true });
-                }
                 let request = http
                     .post(format!("{}{COMPLETIONS}", self.endpoint))
-                    .json(&body);
+                    .json(&json!({
+                        "model": model,
+                        "messages": [
+                            { "role": "system", "content": instruction },
+                            { "role": "user", "content": match given {
+                                // Not every such server takes a list for a text alone.
+                                Given::Text(text) => json!(text),
+                                Given::Pictures(_) => given.parts(
+                                    |text| json!({ "type": "text", "text": text }),
+                                    |picture| json!({
+                                        "type": "image_url",
+                                        "image_url": { "url": address_of(picture) },
+                                    }),
+                                ),
+                            } },
+                        ],
+                        "stream": true,
+                    }));
                 match key.is_empty() {
                     true => request,
                     false => request.bearer_auth(key),
@@ -633,28 +579,16 @@ impl Asked {
     /// The whole answer, after telling it as far as it is written.
     async fn listen(
         &self,
-        mut response: reqwest::Response,
+        request: RequestBuilder,
         tell: &(impl Fn(&str) + Sync),
-    ) -> Result<(String, Pace), CoreError> {
+    ) -> Result<String, CoreError> {
+        let mut response = self.sent(request).await?;
         let mut unread: Vec<u8> = Vec::new();
         let mut text = String::new();
-        // When the first piece came and how long it is, and when the last came.
-        let mut written: Option<(Instant, usize, Instant)> = None;
-        let (mut tokens, mut is_whole, mut thinks) = (None, false, false);
         loop {
-            let piece = match is_whole {
-                true => {
-                    let more = tokio::time::timeout(COUNT_PATIENCE, response.chunk()).await;
-                    let Ok(Ok(Some(piece))) = more else {
-                        return Ok((text, Pace::default()));
-                    };
-                    piece
-                }
-                false => {
-                    let piece = response.chunk().await;
-                    let piece = piece.map_err(|e| self.service.unreachable(e))?;
-                    piece.ok_or_else(|| self.service.failed("the answer ended early"))?
-                }
+            let piece = response.chunk().await;
+            let Some(piece) = piece.map_err(|e| self.service.unreachable(e))? else {
+                return Err(self.service.failed("the answer ended early"));
             };
             unread.extend_from_slice(&piece);
             while let Some(end) = unread.iter().position(|byte| *byte == b'\n') {
@@ -663,12 +597,7 @@ impl Asked {
                     continue;
                 };
                 let heard = heard(self.service, &event);
-                thinks |= is_thought(&event);
-                tokens = tokens_in(self.service, &event, thinks).or(tokens);
                 if !heard.text.is_empty() {
-                    let now = Instant::now();
-                    let (first, length, _) = written.unwrap_or((now, heard.text.len(), now));
-                    written = Some((first, length, now));
                     text.push_str(&heard.text);
                     tell(text.trim());
                 }
@@ -677,19 +606,8 @@ impl Asked {
                     Some(Ok(())) if text.trim().is_empty() => {
                         return Err(self.service.failed("the answer is empty"));
                     }
-                    Some(Ok(())) => is_whole = true,
+                    Some(Ok(())) => return Ok(text),
                     Some(Err(reason)) => return Err(self.service.failed(reason)),
-                }
-                let is_counted = tokens.is_some() || self.service != ApiKind::OpenaiCompatible;
-                if is_whole && is_counted {
-                    // No service says how many tokens a piece has, so the first has its share.
-                    let pace = written
-                        .zip(tokens)
-                        .map(|((first, length, last), tokens)| Pace {
-                            tokens: tokens * (text.len() - length) / text.len(),
-                            time: last - first,
-                        });
-                    return Ok((text, pace.unwrap_or_default()));
                 }
             }
         }
@@ -808,40 +726,6 @@ fn heard(service: ApiKind, event: &Value) -> Heard {
         },
         _ => Heard::default(),
     }
-}
-
-/// Whether a compatible server tells a thought of the model.
-fn is_thought(event: &Value) -> bool {
-    let delta = &event["choices"][0]["delta"];
-    let mut thoughts = ["reasoning_content", "reasoning"].into_iter();
-    thoughts.any(|name| delta[name].as_str().is_some_and(|told| !told.is_empty()))
-}
-
-/// How many tokens an answer has so far without those of its thoughts. `None` when the event does
-/// not say so, or when there were thoughts that are not counted apart.
-fn tokens_in(service: ApiKind, event: &Value, thinks: bool) -> Option<usize> {
-    let count = |at: &str| event.pointer(at).and_then(Value::as_u64);
-    let (all, thoughts) = match service {
-        ApiKind::Claude if event["type"] == "message_delta" => (
-            count("/usage/output_tokens")?,
-            count("/usage/output_tokens_details/thinking_tokens"),
-        ),
-        ApiKind::Openai => (
-            count("/response/usage/output_tokens")?,
-            count("/response/usage/output_tokens_details/reasoning_tokens"),
-        ),
-        // It counts the thoughts next to these.
-        ApiKind::Gemini => (count("/usageMetadata/candidatesTokenCount")?, None),
-        ApiKind::OpenaiCompatible => (
-            count("/usage/completion_tokens")?,
-            count("/usage/completion_tokens_details/reasoning_tokens"),
-        ),
-        _ => return None,
-    };
-    if thinks && thoughts.is_none() {
-        return None;
-    }
-    usize::try_from(all.saturating_sub(thoughts.unwrap_or(0))).ok()
 }
 
 /// The instruction with the terms that the text has.

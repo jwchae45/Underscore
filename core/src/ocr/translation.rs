@@ -1,6 +1,6 @@
 //! Translates English text of a paper into Korean, with the words of a list for its terms.
 
-use super::about::{Pace, Timed};
+use super::about::Timed;
 use super::chosen::{require_known, How, Purpose};
 use super::engine::{
     environment, failed, nothing_kept, numbers_of, open, open_graph, Threads, PAST,
@@ -160,24 +160,28 @@ impl Translations<'_> {
         if let Some(service) = self.core.asked(Task::Translation).await? {
             let instruction = self.core.translation_instruction().await?;
             let timed = Timed::of_service(Task::Translation, &service);
-            let tell = timing(self.core.clone(), timed.clone(), Instant::now(), tell);
-            let pace = service
+            let began = Instant::now();
+            let tell = timing(self.core.clone(), timed.clone(), began, tell);
+            let translated = service
                 .translate(&text, &places, &instruction, &goes_on, &tell)
                 .await?;
-            if let Some(pace) = pace {
-                self.core.ocr_machine().wrote(timed, pace);
+            let is_whole = translated.is_some();
+            if let Some(text) = translated {
+                self.core.ocr_machine().wrote(timed, text, began.elapsed());
             }
-            return Ok(pace.is_some());
+            return Ok(is_whole);
         }
         let core = self.core.clone();
         let timed = core.ocr_machine().timed_here(Fetchable::Translation)?;
         self.with_model(move |model| {
-            let tell = timing(core.clone(), timed.clone(), Instant::now(), tell);
-            let pace = model.translate(&text, &terms, &goes_on, &tell)?;
-            if let Some(pace) = pace {
-                core.ocr_machine().wrote(timed, pace);
+            let began = Instant::now();
+            let tell = timing(core.clone(), timed.clone(), began, tell);
+            let translated = model.translate(&text, &terms, &goes_on, &tell)?;
+            let is_whole = translated.is_some();
+            if let Some(text) = translated {
+                core.ocr_machine().wrote(timed, text, began.elapsed());
             }
-            Ok(pace.is_some())
+            Ok(is_whole)
         })
         .await
     }
@@ -407,28 +411,25 @@ impl Translator {
         terms: &[Term],
         goes_on: &impl Fn() -> bool,
         tell: &impl Fn(Translated),
-    ) -> Result<Option<Pace>, CoreError> {
+    ) -> Result<Option<String>, CoreError> {
         let question = self.question(text, terms);
         let mut written = self.nothing()?;
         let mut next = self.read(&mut written, &self.asked(&question), goes_on)?;
-        let first = Instant::now();
         let mut answer = Vec::new();
         while let Some(token) = next {
             let is_end = self.ends.contains(&token) || answer.len() == LONGEST;
             if !is_end {
                 answer.push(token);
             }
-            let text = self.text(&answer)?;
+            let mut text = self.text(&answer)?;
             // A letter can take several tokens.
             if is_end || !text.ends_with(char::REPLACEMENT_CHARACTER) {
-                let text = in_english(text.trim(), terms, is_end);
-                let text = with_particles(&text, terms, is_end);
-                tell(Translated::Text { text });
+                text = in_english(text.trim(), terms, is_end);
+                text = with_particles(&text, terms, is_end);
+                tell(Translated::Text { text: text.clone() });
             }
             if is_end {
-                // The first does not count, the one that ends it does.
-                let (tokens, time) = (answer.len(), first.elapsed());
-                return Ok(Some(Pace { tokens, time }));
+                return Ok(Some(text));
             }
             next = self.run(&mut written, &[token], true, goes_on)?;
         }
