@@ -262,16 +262,23 @@ impl Api {
         column: &str,
         names: &[&str],
     ) -> Result<(), CoreError> {
+        let path = format!("data_sources/{data_source_id}");
+        let source = self.get(&path).await?;
+        let known = source["properties"][column]["status"]["options"].as_array();
+        let is_meant = |one: &&Value| {
+            let mut names = names.iter();
+            names.any(|name| is_named_alike(one, &json!({ "name": name })))
+        };
         let mut unused = Vec::new();
-        for name in names {
+        // Notion refuses to look for an option that the column does not have.
+        for option in known.into_iter().flatten().filter(is_meant) {
             let having = json!({
-                "filter": { "property": column, "status": { "equals": name } },
+                "filter": { "property": column, "status": { "equals": option["name"] } },
                 "page_size": 1,
             });
-            let path = format!("data_sources/{data_source_id}/query");
-            let having = self.post(&path, having).await?;
+            let having = self.post(&format!("{path}/query"), having).await?;
             if having["results"].as_array().is_some_and(Vec::is_empty) {
-                unused.push(json!({ "name": name }));
+                unused.push(option);
             }
         }
         self.set_options(data_source_id, column, |known| {
