@@ -171,8 +171,7 @@
     "printed": "원본",
     "reading": "수식 인식 중…",
     "undrawn": "렌더링할 수 없는 LaTeX 입니다.",
-    "none": "선택한 영역에 수식이 없습니다.",
-    "drawn": "LaTeX 결과"
+    "none": "선택한 영역에 수식이 없습니다."
   },
   "resources": {
     "limit": "앱 메모리 한도",

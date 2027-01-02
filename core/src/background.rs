@@ -75,6 +75,8 @@ struct Known {
     done: HashMap<String, Models>,
     /// How often some of a paper was changed.
     changes: u64,
+    /// How often the user asked for some of a paper to be read in another way.
+    asked: u64,
     state: BackgroundState,
 }
 
@@ -100,6 +102,12 @@ impl Queue {
         known.done.remove(paper_key);
         known.changes += 1;
         self.wake();
+    }
+
+    /// The user wants the letters of a paper from elsewhere, before anything else is read of it.
+    pub fn ask(&self, paper_key: &str) {
+        self.known().asked += 1;
+        self.again(paper_key);
     }
 
     /// Forgets what was read when it was in another library.
@@ -255,10 +263,10 @@ impl Background<'_> {
     async fn read(&self, paper_key: &str, goes_on: &impl Fn() -> bool, tell: &impl Fn(PageRead)) {
         let queue = self.core.background_queue();
         let models = self.models().await;
-        let changes = {
+        let (changes, asked) = {
             let mut known = queue.known();
             known.done.remove(paper_key);
-            known.changes
+            (known.changes, known.asked)
         };
         let mut left = self.left(paper_key, &models).await.unwrap_or_default();
         while let Some((kind, page)) = self.nearest(paper_key, &left) {
@@ -308,7 +316,8 @@ impl Background<'_> {
             left.retain(|one| *one != (kind, page) && !(is_refused && one.0 == kind));
             let is_first = matches!(self.next().await, Ok(Some(first)) if first == paper_key);
             let is_same = self.models().await == models;
-            if !is_first || !is_same || !goes_on() || self.is_saving_energy().await {
+            let is_asked = queue.known().asked != asked;
+            if is_asked || !is_first || !is_same || !goes_on() || self.is_saving_energy().await {
                 return;
             }
         }

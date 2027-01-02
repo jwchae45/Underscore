@@ -36,16 +36,18 @@ export function TranslationCard({ paperKey, metrics, scale, scroller }: Props) {
       role="group"
       label={t("translation.title")}
       width={WIDTH_PX}
-      className="flex flex-col select-text rounded-xl p-3 text-body shadow-lg"
+      className="@container flex flex-col select-text rounded-xl p-3 text-body shadow-lg"
     >
-      <div className="flex min-h-0 items-start gap-1">
+      <div className="flex min-h-0 items-start gap-1 @max-3xs:flex-col-reverse @max-3xs:items-stretch">
         <div className="thin-scroll max-h-80 min-w-0 flex-1 self-stretch overflow-y-auto py-1.5 leading-relaxed">
           {error !== null ? <Failure error={error} /> : korean || <Loader2 className="size-icon animate-spin text-muted-foreground" />}
         </div>
-        <CopyButton label={t("translation.copy")} text={korean} />
-        <IconButton size="row" label={t("common.close")} onClick={close}>
-          <X />
-        </IconButton>
+        <div className="flex shrink-0 justify-end gap-1">
+          <CopyButton label={t("translation.copy")} text={korean} />
+          <IconButton size="row" label={t("common.close")} onClick={close}>
+            <X />
+          </IconButton>
+        </div>
       </div>
       {/* Naver asks for its name and a link wherever a translation of Papago is shown. */}
       {isPapago && (

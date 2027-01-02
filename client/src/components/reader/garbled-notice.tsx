@@ -34,10 +34,10 @@ export function GarbledNotice() {
     <div
       role="status"
       // Over the page, as nothing that is read may move when it comes and goes.
-      className="absolute left-1/2 top-3 z-10 flex -translate-x-1/2 items-center gap-3 whitespace-nowrap rounded-xl border bg-popover py-1.5 pl-4 pr-1.5 text-body text-popover-foreground shadow-lg"
+      className="absolute left-1/2 top-3 z-10 flex w-max max-w-[calc(100%-1rem)] -translate-x-1/2 flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border bg-popover py-1.5 pl-4 pr-1.5 text-body text-popover-foreground shadow-lg"
     >
       {t("reader.garbled")}
-      <div className="flex items-center gap-1">
+      <div className="ml-auto flex items-center gap-1">
         <Button variant="outline" size="sm" onClick={() => void reader.getState().readInstead()}>
           <ScanText />
           {t("menu.readInstead")}

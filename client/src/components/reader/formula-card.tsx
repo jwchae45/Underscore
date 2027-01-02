@@ -29,22 +29,22 @@ export function FormulaCard({ asked: { page, area }, metrics, scale, scroller, o
   const readFormula = useReaderStore((s) => s.readFormula)
   const [latex, setLatex] = useState<string | null>(null)
   const copier = useCopy()
-  const { isCopied, copy } = copier
+  const { isCopied, copyLater } = copier
   const [error, setError] = useState<unknown>(null)
 
   useEffect(() => {
     let isCurrent = true
-    async function read() {
-      const found = await readFormula(page, area)
-      if (!isCurrent) return
-      setLatex(found)
-      if (found) await copy(found)
-    }
-    read().catch((err) => isCurrent && setError(err))
+    const reading = readFormula(page, area)
+    reading.then(
+      (found) => isCurrent && setLatex(found),
+      (err) => isCurrent && setError(err),
+    )
+    // Without the copy its button is still there.
+    copyLater(reading.then((found) => (isCurrent ? found : ""))).catch(() => {})
     return () => {
       isCurrent = false
     }
-  }, [page, area, readFormula, copy])
+  }, [page, area, readFormula, copyLater])
 
   const at = inColumn(metrics.pages[page - 1], area)
   return (
@@ -63,7 +63,6 @@ export function FormulaCard({ asked: { page, area }, metrics, scale, scroller, o
           <X />
         </IconButton>
       </div>
-      <p className="text-label text-muted-foreground">{t("formula.printed")}</p>
       <div className="mx-auto" style={{ width: Math.min(area.w * scale, WIDTH_PX - EDGES_PX) }}>
         <NotePicture page={page} region={area} label={t("formula.printed")} />
       </div>
@@ -78,8 +77,7 @@ export function FormulaCard({ asked: { page, area }, metrics, scale, scroller, o
         <p className="text-muted-foreground">{t("formula.none")}</p>
       ) : (
         <>
-          <p className="border-t pt-2 text-label text-muted-foreground">{t("formula.drawn")}</p>
-          <div className="thin-scroll overflow-x-auto py-2 text-center">
+          <div className="thin-scroll overflow-x-auto border-t pb-2 pt-4 text-center">
             <Formula latex={latex} isDisplay undrawn={<p className="text-muted-foreground">{t("formula.undrawn")}</p>} />
           </div>
           <code className="block rounded-md bg-muted px-3 py-2 font-code text-label break-all">{latex}</code>

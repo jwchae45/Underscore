@@ -528,7 +528,7 @@ impl Ocr<'_> {
             .execute(&mut *tx)
             .await?;
         tx.commit().await?;
-        self.core.background_queue().again(paper_key);
+        self.core.background_queue().ask(paper_key);
         Ok(())
     }
 
@@ -545,7 +545,7 @@ impl Ocr<'_> {
         }
         tx.commit().await?;
         self.core.find().renew(&file);
-        self.core.background_queue().again(paper_key);
+        self.core.background_queue().ask(paper_key);
         Ok(())
     }
 

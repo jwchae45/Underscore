@@ -174,8 +174,7 @@
     "printed": "Original",
     "reading": "Recognizing formula…",
     "undrawn": "This LaTeX can't be rendered.",
-    "none": "No formula in the selected area.",
-    "drawn": "LaTeX result"
+    "none": "No formula in the selected area."
   },
   "resources": {
     "limit": "App memory limit",

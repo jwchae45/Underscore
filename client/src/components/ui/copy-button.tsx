@@ -17,7 +17,13 @@ export function useCopy() {
     await navigator.clipboard.writeText(text)
     setCopied(true)
   }, [])
-  return { isCopied, copy }
+  /** For text that is still to come, empty when there is none. WebKit only takes what it is given while a press is handled. */
+  const copyLater = useCallback(async (text: Promise<string>) => {
+    const written = text.then((text) => (text ? new Blob([text], { type: "text/plain" }) : Promise.reject(new Error("no text"))))
+    await navigator.clipboard.write([new ClipboardItem({ "text/plain": written })])
+    setCopied(true)
+  }, [])
+  return { isCopied, copy, copyLater }
 }
 
 interface Props {
