@@ -30,9 +30,9 @@
     "ocr": "OCR failed.",
     "locked_pdf": "This PDF is password protected.",
     "network": "Can't connect to the internet.",
-    "no_key": "OpenAlex API key required.",
+    "no_key": "No OpenAlex API key.",
     "key_rejected": "Invalid API key.",
-    "no_service_key": "{{service}} API key required.",
+    "no_service_key": "No {{service}} API key.",
     "translation": "{{service}} error: {{reason}}",
     "store_busy": "Another program is using the library. Try again in a moment.",
     "blank_title": "Enter a title.",
@@ -208,7 +208,7 @@
     "meaning": "Semantic search",
     "fetchAgain": "Download the formula model again",
     "formulas": "Formulas",
-    "gpu": "Use GPU for OCR",
+    "gpu": "GPU acceleration",
     "noGpu": "No GPU available.",
     "stop": "Cancel download"
   },
@@ -304,7 +304,6 @@
       "work_is_closed": "Not open access.",
       "no_oa_location_carries_a_pdf_url": "No public PDF."
     },
-    "unidentified": "Can't identify this paper.",
     "openOwn": "Choose PDF file…"
   },
   "extraction": {
@@ -533,7 +532,7 @@
   "mcp": {
     "isOn": "MCP server",
     "days": "Keep log for",
-    "log": "AI app activity",
+    "log": "MCP log",
     "clear": "Clear log",
     "none": "No activity.",
     "more": "Show more",
@@ -597,7 +596,8 @@
     "noLog": "Off",
     "dayCount_one": "{{count}} day",
     "dayCount_other": "{{count}} days",
-    "clearMessage": "Delete all activity? Changes made by AI apps can't be undone afterwards."
+    "clearMessage": "Delete all activity? Changes made by AI apps can't be undone afterwards.",
+    "forEver": "Forever"
   },
   "notion": {
     "onlyInOther": "Some papers are only in the current database. Open them first to download them to this computer.",
@@ -772,6 +772,9 @@
     "name": "Name",
     "compatible": "OpenAI Compatible",
     "addNew": "Add new API",
-    "takeOff": "Remove from list"
+    "takeOff": "Remove from list",
+    "removeKey": "Delete API key",
+    "noEmbedding": "No embeddings",
+    "noChat": "No chat"
   }
 }

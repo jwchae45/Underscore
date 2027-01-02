@@ -195,6 +195,8 @@ export const translationEnd = () => call<void>("translation_end")
 export const translationStop = () => call<void>("translation_stop")
 
 export const apis = () => call<T.Api[]>("apis")
+/** Where each is asked. Null for a server whose address is typed. */
+export const apiBaseUrls = () => call<Record<T.ApiKind, string | null>>("api_base_urls")
 export const apiPut = (api: T.ApiDraft, keys: T.ApiKeys) => call<T.Api>("api_put", { api, keys })
 /** A task that used it goes back to this computer. */
 export const apiRemove = (id: string) => call<void>("api_remove", { id })
@@ -206,7 +208,7 @@ export const taskChoice = (task: T.Task) => call<string | null>("task_choice", {
 export const taskChoose = (task: T.Task, api_id: string | null) => call<void>("task_choose", { task, api_id })
 export const translationInstruction = () => call<string>("translation_instruction")
 /** An empty text is that of the app again. */
-export const setTranslationInstruction = (text: string) => call<string>("set_translation_instruction", { text })
+export const setTranslationInstruction = (text: string) => call<void>("set_translation_instruction", { text })
 export const modelsAbout = () => call<Record<T.ModelId, T.ModelAbout>>("models_about")
 /** Reads the licences that are not known yet from the repositories. */
 export const askLicenses = () => call<Record<T.ModelId, T.ModelAbout>>("ask_licenses")

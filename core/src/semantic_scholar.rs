@@ -9,7 +9,7 @@ use reqwest::{redirect, StatusCode, Url};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
-const BASE_URL: &str = "https://api.semanticscholar.org";
+pub(crate) const BASE_URL: &str = "https://api.semanticscholar.org";
 /// The most papers one request may name.
 const MAX_PAPERS: usize = 500;
 /// A key allows one request a second.

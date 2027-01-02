@@ -7,7 +7,7 @@ use crate::secret::Secret;
 use crate::settings::{read_rows, validate_base_url, SettingsPatch, DEFAULT_OPENALEX_BASE_URL};
 use crate::util::new_id;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 const APIS: &str = "apis";
 const TASKS: &str = "task_apis";
@@ -266,9 +266,9 @@ impl Apis<'_> {
                 tasks: kept.tasks(),
                 dimensions,
                 has_key: self.has_keys(kept.kind, &kept.id)?,
-                base_url: match kept.kind {
-                    ApiKind::Openalex => Some(openalex.clone()),
-                    _ => kept.base_url,
+                base_url: match kept.base_url {
+                    Some(own) => Some(own),
+                    None => self.base_url(kept.kind, &kept.id, &openalex)?,
                 },
                 id: kept.id,
                 kind: kept.kind,
@@ -277,6 +277,31 @@ impl Apis<'_> {
             });
         }
         Ok(all)
+    }
+
+    /// Where each kind is asked, before one is added. `None` when the user has to say it.
+    pub async fn base_urls(&self) -> Result<HashMap<ApiKind, Option<String>>, CoreError> {
+        let openalex = self.core.settings().get().await?.openalex_base_url;
+        let of = |kind: ApiKind| Ok((kind, self.base_url(kind, kind.first_id(), &openalex)?));
+        ApiKind::ALL.into_iter().map(of).collect()
+    }
+
+    fn base_url(
+        &self,
+        kind: ApiKind,
+        id: &str,
+        openalex: &str,
+    ) -> Result<Option<String>, CoreError> {
+        let known = match kind {
+            ApiKind::Openalex => Some(openalex),
+            ApiKind::SemanticScholar => Some(crate::semantic_scholar::BASE_URL),
+            ApiKind::Deepl => {
+                let key = self.core.credential_store().get(id)?;
+                crate::ocr::base_url(kind, key.as_ref())
+            }
+            _ => crate::ocr::base_url(kind, None),
+        };
+        Ok(known.map(str::to_owned))
     }
 
     fn has_keys(&self, kind: ApiKind, id: &str) -> Result<bool, CoreError> {

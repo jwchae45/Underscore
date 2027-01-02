@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
+import { Failure } from "@/components/failure"
 import { Copy, EyeOff, Eye, FileText, Pencil } from "lucide-react"
 import { OpenPaperIcon } from "@/lib/icons"
 import { SEPARATOR, type MenuEntry } from "@/stores/context-menu-store"
@@ -123,6 +124,8 @@ export function ReferencesWidget() {
   if (!paper || !projectId) return null
 
   const isRead = paper.extraction?.error === null
+  /** Why OpenAlex could not be asked which papers they are. */
+  const notLookedUp = paper.extraction?.resolution_error_code ?? null
   const outputs = outputsOf(paper)
   const hasHidden = references.some((r) => r.is_hidden)
   // Without places in the text no reference belongs to a page.
@@ -203,6 +206,7 @@ export function ReferencesWidget() {
       }
     >
       <ExtractionNotice />
+      {notLookedUp && <Failure error={{ code: notLookedUp, message: notLookedUp }} className="px-4 py-2 text-body" />}
       {references.length === 0 && !hasPlaces && isRead ? (
         <MissingReferences key={paper.paper_key} projectId={projectId} paperKey={paper.paper_key} />
       ) : (

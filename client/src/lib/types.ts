@@ -491,8 +491,8 @@ export interface PageRead {
 /** Whether AI apps may use the library on this machine. */
 export interface McpChoice {
   is_on: boolean
-  /** For how many days calls are kept, 0 for none. */
-  log_days: number
+  /** For how many days calls are kept, 0 for none and null for ever. */
+  log_days: number | null
   /** The names of the tools that no AI app may call. */
   denied: string[]
 }

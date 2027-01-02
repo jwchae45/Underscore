@@ -2,6 +2,7 @@ import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Dropdown } from "@/components/ui/dropdown"
 import { Label } from "@/components/ui/label"
+import { NumberField } from "@/components/ui/number-field"
 import * as api from "@/lib/api"
 import type { InstalledFont } from "@/lib/types"
 import type { DraftProps } from "../settings-draft"
@@ -10,7 +11,8 @@ import { PaletteField } from "./palette-field"
 import { Part } from "./part"
 import { SwitchRow } from "./switch-row"
 
-const NOTE_FONT_SIZES = [6, 7, 8, 9, 10, 11, 12, 14, 16, 18]
+/** What the core takes. */
+const NOTE_FONT = { min: 6, max: 18 }
 
 /** How papers and what is written on them look. */
 export function ReaderSection({ draft, edit }: DraftProps) {
@@ -31,22 +33,15 @@ export function ReaderSection({ draft, edit }: DraftProps) {
         <PaletteField draft={draft} edit={edit} isNamed={false} />
       </Part>
       <Part title={t("settings.parts.notes")}>
-        <div className="flex min-h-target items-center justify-between gap-4">
-          <Label>{t("settings.interface.noteFontSize")}</Label>
-          <Dropdown
-            label={t("settings.interface.noteFontSize")}
-            className="h-target w-32 justify-between"
-            sections={[
-              NOTE_FONT_SIZES.map((size) => ({
-                label: `${size} pt`,
-                isChosen: size === draft.noteFontPt,
-                run: () => edit({ noteFontPt: size }),
-              })),
-            ]}
-          >
-            {draft.noteFontPt} pt
-          </Dropdown>
-        </div>
+        <NumberField
+          id="note-font-size"
+          label={t("settings.interface.noteFontSize")}
+          unit="pt"
+          step={1}
+          value={draft.noteFontPt}
+          onStore={(noteFontPt) => edit({ noteFontPt })}
+          buttons={{ ...NOTE_FONT, less: t("reader.zoomOut"), more: t("reader.zoomIn") }}
+        />
         <div className="flex min-h-target items-center justify-between gap-4">
           <Label>{t("settings.interface.exportFont")}</Label>
           <Dropdown

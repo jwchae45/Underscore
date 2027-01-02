@@ -3,7 +3,6 @@ import type { SetupStep } from "@/components/setup/setup-frame"
 import { hasRoomForTwo, readAhead, usePaneStore, type Pane } from "./reader-store"
 import { isKeptLeft, paneForNew } from "./tab-groups"
 import * as api from "@/lib/api"
-import i18n from "@/i18n"
 import { fetchPdf, pickPdf } from "@/lib/pdf-files"
 import { loadPrefs, savePrefs } from "@/lib/prefs"
 import { isToolHidden, type WidgetId } from "@/lib/sidebar"
@@ -361,8 +360,11 @@ export const useAppStore = create<AppState>((set, get) => ({
     const others = (openings: Opening[]) => openings.filter((o) => o.workId !== workId || o.title !== title)
     const opening: Opening = { workId: workId ?? null, title, error: null, pane: paneForNew() }
     const show = (now: Opening[]) => set((s) => ({ openings: [...others(s.openings), ...now] }))
-    if (!workId) return show([{ ...opening, error: new Error(i18n.t("fetch.unidentified")) }])
     show([opening])
+    if (!workId) {
+      const error = await whyUnknown()
+      return isOpen() ? show([{ ...opening, error }]) : undefined
+    }
     try {
       await hold(workId)
       if (!isOpen()) return
@@ -412,6 +414,16 @@ export const useAppStore = create<AppState>((set, get) => ({
   setEdited: (edited) => set({ edited }),
   setExportOpen: (exportOpen) => set({ exportOpen }),
 }))
+
+/** Why OpenAlex has not told which paper a reference is: what it says to the stored key now, or that it does not have it. */
+async function whyUnknown(): Promise<unknown> {
+  try {
+    const { remaining_usd } = await api.openalexBudget()
+    return { code: remaining_usd > 0 ? "unknown_work" : "budget_exhausted", message: "" }
+  } catch (error) {
+    return error
+  }
+}
 
 /** The formula model was fetched before, but not all of it is here or fits this version of the app. */
 export const isFormulaModelStale = ({ formulaModel }: Pick<AppState, "formulaModel">) =>

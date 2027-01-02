@@ -10,6 +10,7 @@ export interface DropdownItem {
   icon?: LucideIcon
   isChosen?: boolean
   isDestructive?: boolean
+  isDisabled?: boolean
   /** For one of several that can be chosen at once. */
   keepsOpen?: boolean
   run: () => unknown
@@ -51,7 +52,7 @@ export function Dropdown({ children, label, sections, hasNoArrow, isPlain, final
         <Menu.Positioner data-overlay side="bottom" align="start" sideOffset={4} className="z-50">
           <Menu.Popup
             finalFocus={finalFocus}
-            className="thin-scroll max-h-96 min-w-52 max-w-80 overflow-y-auto rounded-xl border bg-popover p-1.5 text-body text-popover-foreground shadow-lg outline-none"
+            className="thin-scroll max-h-96 w-max min-w-52 max-w-96 overflow-y-auto rounded-xl border bg-popover p-1.5 text-body text-popover-foreground shadow-lg outline-none"
           >
             {sections
               .filter((items) => items.length > 0)
@@ -60,11 +61,12 @@ export function Dropdown({ children, label, sections, hasNoArrow, isPlain, final
                   {items.map((item, n) => (
                     <Menu.Item
                       key={n}
+                      disabled={item.isDisabled}
                       // After the menu is gone, because it takes the focus from a field that opens.
                       onClick={() => (item.keepsOpen ? item.run() : setTimeout(item.run))}
                       closeOnClick={!item.keepsOpen}
                       className={cn(
-                        "flex h-row-target cursor-default items-center gap-3 rounded-md px-2.5 outline-none data-highlighted:bg-accent",
+                        "flex h-row-target cursor-default items-center gap-3 rounded-md px-2.5 outline-none data-disabled:opacity-50 data-highlighted:bg-accent",
                         item.isDestructive && "text-destructive",
                       )}
                     >

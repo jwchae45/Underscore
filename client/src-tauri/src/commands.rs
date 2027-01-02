@@ -26,7 +26,7 @@ use underscore_core::background::BackgroundState;
 use underscore_core::ai_apps::{AiApp, AiApps};
 use underscore_core::mcp::{McpCall, McpChoice};
 use underscore_core::ocr::{
-    Answers, CorrectedWords, FloatArea, Formula, Gpu, LocalModel, ModelAbout, ModelChoice, ModelKind, ModelTime, ModelView, OcrChoice, OcrModel, Offers, PageArea, PageFormulas, Presence, Purpose, ResourceState, ScannedPage, Term, Translated,
+    Among, Answers, CorrectedWords, FloatArea, Formula, Gpu, LocalModel, ModelAbout, ModelChoice, ModelKind, ModelTime, ModelView, OcrChoice, OcrModel, Offers, PageArea, PageFormulas, Presence, Purpose, ResourceState, ScannedPage, Term, Translated,
 };
 use underscore_core::arxiv::FoundPaper;
 use underscore_core::semantic_scholar::SemanticScholarUse;
@@ -831,7 +831,7 @@ pub async fn model_remove(state: State<'_, AppState>, purpose: Purpose, is_own: 
     Ok(state.core.model_choices().remove(purpose, is_own).await?)
 }
 
-/// In one paper, or in all without a key.
+/// In one paper, or in those of all projects without a key.
 #[tauri::command(rename_all = "snake_case")]
 pub async fn meaning_ask(
     state: State<'_, AppState>,
@@ -839,8 +839,8 @@ pub async fn meaning_ask(
     paper_key: Option<String>,
     most: usize,
 ) -> Cmd<Answers> {
-    let meanings = state.core.meanings();
-    Ok(meanings.ask(&question, paper_key.as_deref(), most).await?)
+    let among = paper_key.as_deref().map_or(Among::Projects, Among::Paper);
+    Ok(state.core.meanings().ask(&question, among, most).await?)
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -1397,6 +1397,11 @@ pub async fn apis(state: State<'_, AppState>) -> Cmd<Vec<Api>> {
 }
 
 #[tauri::command(rename_all = "snake_case")]
+pub async fn api_base_urls(state: State<'_, AppState>) -> Cmd<HashMap<ApiKind, Option<String>>> {
+    Ok(state.core.apis().base_urls().await?)
+}
+
+#[tauri::command(rename_all = "snake_case")]
 pub async fn api_put(state: State<'_, AppState>, api: ApiDraft, keys: ApiKeys) -> Cmd<Api> {
     Ok(state.core.apis().put(api, keys).await?)
 }
@@ -1686,6 +1691,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         translation_end,
         translation_stop,
         apis,
+        api_base_urls,
         api_put,
         api_remove,
         api_models,

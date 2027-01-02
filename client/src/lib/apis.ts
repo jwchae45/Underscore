@@ -32,6 +32,17 @@ export function asksNewApi(part: string | null): { kind?: ApiKind } | null {
   return name === NEW_API ? { kind: kind as ApiKind | undefined } : null
 }
 
+/** The app itself asks them, so they always stand in the list, also without a key. There is one of each, with its kind as the id. */
+const BUILT_IN = ["openalex", "semantic_scholar"] as const satisfies ApiKind[]
+export const isBuiltIn = (kind: ApiKind) => (BUILT_IN as readonly ApiKind[]).includes(kind)
+
+export const withBuiltIn = (apis: Api[]): Api[] => [
+  ...apis.filter(({ kind }) => !isBuiltIn(kind)),
+  ...BUILT_IN.map(
+    (kind) => apis.find((api) => api.kind === kind) ?? { id: kind, kind, name: nameOfKind(kind), base_url: null, model: null, has_key: false, tasks: [], dimensions: null },
+  ),
+]
+
 /** What can still be added. */
 export const kindsToAdd = (apis: Api[]) =>
-  API_KINDS.filter((kind) => LANGUAGE_MODELS.includes(kind) || !apis.some((api) => api.kind === kind))
+  API_KINDS.filter((kind) => !isBuiltIn(kind) && (LANGUAGE_MODELS.includes(kind) || !apis.some((api) => api.kind === kind)))

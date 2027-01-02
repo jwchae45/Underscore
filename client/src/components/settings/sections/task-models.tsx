@@ -58,6 +58,7 @@ export function TaskModels({ task, isLocalOnly = false }: Props) {
   const able = apis.filter(({ tasks }) => tasks.includes(task))
   const hasPrompt = (id: string, kind: ApiKind) => task === "translation" && choice === id && LANGUAGE_MODELS.includes(kind)
   const isListed = ({ id }: Api) => id === choice || listed.includes(id)
+  const offered = apis.filter((one) => !isListed(one) && (one.tasks.includes(task) || LANGUAGE_MODELS.includes(one.kind)))
 
   function list(ids: string[]) {
     setListed(ids)
@@ -150,7 +151,11 @@ export function TaskModels({ task, isLocalOnly = false }: Props) {
                 <AddMenu
                   label={t("apis.add")}
                   sections={[
-                    able.filter((one) => !isListed(one)).map(({ id, name, model }) => ({ label: model ?? name, detail: model ? name : undefined, run: () => addApi(id) })),
+                    offered.map(({ id, name, model, tasks }) => {
+                      const isAble = tasks.includes(task)
+                      const lacks = t(task === "meanings" ? "apis.noEmbedding" : "apis.noChat")
+                      return { label: model ?? name, detail: !isAble ? lacks : model ? name : undefined, isDisabled: !isAble, run: () => addApi(id) }
+                    }),
                     [{ label: t("apis.addNew"), icon: Plus, run: () => openSettings("apis", newApi()) }],
                   ]}
                 />
@@ -184,6 +189,18 @@ export function TaskModels({ task, isLocalOnly = false }: Props) {
 function PromptField() {
   const { t } = useTranslation()
   const [text, setText] = useState("")
-  useEffect(() => void api.translationInstruction().then(setText), [])
-  return <KeptField id="translation-prompt" label={t("translator.instruction")} value={text} hasDefault isLong onKeep={async (typed) => setText(await api.setTranslationInstruction(typed))} />
+  const [error, setError] = useState<unknown>(null)
+  const read = () => api.translationInstruction().then(setText)
+  useEffect(() => void read().catch(setError), [])
+
+  async function keep(typed: string) {
+    setError(null)
+    await api.setTranslationInstruction(typed).then(read).catch(setError)
+  }
+  return (
+    <>
+      <KeptField id="translation-prompt" label={t("translator.instruction")} value={text} hasDefault isLong onKeep={keep} />
+      {error !== null && <Failure error={error} className="pt-2" />}
+    </>
+  )
 }

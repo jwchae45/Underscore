@@ -17,8 +17,8 @@ import { ToolPermissions } from "./tool-permissions"
 
 /** How many calls are read at once. */
 const PAGE = 50
-/** With none, nothing is logged. */
-const LOG_DAYS = [0, 7, 30, 90, 365]
+/** Null is for ever. */
+const LOG_DAYS: (number | null)[] = [1, 3, 7, 30, null]
 /** Nothing tells the app when another program calls a tool. */
 const LOOK_EVERY_MS = 2000
 
@@ -78,7 +78,7 @@ export function McpPanel() {
   }
 
   if (!choice) return error === null ? null : <Failure error={error} />
-  const nameOfDays = (days: number) => (days === 0 ? t("mcp.noLog") : t("mcp.dayCount", { count: days }))
+  const nameOfDays = (days: number | null) => (days === null ? t("mcp.forEver") : days === 0 ? t("mcp.noLog") : t("mcp.dayCount", { count: days }))
   const time = new Intl.DateTimeFormat(i18n.language, { dateStyle: "short", timeStyle: "medium" })
   return (
     <div className="space-y-6">
@@ -98,7 +98,7 @@ export function McpPanel() {
       <Part
         title={t("mcp.log")}
         actions={
-          <Button variant="outline" disabled={calls.length === 0} onClick={() => void clear().catch(setError)}>
+          <Button variant="outline" className="w-32" disabled={calls.length === 0} onClick={() => void clear().catch(setError)}>
             {t("mcp.clear")}
           </Button>
         }
@@ -107,8 +107,8 @@ export function McpPanel() {
           <span className="flex-1 font-medium">{t("mcp.days")}</span>
           <Dropdown
             label={t("mcp.days")}
-            className="h-target min-w-28 justify-between"
-            sections={[[...new Set([...LOG_DAYS, choice.log_days])].sort((a, b) => a - b).map((days) => ({ label: nameOfDays(days), isChosen: days === choice.log_days, run: () => choose({ log_days: days }) }))]}
+            className="h-target w-32 justify-between"
+            sections={[[...new Set([...LOG_DAYS, choice.log_days])].map((days) => ({ label: nameOfDays(days), isChosen: days === choice.log_days, run: () => choose({ log_days: days }) }))]}
           >
             {nameOfDays(choice.log_days)}
           </Dropdown>

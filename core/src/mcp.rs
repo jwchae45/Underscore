@@ -31,8 +31,8 @@ const UNDONE_FILE: &str = "undone.json";
 #[serde(default)]
 pub struct McpChoice {
     pub is_on: bool,
-    /// For how many days calls are kept, 0 for none.
-    pub log_days: u16,
+    /// For how many days calls are kept, 0 for none and `None` for ever.
+    pub log_days: Option<u16>,
     /// The names of the tools that no AI app may call.
     pub denied: BTreeSet<String>,
 }
@@ -47,7 +47,7 @@ impl Default for McpChoice {
     fn default() -> Self {
         McpChoice {
             is_on: true,
-            log_days: 7,
+            log_days: Some(7),
             denied: DENIED_AT_FIRST.map(str::to_owned).into(),
         }
     }
@@ -167,7 +167,7 @@ impl Mcp {
     pub fn keep(&self, call: McpCall) -> Result<(), CoreError> {
         let days = self.choice()?.log_days;
         self.forget(days)?;
-        if days == 0 {
+        if days == Some(0) {
             return Ok(());
         }
         let mut line = serde_json::to_vec(&McpCall { at: now(), ..call })?;
@@ -259,7 +259,7 @@ impl Mcp {
     }
 
     pub fn clear(&self) -> Result<(), CoreError> {
-        self.forget(0)
+        self.forget(Some(0))
     }
 
     fn file_of(&self, day: Date) -> PathBuf {
@@ -280,7 +280,10 @@ impl Mcp {
     }
 
     /// Deletes the days before the last ones.
-    fn forget(&self, days: u16) -> Result<(), CoreError> {
+    fn forget(&self, days: Option<u16>) -> Result<(), CoreError> {
+        let Some(days) = days else {
+            return Ok(());
+        };
         let first = today() - Duration::days(i64::from(days) - 1);
         for day in self.days()?.into_iter().filter(|day| *day < first) {
             let path = self.file_of(day);

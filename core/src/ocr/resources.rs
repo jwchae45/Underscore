@@ -67,7 +67,7 @@ pub enum InMemory {
 pub struct ModelInMemory {
     pub kind: ModelKind,
     pub state: InMemory,
-    /// The size of its files, 0 for the one that comes with the app.
+    /// The size of its files, also when it comes with the app.
     pub bytes: u64,
 }
 
@@ -137,7 +137,7 @@ impl Resources<'_> {
                 .map(|(kind, model, state)| ModelInMemory {
                     kind,
                     state,
-                    bytes: machine.presence(model).bytes,
+                    bytes: machine.folders.size(model),
                 })
                 .collect(),
         })

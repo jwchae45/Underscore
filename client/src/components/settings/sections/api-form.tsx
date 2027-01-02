@@ -8,9 +8,10 @@ import { Label } from "@/components/ui/label"
 import { OfferField } from "@/components/ui/offer-field"
 import { useEscape } from "@/hooks/use-escape"
 import * as api from "@/lib/api"
-import { hasAddress, keysOf, kindsToAdd, LANGUAGE_MODELS, nameOfKind } from "@/lib/apis"
+import { hasAddress, isBuiltIn, keysOf, kindsToAdd, LANGUAGE_MODELS, nameOfKind } from "@/lib/apis"
 import type { Api, ApiKeys, ApiKind } from "@/lib/types"
 import { useAppStore } from "@/stores/app-store"
+import type { BaseUrls } from "./apis-section"
 
 /** Where Ollama and LM Studio answer unless they are told otherwise. */
 const USUAL_SERVERS = ["http://localhost:11434/v1", "http://localhost:1234/v1"]
@@ -21,13 +22,14 @@ interface Props {
   stored?: Api
   /** The kind that a new one is at first. */
   wanted?: ApiKind
+  baseUrls: BaseUrls
   /** What else there is to know about it. */
   children?: ReactNode
   onEnd: () => void
 }
 
 /** Everything about one API. It is stored as a whole. */
-export function ApiForm({ stored, wanted, children, onEnd }: Props) {
+export function ApiForm({ stored, wanted, baseUrls, children, onEnd }: Props) {
   const { t } = useTranslation()
   const id = useId()
   const apis = useAppStore((s) => s.apis)
@@ -122,7 +124,7 @@ export function ApiForm({ stored, wanted, children, onEnd }: Props) {
       }}
     >
       <div className="grid grid-cols-2 gap-4">
-        {!stored && (
+        {!stored && !isBuiltIn(kind) && (
           <Field label={t("apis.kind")}>
             <Dropdown
               label={t("apis.kind")}
@@ -138,11 +140,11 @@ export function ApiForm({ stored, wanted, children, onEnd }: Props) {
             <Input id={`${id}-name`} value={name} onChange={(e) => setName(e.target.value)} spellCheck={false} />
           </Field>
         )}
-        {hasAddress(kind) && (
+        {hasAddress(kind) ? (
           <Field label="Base URL" id={`${id}-url`} isWide>
             <OfferField
               id={`${id}-url`}
-              value={address}
+              value={address || (baseUrls[kind] ?? "")}
               onChange={setAddress}
               offered={kind === "openai_compatible" ? USUAL_SERVERS.filter((one) => one.includes(address.trim())) : []}
               textOf={(one) => one}
@@ -151,6 +153,10 @@ export function ApiForm({ stored, wanted, children, onEnd }: Props) {
               opensAtOnce
               spellCheck={false}
             />
+          </Field>
+        ) : (
+          <Field label="Base URL" id={`${id}-url`} isWide>
+            <Input id={`${id}-url`} value={baseUrls[kind] ?? ""} disabled />
           </Field>
         )}
         {keysOf(kind).map((key) => (

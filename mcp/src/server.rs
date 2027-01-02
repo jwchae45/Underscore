@@ -13,6 +13,7 @@ use underscore_core::marks::{
 use underscore_core::papers::LocalPaper;
 use underscore_core::find::Needle;
 use underscore_core::mcp::{McpCall, Undo, Undone};
+use underscore_core::ocr::Among;
 use underscore_core::pdf::text::{printed_lines, text_of_band};
 use underscore_core::undo::RowChange;
 use underscore_core::Core;
@@ -531,8 +532,8 @@ impl Server {
             Some(paper) => Some(held(&core, Some(paper)).await?),
             None => None,
         };
-        let meanings = core.meanings();
-        let found = meanings.ask(&question, paper.as_deref(), most).await;
+        let among = paper.as_deref().map_or(Among::AllHeld, Among::Paper);
+        let found = core.meanings().ask(&question, among, most).await;
         let found = found.map_err(explain)?;
         let passages = found.passages.iter().map(|passage| {
             json!({

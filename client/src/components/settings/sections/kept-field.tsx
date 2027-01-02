@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -24,6 +24,8 @@ interface Props {
 export function KeptField({ id, label, value, placeholder, isLong, hasDefault, offers, onKeep }: Props) {
   const { t } = useTranslation()
   const [typed, setTyped] = useState(value)
+  const latest = useRef(value)
+  latest.current = value
   useEffect(() => setTyped(value), [value])
   const [offered, setOffered] = useState<string[]>([])
   const [isTyping, setTyping] = useState(false)
@@ -66,7 +68,7 @@ export function KeptField({ id, label, value, placeholder, isLong, hasDefault, o
           <Input id={id} value={typed} placeholder={placeholder} onChange={(e) => setTyped(e.target.value)} spellCheck={false} />
         )}
         <div className="flex shrink-0 justify-end gap-2">
-          {hasDefault && <Button type="button" variant="outline" onClick={() => void onKeep("")}>{t("translator.reset")}</Button>}
+          {hasDefault && <Button type="button" variant="outline" onClick={() => void onKeep("").then(() => setTyped(latest.current))}>{t("translator.reset")}</Button>}
           <Button type="submit" disabled={(hasDefault && !typed.trim()) || typed === value}>{t("common.save")}</Button>
         </div>
       </div>

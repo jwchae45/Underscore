@@ -11,7 +11,10 @@ use std::future::Future;
 use std::time::Duration;
 
 const OPENAI: &str = "https://api.openai.com/v1";
+const CLAUDE: &str = "https://api.anthropic.com/v1";
 const GEMINI: &str = "https://generativelanguage.googleapis.com/v1beta";
+const PAPAGO: &str = "https://papago.apigw.ntruss.com/nmt/v1";
+const GOOGLE: &str = "https://translation.googleapis.com/language/translate/v2";
 const CLAUDE_VERSION: &str = "2026-10-21";
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// A model may think for a while before its first word.
@@ -165,6 +168,29 @@ pub(crate) async fn able(api: &Kept, key: Secret<String>) -> Result<Option<Able>
     })
 }
 
+fn deepl(key: &str) -> &'static str {
+    // Keys of the free plan end so, and have a host of their own.
+    match key.ends_with(":fx") {
+        true => "https://api-free.deepl.com/v2",
+        false => "https://api.deepl.com/v2",
+    }
+}
+
+/// Where a service is asked. `None` for one that only the user knows the address of, and for those
+/// that are asked about papers.
+pub(crate) fn base_url(service: ApiKind, key: Option<&Secret<String>>) -> Option<&'static str> {
+    match service {
+        ApiKind::Openai => Some(OPENAI),
+        ApiKind::Claude => Some(CLAUDE),
+        ApiKind::Gemini => Some(GEMINI),
+        // The free plan is the one to begin with.
+        ApiKind::Deepl => Some(deepl(key.map_or(":fx", |key| key.expose()))),
+        ApiKind::Google => Some(GOOGLE),
+        ApiKind::Papago => Some(PAPAGO),
+        ApiKind::OpenaiCompatible | ApiKind::Openalex | ApiKind::SemanticScholar => None,
+    }
+}
+
 /// The names of the models that a service tells. Fails when it does not list them.
 pub(crate) async fn models_of(
     service: ApiKind,
@@ -179,7 +205,7 @@ pub(crate) async fn models_of(
     let key = key.expose();
     let request = match service {
         ApiKind::Claude => http
-            .get("https://api.anthropic.com/v1/models?limit=1000")
+            .get(format!("{CLAUDE}/models?limit=1000"))
             .header("x-api-key", key)
             .header("anthropic-version", CLAUDE_VERSION),
         ApiKind::Gemini => http
@@ -422,14 +448,9 @@ impl Asked {
         const SPAN: (&str, &str) = ("<span translate=\"no\">", "</span>");
         let (request, at, tag, is_escaped) = match self.service {
             ApiKind::Deepl => {
-                // Keys of the free plan end so, and have a host of their own.
-                let host = match key.ends_with(":fx") {
-                    true => "https://api-free.deepl.com",
-                    false => "https://api.deepl.com",
-                };
                 let tag = ("<x>", "</x>");
                 let request = http
-                    .post(format!("{host}/v2/translate"))
+                    .post(format!("{}/translate", deepl(key)))
                     .header("Authorization", format!("DeepL-Auth-Key {key}"))
                     .json(&json!({
                         "text": [marked(text, places, tag, true)],
@@ -443,7 +464,7 @@ impl Asked {
             ApiKind::Papago => {
                 let id = self.id.as_ref().map_or("", |id| id.expose());
                 let request = http
-                    .post("https://papago.apigw.ntruss.com/nmt/v1/translation")
+                    .post(format!("{PAPAGO}/translation"))
                     .header("X-NCP-APIGW-API-KEY-ID", id)
                     .header("X-NCP-APIGW-API-KEY", key)
                     .json(&json!({
@@ -455,7 +476,7 @@ impl Asked {
             }
             _ => {
                 let request = http
-                    .post("https://translation.googleapis.com/language/translate/v2")
+                    .post(GOOGLE)
                     .header("x-goog-api-key", key)
                     .json(&json!({
                         "q": [marked(text, places, SPAN, true)],
@@ -499,7 +520,7 @@ impl Asked {
                     ) }],
                 });
                 let mut request = http
-                    .post("https://api.anthropic.com/v1/messages")
+                    .post(format!("{CLAUDE}/messages"))
                     .header("x-api-key", key)
                     .header("anthropic-version", CLAUDE_VERSION);
                 if is_default {

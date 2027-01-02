@@ -530,9 +530,16 @@ impl Find<'_> {
     /// The file, the key and the title of each held paper.
     pub(crate) async fn held_files(
         &self,
+        is_in_project: bool,
     ) -> Result<Vec<(String, String, Option<String>)>, CoreError> {
-        let held = self.held().await?.into_iter();
-        Ok(held.map(|h| (h.file, h.paper_key, h.title)).collect())
+        let held = match is_in_project {
+            true => self.held_in_projects().await?,
+            false => self.held().await?,
+        };
+        Ok(held
+            .into_iter()
+            .map(|h| (h.file, h.paper_key, h.title))
+            .collect())
     }
 
     /// The boxes of printed lines of a page, both ends included.
@@ -784,14 +791,26 @@ impl Find<'_> {
         Ok(boxes)
     }
 
-    /// The papers a text stands in, as far as [`Self::read_texts`] has read them.
+    /// Those that the user has made a project of, not the ones opened from its references.
+    async fn held_in_projects(&self) -> Result<Vec<Held>, CoreError> {
+        let roots: HashSet<String> = sqlx::query_scalar("SELECT root_paper_key FROM projects")
+            .fetch_all(self.core.library()?.store.pool())
+            .await?
+            .into_iter()
+            .collect();
+        let mut held = self.held().await?;
+        held.retain(|paper| roots.contains(&paper.paper_key));
+        Ok(held)
+    }
+
+    /// The papers of the projects a text stands in, as far as [`Self::read_texts`] has read them.
     pub async fn in_library(&self, text: &str) -> Result<LibraryMatches, CoreError> {
         let Some(needle) = Needle::new(text) else {
             return Ok(LibraryMatches::default());
         };
         let failed =
             |e: tokio::task::JoinError| CoreError::Store(format!("the search failed: {e}"));
-        let held = Arc::new(self.held().await?);
+        let held = Arc::new(self.held_in_projects().await?);
         let next = Arc::new(AtomicUsize::new(0));
         let at_once = std::thread::available_parallelism().map_or(1, usize::from);
         // Each takes the next paper as soon as it is done with one, as some are far longer.

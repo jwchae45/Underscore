@@ -59,6 +59,16 @@ pub struct Answers {
     pub unread: usize,
 }
 
+/// Where a question is asked.
+#[derive(Debug, Clone, Copy)]
+pub enum Among<'a> {
+    Paper(&'a str),
+    /// The papers that the user has made a project of.
+    Projects,
+    /// Also those that were opened from the references of another.
+    AllHeld,
+}
+
 pub struct Meanings<'a> {
     core: &'a Core,
 }
@@ -259,21 +269,24 @@ impl Meanings<'_> {
         Ok(tx.commit().await?)
     }
 
-    /// The passages of a held paper, or of all, that are the closest to a question. Fails with
+    /// The passages that are the closest to a question. Fails with
     /// `InvalidInput` when the model is not on this machine.
     pub async fn ask(
         &self,
         question: &str,
-        paper_key: Option<&str>,
+        among: Among<'_>,
         most: usize,
     ) -> Result<Answers, CoreError> {
         if question.trim().is_empty() {
             return Ok(Answers::default());
         }
         let find = self.core.find();
-        let files = match paper_key {
-            Some(paper_key) => vec![(find.file_of(paper_key).await?, paper_key.to_owned(), None)],
-            None => find.held_files().await?,
+        let files = match among {
+            Among::Paper(paper_key) => {
+                vec![(find.file_of(paper_key).await?, paper_key.to_owned(), None)]
+            }
+            Among::Projects => find.held_files(true).await?,
+            Among::AllHeld => find.held_files(false).await?,
         };
         let asked = question.trim().to_owned();
         let model = self.model().await?;

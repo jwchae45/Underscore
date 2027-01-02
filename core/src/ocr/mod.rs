@@ -51,13 +51,13 @@ pub use chosen::{LocalModel, ModelChoice, ModelChoices, Offer, Offers, Purpose};
 pub use figure::FloatArea;
 pub use formula::{Formula, Formulas, PageFormulas};
 pub use gpu::Gpu;
-pub use meaning::{Answers, Meanings, Passage};
+pub use meaning::{Among, Answers, Meanings, Passage};
 pub use model::OcrModel;
 pub(crate) use resources::in_background;
 pub use resources::{
     InMemory, MemoryUse, ModelInMemory, ModelKind, ResourceState, Resources,
 };
-pub(crate) use service::{able, models_of};
+pub(crate) use service::{able, base_url, models_of};
 pub use translation::{listed_words, Term, Translated, Translations};
 
 /// A printed line as it was read, in points from the top left of its page.

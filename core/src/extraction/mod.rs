@@ -188,6 +188,7 @@ pub struct ExtractionView {
     /// Why the file's structure could not be read. Its pages may still display.
     pub error: Option<String>,
     pub resolution: ResolutionState,
+    /// Why the works of the entries are not all known, `no_key` while OpenAlex has none.
     pub resolution_error_code: Option<String>,
     /// Something about the entries can still be asked of a service the user has a key for.
     pub needs_resolution: bool,
@@ -343,13 +344,17 @@ impl Extraction<'_> {
         let is_open = open.peek().is_some();
         let is_unsearched = open.any(|entry| !entry.is_searched);
         let keys = self.core.credentials();
-        let needs_resolution = (has_untyped_works
+        let has_key = keys.openalex_key_status().configured;
+        let can_go_on = has_untyped_works
             || is_open
                 && (resolution != ResolutionState::Completed
                     || is_unsearched
                     || (!row.try_get::<bool, _>("semantic_scholar_asked")?
-                        && keys.semantic_scholar_key_status().configured)))
-            && keys.openalex_key_status().configured;
+                        && keys.semantic_scholar_key_status().configured));
+        let resolution_error_code = match can_go_on && !has_key {
+            true => Some(CoreError::NoKey.code().to_owned()),
+            false => row.try_get("resolution_error_code")?,
+        };
         Ok(Some(ExtractionView {
             outputs: ExtractionOutputs {
                 bibliography,
@@ -361,8 +366,8 @@ impl Extraction<'_> {
             },
             error: None,
             resolution,
-            resolution_error_code: row.try_get("resolution_error_code")?,
-            needs_resolution,
+            resolution_error_code,
+            needs_resolution: can_go_on && has_key,
         }))
     }
 
