@@ -61,7 +61,7 @@ impl ApiKind {
             ApiKind::Openai => "OpenAI",
             ApiKind::Claude => "Claude",
             ApiKind::Gemini => "Gemini",
-            ApiKind::OpenaiCompatible => "OpenAI compatible",
+            ApiKind::OpenaiCompatible => "OpenAI Compatible",
             ApiKind::Deepl => "DeepL",
             ApiKind::Google => "Google",
             ApiKind::Papago => "Papago",

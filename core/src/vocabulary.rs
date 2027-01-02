@@ -21,6 +21,22 @@ pub struct Word {
     pub is_starred: bool,
 }
 
+impl Word {
+    /// How a term that stays English is said, when that stands with it.
+    pub(crate) fn sound(&self) -> Option<&str> {
+        let sound = self.korean.strip_prefix(self.english.as_str())?;
+        sound.strip_prefix(" (")?.strip_suffix(')')
+    }
+
+    /// What a translation has for it.
+    pub(crate) fn written(&self) -> &str {
+        match self.sound() {
+            Some(_) => &self.english,
+            None => &self.korean,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct Vocabulary {
     pub words: Vec<Word>,
@@ -102,7 +118,8 @@ impl Vocabularies<'_> {
     }
 
     /// Makes `path` a second name of the file of the vocabulary, or a copy on another disk, and
-    /// keeps it the same from now on. Replaces what is there.
+    /// keeps it the same from now on. Replaces what is there. How a term is said leaves the
+    /// vocabulary where the list of the app says the same.
     pub fn link(&self, path: &Path) -> Result<Vocabulary, CoreError> {
         let layout = self.layout()?;
         {
@@ -113,8 +130,10 @@ impl Vocabularies<'_> {
                     "This is the file of the vocabulary itself.".to_owned(),
                 ));
             }
-            if !own.is_file() {
-                atomic_write(&own, b"")?;
+            let lines = read(&own)?;
+            let short: Vec<String> = lines.iter().map(|line| without_sound(line)).collect();
+            if !own.is_file() || short != lines {
+                write(&own, &short)?;
             }
             if !path.is_file() || !same_content(&own, path)? {
                 link_or_copy(&own, path)?;
@@ -166,12 +185,16 @@ impl Vocabularies<'_> {
                 }
                 let twin = lines.iter().position(|line| {
                     word_of(line)
-                        .is_some_and(|w| is_same_term(&w, other) && w.korean == other.korean)
+                        .is_some_and(|w| is_same_term(&w, other) && w.written() == other.written())
                 });
                 match twin {
-                    Some(at) if other.is_starred => lines[at] = line_of(other)?,
-                    Some(_) => {}
-                    None => lines.push(line_of(other)?),
+                    Some(at) => {
+                        if let Some(own) = word_of(&lines[at]) {
+                            let is_starred = own.is_starred || other.is_starred;
+                            lines[at] = line_of(&Word { is_starred, ..own })?;
+                        }
+                    }
+                    None => lines.push(without_sound(&line_of(other)?)),
                 }
             }
             Ok(())
@@ -321,6 +344,20 @@ fn line_of(word: &Word) -> Result<String, CoreError> {
     }
 }
 
+/// The line with only the English for a term that stays so, where the list of the app knows how it
+/// is said.
+fn without_sound(line: &str) -> String {
+    let word = word_of(line).filter(|word| {
+        let is_word = |listed: &Word| is_same_term(listed, word) && listed.sound() == word.sound();
+        word.sound().is_some() && crate::ocr::listed_words().iter().any(is_word)
+    });
+    let short = word.and_then(|word| {
+        let korean = word.english.clone();
+        line_of(&Word { korean, ..word }).ok()
+    });
+    short.unwrap_or_else(|| line.to_owned())
+}
+
 fn is_same_term(a: &Word, b: &Word) -> bool {
     a.english.to_lowercase() == b.english.to_lowercase()
 }
@@ -333,9 +370,10 @@ fn conflicts_of(own: &[Word], others: &[Word]) -> Vec<Conflict> {
             same.cloned().collect()
         };
         let (own, other) = (of_term(own), of_term(others));
-        let has = |words: &[Word], korean: &str| words.iter().any(|word| word.korean == korean);
-        let is_known = own.iter().all(|word| has(&other, &word.korean))
-            && other.iter().all(|word| has(&own, &word.korean));
+        let has =
+            |words: &[Word], written: &str| words.iter().any(|word| word.written() == written);
+        let is_known = own.iter().all(|word| has(&other, word.written()))
+            && other.iter().all(|word| has(&own, word.written()));
         let is_listed = conflicts.iter().any(|c| is_same_term(&c.own[0], word));
         if !other.is_empty() && !is_known && !is_listed {
             conflicts.push(Conflict { own, other });

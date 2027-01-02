@@ -1,12 +1,9 @@
 import type { Word } from "./types"
 
-/** The Korean of a term, and whether a translation keeps its English. That is written before the Korean then, which can be empty. */
-export function readKorean({ english, korean }: Word): { korean: string; stays: boolean } {
-  if (korean === english) return { korean: "", stays: true }
-  const stays = korean.startsWith(`${english} (`) && korean.endsWith(")")
-  return { korean: stays ? korean.slice(english.length + 2, -1) : korean, stays }
-}
+/** Whether a translation keeps its English. How it is said can stand behind the English then, for the particles after it. */
+export const staysEnglish = ({ english, korean }: Word) => korean === english || (korean.startsWith(`${english} (`) && korean.endsWith(")"))
 
-export const writeKorean = (english: string, korean: string, stays: boolean) => (!stays ? korean : korean ? `${english} (${korean})` : english)
+/** What a translation writes for it. */
+export const writtenAs = (word: Word) => (staysEnglish(word) ? word.english : word.korean)
 
 export const isSameWord = (a: Word, b: Word) => a.english === b.english && a.korean === b.korean

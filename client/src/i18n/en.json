@@ -24,7 +24,7 @@
     "unidentified_address": "No DOI or arXiv ID found at this URL.",
     "unknown_work": "Not found in OpenAlex.",
     "budget_exhausted": "Today's OpenAlex limit is used up.",
-    "not_held": "This paper's PDF is not in the papers folder.",
+    "not_held": "This paper's PDF is not in the library folder.",
     "unreadable_pdf": "Can't open this PDF.",
     "no_text": "This PDF has no text. It may be a scan.",
     "ocr": "OCR failed.",
@@ -64,7 +64,7 @@
     "done": "Done"
   },
   "home": {
-    "ask": "Search by meaning",
+    "ask": "Semantic Search",
     "asking": "Searching",
     "passages": "Related passages",
     "noPassages": "No related passages.",
@@ -125,8 +125,8 @@
     "descending": "Descending"
   },
   "folder": {
-    "title": "Choose papers folder",
-    "pickTitle": "Papers folder",
+    "title": "Choose library folder",
+    "pickTitle": "Library folder",
     "description": "PDFs, highlights, notes and settings are saved here. Don't use a OneDrive or Dropbox folder.",
     "pick": "Choose folder…",
     "pickAnother": "Choose another folder…",
@@ -135,7 +135,7 @@
     "moveInterrupted": "The move to {{target}} was interrupted.",
     "resume": "Resume move",
     "abandon": "Cancel move",
-    "faultTitle": "Can't open the papers folder"
+    "faultTitle": "Can't open the library folder"
   },
   "setup": {
     "steps": {
@@ -145,7 +145,7 @@
     "next": "Next",
     "back": "Back",
     "skip": "Skip",
-    "getKey": "Get a key",
+    "getKey": "Get an API key",
     "check": "Check",
     "start": "Start",
     "scans": "OCR",
@@ -157,7 +157,7 @@
       "models": "These models run on this computer.",
       "translation": "Translate selected English text into Korean",
       "formulas": "Copy formulas as LaTeX",
-      "meaning": "Search papers by meaning"
+      "meaning": "Find papers by the meaning of their text"
     }
   },
   "correction": {
@@ -199,13 +199,13 @@
     "kinds": {
       "scan": "Running OCR",
       "places": "Finding formulas and figures",
-      "meanings": "Indexing for semantic search",
+      "meanings": "Indexing for Semantic Search",
       "formulas": "Recognizing formulas"
     },
     "background": "Background tasks"
   },
   "scans": {
-    "meaning": "Semantic search",
+    "meaning": "Semantic Search",
     "fetchAgain": "Download the formula model again",
     "formulas": "Formulas",
     "gpu": "GPU acceleration",
@@ -534,7 +534,7 @@
     "days": "Keep log for",
     "log": "MCP log",
     "clear": "Clear log",
-    "none": "No activity.",
+    "none": "The log is empty.",
     "more": "Show more",
     "unknownApp": "Unknown app",
     "connections": "Connections",
@@ -565,7 +565,7 @@
     "tools": {
       "read_pages": "Read pages",
       "search_papers": "Keyword search",
-      "ask_papers": "Semantic search",
+      "ask_papers": "Semantic Search",
       "view_page": "View page image",
       "get_marks": "View highlights and notes",
       "add_highlight": "Add highlights",
@@ -596,7 +596,7 @@
     "noLog": "Off",
     "dayCount_one": "{{count}} day",
     "dayCount_other": "{{count}} days",
-    "clearMessage": "Delete all activity? Changes made by AI apps can't be undone afterwards.",
+    "clearMessage": "Delete the whole log? Changes made by AI apps can't be undone afterwards.",
     "forEver": "Forever"
   },
   "notion": {
@@ -667,7 +667,7 @@
     "load": "Load",
     "kinds": {
       "scans": "OCR",
-      "meanings": "Semantic search",
+      "meanings": "Semantic Search",
       "formulas": "Formulas",
       "translation": "Translation"
     }
@@ -680,7 +680,7 @@
     "kinds": {
       "text": "Text",
       "latex": "LaTeX",
-      "meaning": "Semantic search"
+      "meaning": "Semantic Search"
     },
     "passages": "Related passages",
     "onPage": "Page {{page}}",
@@ -722,8 +722,7 @@
     "unstar": "Unstar",
     "english": "English",
     "korean": "Korean",
-    "sound": "Pronunciation",
-    "stays": "Keep in English",
+    "stays": "Don't translate, keep the English",
     "export": "Sync with file…",
     "take": "Import glossary…",
     "unlink": "Stop syncing",

@@ -6496,7 +6496,7 @@ dependencies = [
 
 [[package]]
 name = "underscore-client"
-version = "1.0.0-beta.20"
+version = "1.0.0-beta.21"
 dependencies = [
  "gtk",
  "libc",
@@ -6522,7 +6522,7 @@ dependencies = [
 
 [[package]]
 name = "underscore-core"
-version = "1.0.0-beta.20"
+version = "1.0.0-beta.21"
 dependencies = [
  "base64 0.22.1",
  "dirs",
@@ -6564,7 +6564,7 @@ dependencies = [
 
 [[package]]
 name = "underscore-mcp"
-version = "1.0.0-beta.20"
+version = "1.0.0-beta.21"
 dependencies = [
  "base64 0.22.1",
  "rmcp",

@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import type { Word } from "@/lib/types"
-import { readKorean, writeKorean } from "@/lib/words"
+import { staysEnglish } from "@/lib/words"
 
 interface Props {
   /** What to begin with, null for a new term. */
@@ -22,8 +22,8 @@ interface Props {
 export function WordDialog({ word, onSave, onDelete, onClose }: Props) {
   const { t } = useTranslation()
   const [english, setEnglish] = useState(word?.english ?? "")
-  const [korean, setKorean] = useState(word ? readKorean(word).korean : "")
-  const [stays, setStays] = useState(word ? readKorean(word).stays : false)
+  const [korean, setKorean] = useState(word && !staysEnglish(word) ? word.korean : "")
+  const [stays, setStays] = useState(word ? staysEnglish(word) : false)
   const [error, setError] = useState<unknown>(null)
   const [isBusy, setIsBusy] = useState(false)
   const canSave = english.trim() !== "" && (stays || korean.trim() !== "") && !isBusy
@@ -40,7 +40,7 @@ export function WordDialog({ word, onSave, onDelete, onClose }: Props) {
     }
   }
 
-  const save = () => run(() => onSave({ english: english.trim(), korean: writeKorean(english.trim(), korean.trim(), stays), is_starred: word?.is_starred ?? false }))
+  const save = () => run(() => onSave({ english: english.trim(), korean: stays ? english.trim() : korean.trim(), is_starred: word?.is_starred ?? false }))
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -61,8 +61,8 @@ export function WordDialog({ word, onSave, onDelete, onClose }: Props) {
             <Input id="word-english" autoFocus value={english} onChange={(e) => setEnglish(e.target.value)} />
           </div>
           <div className="grid gap-1.5">
-            <Label htmlFor="word-korean">{t(stays ? "glossary.sound" : "glossary.korean")}</Label>
-            <Input id="word-korean" value={korean} onChange={(e) => setKorean(e.target.value)} />
+            <Label htmlFor="word-korean">{t("glossary.korean")}</Label>
+            <Input id="word-korean" value={stays ? "" : korean} disabled={stays} onChange={(e) => setKorean(e.target.value)} />
           </div>
           <div className="flex items-center gap-2">
             <Checkbox id="word-stays" label={t("glossary.stays")} checked={stays} onChange={(e) => setStays(e.target.checked)} />

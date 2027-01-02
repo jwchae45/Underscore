@@ -5,6 +5,7 @@ import { IconButton } from "@/components/ui/icon-button"
 import { useLongList } from "@/hooks/use-long-list"
 import type { Word } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { staysEnglish, writtenAs } from "@/lib/words"
 import { ownOf, useGlossaryStore } from "@/stores/glossary-store"
 import { WordDialog } from "./word-dialog"
 
@@ -43,12 +44,12 @@ export function TermList({ terms, className, endClassName }: Props) {
                 className="-ml-1.75 aria-pressed:bg-transparent"
                 aria-pressed={isStarred}
                 label={t(isStarred ? "glossary.unstar" : "glossary.star")}
-                onClick={() => void run(() => put({ ...word, is_starred: !isStarred }, word))}
+                onClick={() => void run(() => put({ ...word, korean: writtenAs(word), is_starred: !isStarred }, word))}
               >
                 <Star className={isStarred ? "fill-current" : undefined} />
               </IconButton>
               <span className="w-2/5 shrink-0 select-text break-words py-1 font-medium">{word.english}</span>
-              <span className="min-w-0 flex-1 select-text break-words py-1">{word.korean}</span>
+              <span className={cn("min-w-0 flex-1 select-text break-words py-1", staysEnglish(word) && "text-muted-foreground")}>{writtenAs(word)}</span>
               <IconButton size="row" className={endClassName} label={t("common.edit")} onClick={() => setEdited(word)}>
                 <Pencil />
               </IconButton>

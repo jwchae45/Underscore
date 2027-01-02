@@ -39,7 +39,7 @@ Function PageParts
   !insertmacro Say $1 "전체: 논문을 읽는 뷰어와 AI 앱용 MCP 서버" "All: the viewer for papers and the MCP server for AI apps"
   ${NSD_CreateRadioButton} 0 4u 100% 12u "$1"
   Pop $ViewerRadio
-  !insertmacro Say $1 "MCP 서버만: 서버의 상태와 기록을 보는 창만 있습니다" "Only the MCP server, with a window for its state and its log"
+  !insertmacro Say $1 "MCP 서버만: 서버의 상태와 로그를 보는 창만 있습니다" "Only the MCP server, with a window for its state and its log"
   ${NSD_CreateRadioButton} 0 20u 100% 12u "$1"
   Pop $HeadlessRadio
   ${If} $IsHeadless == ""
@@ -58,10 +58,10 @@ Function PageParts
   !insertmacro Say $1 "지금 받을 모델 (설정에서 나중에 받거나 지울 수 있습니다)" "Models to fetch now (the settings can fetch or remove them later)"
   ${NSD_CreateLabel} 0 48u 100% 10u "$1"
   Pop $0
-  !insertmacro Say $1 "뜻으로 찾기, 207 MB" "Search by meaning, 207 MB"
+  !insertmacro Say $1 "Semantic Search, 207 MB" "Semantic Search, 207 MB"
   ${NSD_CreateCheckbox} 0 62u 100% 12u "$1"
   Pop $MeaningsBox
-  !insertmacro Say $1 "수식을 LaTeX로 읽기, 308 MB, 상업적 용도로는 쓸 수 없음 (CC BY-NC-SA 4.0)" "Read formulas as LaTeX, 308 MB, not for commercial use (CC BY-NC-SA 4.0)"
+  !insertmacro Say $1 "수식을 LaTeX 로 읽기, 308 MB, 상업적 용도로는 쓸 수 없음 (CC BY-NC-SA 4.0)" "Read formulas as LaTeX, 308 MB, not for commercial use (CC BY-NC-SA 4.0)"
   ${NSD_CreateCheckbox} 0 78u 100% 12u "$1"
   Pop $FormulasBox
   !insertmacro Say $1 "영어를 한국어로 번역하기, 1085 MB (뷰어에서만)" "Translate English into Korean, 1085 MB (in the viewer only)"
@@ -126,7 +126,7 @@ FunctionEnd
     ${EndIf}
     IntOp $R8 $R8 + 1
     ${If} $R8 = 40
-      !insertmacro Say $1 "다른 프로그램이 Underscore의 파일을 쓰고 있어 설치하지 못했습니다. 잠시 뒤 다시 실행해 주세요." "Another program is using the files of Underscore, so it could not be installed. Please run this again in a moment."
+      !insertmacro Say $1 "다른 프로그램이 Underscore 의 파일을 쓰고 있어 설치하지 못했습니다. 잠시 뒤 다시 실행해 주세요." "Another program is using the files of Underscore, so it could not be installed. Please run this again in a moment."
       MessageBox MB_ICONSTOP "$1" /SD IDOK
       SetErrorLevel 3
       Quit
@@ -148,7 +148,7 @@ FunctionEnd
     nsExec::ExecToLog '"$INSTDIR\underscore-mcp.exe" fetch$WantedModels'
     Pop $0
     ${If} $0 != 0
-      !insertmacro Say $1 "모델을 다 받지 못했습니다. Underscore의 설정에서 다시 받을 수 있습니다." "Not all models could be fetched. The settings of Underscore can fetch them again."
+      !insertmacro Say $1 "모델을 다 받지 못했습니다. Underscore 의 설정에서 다시 받을 수 있습니다." "Not all models could be fetched. The settings of Underscore can fetch them again."
       MessageBox MB_ICONINFORMATION "$1" /SD IDOK
     ${EndIf}
   ${EndIf}

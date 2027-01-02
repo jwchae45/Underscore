@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import type { VocabularyConflict, Word } from "@/lib/types"
+import { writtenAs } from "@/lib/words"
 
 type Choice = "mine" | "theirs" | "both" | "write"
 const CHOICES: Choice[] = ["mine", "theirs", "both", "write"]
@@ -15,7 +16,7 @@ interface Props {
   onClose: () => void
 }
 
-const koreanOf = (words: Word[]) => words.map(({ korean }) => korean).join(", ")
+const koreanOf = (words: Word[]) => words.map(writtenAs).join(", ")
 
 /** Asks for each term that two vocabularies translate differently what to keep. */
 export function WordConflictsDialog({ conflicts, onDecide, onClose }: Props) {

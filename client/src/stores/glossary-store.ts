@@ -1,7 +1,7 @@
 import { create } from "zustand"
 import * as api from "@/lib/api"
 import type { Vocabulary, Word } from "@/lib/types"
-import { isSameWord } from "@/lib/words"
+import { isSameWord, writtenAs } from "@/lib/words"
 
 interface GlossaryStore {
   /** The terms of the user, and the file they are kept the same with. */
@@ -59,4 +59,4 @@ export function allTerms({ words }: Vocabulary, listed: readonly Word[]): Word[]
   return all.sort((a, b) => a.english.localeCompare(b.english, "en", { sensitivity: "base" }))
 }
 
-export const isSought = ({ english, korean }: Word, sought: string) => `${english} ${korean}`.toLowerCase().includes(sought.trim().toLowerCase())
+export const isSought = (word: Word, sought: string) => `${word.english} ${writtenAs(word)}`.toLowerCase().includes(sought.trim().toLowerCase())

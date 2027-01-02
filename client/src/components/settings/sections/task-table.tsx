@@ -64,14 +64,16 @@ export function TaskRow({ group, name, detail, isReady, isChosen, isDisabled, on
           <input type="radio" name={group} aria-label={name} checked={isChosen} disabled={isDisabled} onChange={onChoose} className="mx-auto block size-4.5 accent-foreground" />
         </td>
         <td className="text-left!">
-          <div className="flex min-h-row-target items-center gap-2">
+          <div className="flex min-h-row-target items-center">
             <div className="min-w-0">
-              <div className="truncate font-medium" title={name}>
-                {name}
+              <div className="flex items-center gap-2">
+                <span className="truncate font-medium" title={name}>
+                  {name}
+                </span>
+                {isReady && <ReadyMark label={t("translator.installed")} />}
               </div>
               {detail && <div className="truncate text-label text-muted-foreground">{detail}</div>}
             </div>
-            {isReady && <ReadyMark label={t("translator.installed")} />}
           </div>
         </td>
         <td>{pace}</td>

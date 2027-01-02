@@ -15,35 +15,35 @@
     "openSettings": "설정 열기"
   },
   "errors": {
-    "unknown_repository": "Hugging Face에서 \"{{repository}}\" 저장소를 찾을 수 없습니다.",
-    "no_onnx_model": "\"{{repository}}\"에 ONNX 모델이 없습니다.",
+    "unknown_repository": "Hugging Face 에서 \"{{repository}}\" 저장소를 찾을 수 없습니다.",
+    "no_onnx_model": "\"{{repository}}\" 에 ONNX 모델이 없습니다.",
     "incomplete_model": "저장소에 필요한 파일이 없어 사용할 수 없는 모델입니다.",
     "unusable_model": "모델을 실행할 수 없어 기본 모델로 되돌렸습니다.",
-    "printing": "노트를 PDF에 추가하지 못했습니다: {{reason}}",
+    "printing": "노트를 PDF 에 추가하지 못했습니다: {{reason}}",
     "generic": "문제가 발생했습니다",
-    "unidentified_address": "주소에서 DOI나 arXiv ID를 찾을 수 없습니다.",
-    "unknown_work": "OpenAlex에서 찾을 수 없는 논문입니다.",
+    "unidentified_address": "주소에서 DOI 나 arXiv ID 를 찾을 수 없습니다.",
+    "unknown_work": "OpenAlex 에서 찾을 수 없는 논문입니다.",
     "budget_exhausted": "오늘의 OpenAlex 요청 한도를 모두 사용했습니다.",
-    "not_held": "논문 폴더에 이 논문의 PDF가 없습니다.",
-    "unreadable_pdf": "열 수 없는 PDF입니다.",
-    "no_text": "텍스트가 없는 PDF입니다. 스캔한 PDF일 수 있습니다.",
-    "ocr": "OCR에 실패했습니다.",
-    "locked_pdf": "암호가 걸린 PDF입니다.",
+    "not_held": "라이브러리 폴더에 이 논문의 PDF 가 없습니다.",
+    "unreadable_pdf": "열 수 없는 PDF 입니다.",
+    "no_text": "텍스트가 없는 PDF 입니다. 스캔한 PDF 일 수 있습니다.",
+    "ocr": "OCR 에 실패했습니다.",
+    "locked_pdf": "암호가 걸린 PDF 입니다.",
     "network": "인터넷에 연결할 수 없습니다.",
-    "no_key": "OpenAlex API 키가 없습니다.",
-    "key_rejected": "API 키가 올바르지 않습니다 (Invalid API key).",
-    "no_service_key": "{{service}} API 키가 없습니다.",
+    "no_key": "OpenAlex API Key 가 없습니다.",
+    "key_rejected": "API Key 가 올바르지 않습니다 (Invalid API key).",
+    "no_service_key": "{{service}} API Key 가 없습니다.",
     "translation": "{{service}} 오류: {{reason}}",
     "store_busy": "다른 프로그램이 라이브러리를 사용 중입니다. 잠시 후 다시 시도해 주세요.",
     "blank_title": "제목을 입력해 주세요.",
     "invalid_year": "올바르지 않은 연도입니다.",
-    "invalid_doi": "올바르지 않은 DOI입니다.",
-    "invalid_arxiv_id": "올바르지 않은 arXiv ID입니다.",
-    "invalid_work_id": "올바르지 않은 OpenAlex ID입니다.",
+    "invalid_doi": "올바르지 않은 DOI 입니다.",
+    "invalid_arxiv_id": "올바르지 않은 arXiv ID 입니다.",
+    "invalid_work_id": "올바르지 않은 OpenAlex ID 입니다.",
     "duplicate_work": "라이브러리에 이미 있는 논문입니다.",
     "duplicate_tag": "이미 있는 태그 이름입니다.",
-    "unsupported_page": "이 PDF의 {{page}}쪽은 내보낼 수 없습니다.",
-    "missing_letter": "글꼴 {{font}}에 노트 \"{{note}}\"의 문자 {{letter}}({{code}})가 없어 내보낼 수 없습니다.",
+    "unsupported_page": "이 PDF 의 {{page}}페이지는 내보낼 수 없습니다.",
+    "missing_letter": "글꼴 {{font}} 에 노트 \"{{note}}\" 의 문자 {{letter}}({{code}}) 가 없어 내보낼 수 없습니다.",
     "export_destination_is_source": "원본 파일에는 저장할 수 없습니다. 다른 이름이나 위치를 선택해 주세요.",
     "changed_since": "이후에 다시 변경되어 실행 취소할 수 없습니다."
   },
@@ -70,7 +70,7 @@
     "noPassages": "관련 구절이 없습니다.",
     "noProjects": "논문이 없습니다.",
     "deleteTitle": "논문 삭제",
-    "deleteMessage": "\"{{name}}\"을(를) 목록에서 삭제합니다. PDF, 하이라이트, 노트는 라이브러리 폴더에 남습니다.",
+    "deleteMessage": "\"{{name}}\" 을(를) 목록에서 삭제합니다. PDF, 하이라이트, 노트는 라이브러리 폴더에 남습니다.",
     "all": "전체",
     "search": "제목, 저자, 학회, 연도, 본문 검색",
     "clearSearch": "검색어 지우기",
@@ -113,26 +113,26 @@
         "arxivId": "arXiv ID"
       },
       "detect": "논문 정보 다시 찾기",
-      "detectHint": "PDF, DOI, arXiv ID로 논문 정보를 찾습니다.",
+      "detectHint": "PDF, DOI, arXiv ID 로 논문 정보를 찾습니다.",
       "found": "논문 정보를 입력했습니다.",
-      "nothing": "논문을 찾을 수 없습니다. DOI나 arXiv ID를 입력해 주세요.",
+      "nothing": "논문을 찾을 수 없습니다. DOI 나 arXiv ID 를 입력해 주세요.",
       "open": "논문 정보 편집…"
     },
     "ascending": "오름차순",
     "descending": "내림차순"
   },
   "folder": {
-    "title": "논문 폴더 선택",
-    "pickTitle": "논문 폴더",
-    "description": "PDF, 하이라이트, 노트, 설정이 저장됩니다. OneDrive나 Dropbox 폴더는 사용하지 마세요.",
+    "title": "라이브러리 폴더 선택",
+    "pickTitle": "라이브러리 폴더",
+    "description": "PDF, 하이라이트, 노트, 설정이 저장됩니다. OneDrive 나 Dropbox 폴더는 사용하지 마세요.",
     "pick": "폴더 선택…",
     "pickAnother": "다른 폴더 선택…",
     "useThis": "이 폴더 사용",
     "moveInterruptedTitle": "폴더 이동이 중단됨",
-    "moveInterrupted": "{{target}}(으)로 이동하던 중 중단되었습니다.",
+    "moveInterrupted": "{{target}} 로 이동하던 중 중단되었습니다.",
     "resume": "계속 이동",
     "abandon": "이동 취소",
-    "faultTitle": "논문 폴더를 열 수 없습니다"
+    "faultTitle": "라이브러리 폴더를 열 수 없습니다"
   },
   "setup": {
     "steps": {
@@ -142,18 +142,18 @@
     "next": "다음",
     "back": "이전",
     "skip": "건너뛰기",
-    "getKey": "키 발급",
+    "getKey": "API Key 발급",
     "check": "확인",
     "start": "시작",
     "scans": "OCR",
     "translation": "번역",
     "about": {
-      "services": "API 키는 이 컴퓨터의 키체인에 저장됩니다.",
+      "services": "API Key 는 이 컴퓨터의 키체인에 저장됩니다.",
       "openalex": "논문 검색, 참고문헌 연결",
-      "semanticScholar": "OpenAlex에 없는 참고문헌 검색",
+      "semanticScholar": "OpenAlex 에 없는 참고문헌 검색",
       "models": "이 컴퓨터에서 실행되는 모델입니다.",
       "translation": "선택한 영어 텍스트를 한국어로 번역",
-      "formulas": "수식을 LaTeX로 복사",
+      "formulas": "수식을 LaTeX 로 복사",
       "meaning": "내용의 의미로 논문 검색"
     }
   },
@@ -162,8 +162,8 @@
     "read": "OCR 원본",
     "useCorrected": "자동 교정 사용",
     "useRead": "OCR 원본 사용",
-    "useCorrectedInPaper": "모든 쪽에 자동 교정 사용",
-    "useReadInPaper": "모든 쪽에 OCR 원본 사용"
+    "useCorrectedInPaper": "모든 페이지에 자동 교정 사용",
+    "useReadInPaper": "모든 페이지에 OCR 원본 사용"
   },
   "formula": {
     "title": "LaTeX",
@@ -171,7 +171,7 @@
     "copied": "복사됨",
     "printed": "원본",
     "reading": "수식 인식 중…",
-    "undrawn": "렌더링할 수 없는 LaTeX입니다.",
+    "undrawn": "렌더링할 수 없는 LaTeX 입니다.",
     "none": "선택한 영역에 수식이 없습니다.",
     "drawn": "LaTeX 결과"
   },
@@ -184,10 +184,10 @@
     "chart": "메모리 사용량: 현재 {{now}}, 최고 {{peak}}",
     "ago": "{{count}}초 전",
     "minutesAgo": "{{count}}분 전",
-    "waiting": "메모리 부족으로 일시 중지됨, {{count}}쪽 남음",
+    "waiting": "메모리 부족으로 일시 중지됨, {{count}}페이지 남음",
     "onBattery": "배터리 사용 중에도 백그라운드 작업",
-    "reading": "{{what}}, {{count}}쪽 남음",
-    "resting": "배터리 사용 중에는 일시 중지됨, {{count}}쪽 남음",
+    "reading": "{{what}}, {{count}}페이지 남음",
+    "resting": "배터리 사용 중에는 일시 중지됨, {{count}}페이지 남음",
     "kinds": {
       "scan": "OCR 실행 중",
       "places": "수식과 그림 찾는 중",
@@ -201,7 +201,7 @@
     "fetchAgain": "수식 모델 다시 다운로드",
     "formulas": "수식 인식",
     "gpu": "GPU 가속",
-    "noGpu": "사용할 수 있는 GPU가 없습니다.",
+    "noGpu": "사용할 수 있는 GPU 가 없습니다.",
     "stop": "다운로드 취소"
   },
   "ingest": {
@@ -215,8 +215,8 @@
     "notAdded": "{{count}}편 추가 실패",
     "title": "논문 추가",
     "add": "추가",
-    "needsKey": "제목으로 검색하려면 OpenAlex API 키가 필요합니다.",
-    "arxivAnyway": "arXiv 주소와 PDF는 키 없이 추가할 수 있습니다.",
+    "needsKey": "제목으로 검색하려면 OpenAlex API Key 가 필요합니다.",
+    "arxivAnyway": "arXiv 주소와 PDF 는 API Key 없이 추가할 수 있습니다.",
     "exhausted": "오늘의 OpenAlex 요청 한도를 모두 사용했습니다. {{minutes}}분 후 초기화됩니다.",
     "keychainFault": "키체인에 접근할 수 없습니다: {{fault}}",
     "step": {
@@ -239,7 +239,7 @@
     "venues": "학회/저널: {{names}}",
     "field": "제목, URL, DOI, arXiv ID",
     "search": "검색",
-    "orDrop": "또는 PDF를 창에 끌어다 놓기",
+    "orDrop": "또는 PDF 를 창에 끌어다 놓기",
     "drop": "여기에 놓아 추가",
     "fillIn": "자동 입력"
   },
@@ -261,7 +261,7 @@
     "zoomLevel": "배율",
     "fitWidth": "너비에 맞춤",
     "invert": "논문 색상 반전",
-    "scanProgress": "OCR 실행 중 {{read}}/{{all}}쪽"
+    "scanProgress": "OCR 실행 중 {{read}}/{{all}}페이지"
   },
   "tools": {
     "textbox": "텍스트 상자",
@@ -283,15 +283,15 @@
   "fetch": {
     "in_flight": "이미 다운로드 중입니다.",
     "why": {
-      "unreached": "{{host}}에 연결할 수 없습니다.",
-      "status": "{{host}}에서 다운로드할 수 없습니다. (HTTP {{status}})",
-      "not_pdf": "{{host}}에서 받은 파일이 PDF가 아닙니다.",
-      "other": "PDF를 다운로드하지 못했습니다: {{reason}}"
+      "unreached": "{{host}} 에 연결할 수 없습니다.",
+      "status": "{{host}} 에서 다운로드할 수 없습니다. (HTTP {{status}})",
+      "not_pdf": "{{host}} 에서 받은 파일이 PDF 가 아닙니다.",
+      "other": "PDF 를 다운로드하지 못했습니다: {{reason}}"
     },
     "failed": "다운로드하지 못했습니다.",
     "noOa": {
       "work_is_closed": "Open Access 논문이 아닙니다.",
-      "no_oa_location_carries_a_pdf_url": "공개된 PDF가 없습니다."
+      "no_oa_location_carries_a_pdf_url": "공개된 PDF 가 없습니다."
     },
     "openOwn": "PDF 파일 선택…"
   },
@@ -364,8 +364,8 @@
   },
   "formulas": {
     "none": "수식이 없습니다.",
-    "page": "{{page}}쪽",
-    "searched": "{{all}}쪽 중 {{done}}쪽 분석됨"
+    "page": "{{page}}페이지",
+    "searched": "{{all}}페이지 중 {{done}}페이지 분석됨"
   },
   "references": {
     "thisPage": "이 페이지 ({{count}})",
@@ -375,7 +375,7 @@
     "add": "참고문헌 추가",
     "noneOnPage": "이 페이지에 인용이 없습니다.",
     "none": "참고문헌이 없습니다.",
-    "noList": "이 PDF에서 참고문헌을 찾을 수 없습니다.",
+    "noList": "이 PDF 에서 참고문헌을 찾을 수 없습니다.",
     "open": "열기",
     "hide": "목록에서 숨기기",
     "unhide": "목록에 다시 표시",
@@ -388,8 +388,8 @@
     "pagesPlaceholder": "3, 5, 9-10",
     "badNotation": "올바르지 않은 페이지 범위입니다.",
     "pagesDisplay": "표시: {{display}}",
-    "fromOpenalex": "OpenAlex에서 가져오기",
-    "openalexHasNone": "OpenAlex에도 참고문헌이 없습니다.",
+    "fromOpenalex": "OpenAlex 에서 가져오기",
+    "openalexHasNone": "OpenAlex 에도 참고문헌이 없습니다.",
     "unknownPaper": "논문 정보가 없어 참고문헌을 가져올 수 없습니다.",
     "findNext": "다음 인용 위치",
     "linked": "OpenAlex {{id}}",
@@ -478,7 +478,7 @@
     "copyReference": "참고문헌 복사",
     "noteHere": "노트 추가",
     "copyTitle": "제목 복사",
-    "readAgain": "{{model}}(으)로 OCR 다시 실행",
+    "readAgain": "{{model}} 로 OCR 다시 실행",
     "closeOthers": "다른 탭 닫기",
     "openProject": "열기",
     "showOnRight": "나란히 보기",
@@ -489,10 +489,10 @@
     "computer": "이 컴퓨터",
     "papersHere": "저장된 PDF",
     "notion": "Notion",
-    "keepAll": "모든 PDF를 Notion에 백업",
+    "keepAll": "모든 PDF 를 Notion 에 백업",
     "limit": "이 컴퓨터의 저장 공간 제한",
-    "papersThere": "Notion에 백업된 PDF",
-    "openDatabase": "Notion에서 열기",
+    "papersThere": "Notion 에 백업된 PDF",
+    "openDatabase": "Notion 에서 열기",
     "otherDatabase": "페이지 변경",
     "papers": "{{count}}편",
     "papersAndSize": "{{count}}편, {{size}}",
@@ -500,24 +500,24 @@
     "paperUnit": "편",
     "onlyKept": "백업된 논문만 자동 삭제",
     "tooLarge": "용량이 커서 백업할 수 없는 논문",
-    "backingUp": "Notion에 백업 중",
+    "backingUp": "Notion 에 백업 중",
     "count": "{{all}}편 중 {{done}}편",
     "secondsLeft": "약 {{count}}초 남음",
     "minutesLeft": "약 {{count}}분 남음",
-    "failed": "Notion에 백업하지 못했습니다",
+    "failed": "Notion 에 백업하지 못했습니다",
     "refused": "용량이 커서 백업하지 못한 논문 {{count}}편",
     "full": "저장 공간이 부족합니다",
-    "onlyHere": "\"{{title}}\"은(는) Notion에 백업되지 않았습니다.",
+    "onlyHere": "\"{{title}}\" 은(는) Notion 에 백업되지 않았습니다.",
     "removeThis": "이 논문 삭제 ({{size}})",
-    "removeKept": "Notion에 백업된 \"{{title}}\" 삭제 ({{size}})",
-    "alsoInNotion": "Notion에 백업"
+    "removeKept": "Notion 에 백업된 \"{{title}}\" 삭제 ({{size}})",
+    "alsoInNotion": "Notion 에 백업"
   },
   "mcp": {
     "isOn": "MCP 서버",
-    "days": "기록 보관 기간",
+    "days": "로그 보관 기간",
     "log": "MCP 로그",
-    "clear": "기록 삭제",
-    "none": "기록이 없습니다.",
+    "clear": "로그 삭제",
+    "none": "로그가 없습니다.",
     "more": "더 보기",
     "unknownApp": "알 수 없는 앱",
     "connections": "연결",
@@ -576,9 +576,9 @@
     },
     "undo": "실행 취소",
     "undone": "취소됨",
-    "noLog": "기록 안 함",
+    "noLog": "저장 안 함",
     "dayCount": "{{count}}일",
-    "clearMessage": "모든 기록을 삭제합니다. 삭제하면 AI 앱이 변경한 내용을 실행 취소할 수 없습니다.",
+    "clearMessage": "모든 로그를 삭제합니다. 삭제하면 AI 앱이 변경한 내용을 실행 취소할 수 없습니다.",
     "forEver": "영구 보관"
   },
   "notion": {
@@ -636,9 +636,9 @@
     "anyColor": "다른 색상"
   },
   "models": {
-    "repository": "Hugging Face에서 검색",
+    "repository": "Hugging Face 에서 검색",
     "look": "검색",
-    "page": "Hugging Face에서 보기",
+    "page": "Hugging Face 에서 보기",
     "now": "현재 메모리",
     "peak": "최고 메모리",
     "no": "로드 안 됨",
@@ -665,12 +665,12 @@
       "meaning": "Semantic Search"
     },
     "passages": "관련 구절",
-    "onPage": "{{page}}쪽",
-    "unreadMeaning": "아직 색인 중인 쪽이 있습니다.",
-    "readingFormulas": "수식 인식 중 {{read}}/{{all}}쪽",
+    "onPage": "{{page}}페이지",
+    "unreadMeaning": "아직 색인 중인 페이지가 있습니다.",
+    "readingFormulas": "수식 인식 중 {{read}}/{{all}}페이지",
     "inFormulas": "수식 검색",
     "none": "결과 없음",
-    "reading": "OCR 실행 중 {{read}}/{{all}}쪽",
+    "reading": "OCR 실행 중 {{read}}/{{all}}페이지",
     "previous": "이전",
     "next": "다음",
     "close": "닫기"
@@ -693,7 +693,7 @@
   "update": {
     "look": "업데이트 확인",
     "none": "최신 버전입니다.",
-    "restart": "다시 시작하여 {{version}}(으)로 업데이트"
+    "restart": "다시 시작하여 {{version}} 로 업데이트"
   },
   "glossary": {
     "view": "필터",
@@ -704,14 +704,13 @@
     "unstar": "별표 해제",
     "english": "영어",
     "korean": "한국어",
-    "sound": "발음",
-    "stays": "영어로 표기",
+    "stays": "번역하지 않고 영어 그대로 사용",
     "export": "파일과 동기화…",
     "take": "용어집 가져오기…",
     "unlink": "동기화 해제",
     "linked": "동기화 중: {{name}}",
-    "differs": "동기화 파일 {{name}}의 내용이 다릅니다.",
-    "missing": "동기화 파일 {{name}}을(를) 찾을 수 없습니다.",
+    "differs": "동기화 파일 {{name}} 의 내용이 다릅니다.",
+    "missing": "동기화 파일 {{name}} 을(를) 찾을 수 없습니다.",
     "takeLinked": "파일 내용 가져오기",
     "writeLinked": "파일 덮어쓰기",
     "writeAgain": "파일 다시 만들기",

@@ -687,16 +687,14 @@ fn listed(word: Word) -> Listed {
     let Word {
         english, korean, ..
     } = &word;
-    let sound = korean.strip_prefix(english.as_str());
-    let sound = sound.and_then(|rest| rest.strip_prefix(" (")?.strip_suffix(')'));
-    let stays = sound.is_some() || korean == english;
+    let stays = word.written() == english;
     let parts = parts(&words_of(english)).into_iter();
     Listed {
         parts: parts.map(|(_, part)| part).collect(),
         term: Term {
             at: 0,
             english: english.to_owned(),
-            korean: sound.unwrap_or(korean).to_owned(),
+            korean: word.sound().unwrap_or(korean).to_owned(),
             stays,
             word,
         },
@@ -746,7 +744,16 @@ fn places_in(text: &str, own_words: &[Word]) -> Vec<Place> {
     // Of two that are as long the last is taken: the user's before the list, and the first of the
     // user's.
     let own_words = own_words.iter().rev();
-    let own: Vec<Listed> = own_words.cloned().map(listed).collect();
+    let own = own_words.cloned().map(|word| {
+        let is_silent = word.korean == word.english;
+        let mut own = listed(word);
+        let is_term = |listed: &&Listed| listed.term.stays && listed.parts == own.parts;
+        if let Some(known) = LISTED.iter().filter(|_| is_silent).find(is_term) {
+            own.term.korean = known.term.korean.clone();
+        }
+        own
+    });
+    let own: Vec<Listed> = own.collect();
     let words = words_of(text);
     let start_of = |at: usize| words[at].as_ptr() as usize - text.as_ptr() as usize;
     let parts = parts(&words);
