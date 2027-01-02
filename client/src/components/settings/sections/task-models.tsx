@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react"
+import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Pencil, Plus, Trash2 } from "lucide-react"
 import { Failure } from "@/components/failure"
@@ -8,7 +8,7 @@ import { LANGUAGE_MODELS, newApi } from "@/lib/apis"
 import { megabytes } from "@/lib/format"
 import { licenseName } from "@/lib/license"
 import { loadPrefs, savePrefs } from "@/lib/prefs"
-import type { Api, ApiKind, ModelId, ModelTime, Presence, Task } from "@/lib/types"
+import type { Api, ApiKind, ModelTime, Presence, Task } from "@/lib/types"
 import { useAppStore } from "@/stores/app-store"
 import { KeptField } from "./kept-field"
 import { ADD, useLocalModels, type LocalModel } from "./local-models"
@@ -16,34 +16,8 @@ import { ModelActions } from "./model-actions"
 import { ModelPicker } from "./model-picker"
 import { AddButton, AddMenu, AddRow, TaskRow, TaskTable } from "./task-table"
 
-/** Words read right on faint scans of twelve pages in English and six in Korean, in percent. Null where the model does not know the letters. */
-const SCAN_ACCURACY: Partial<Record<ModelId, { english: number; korean: number | null }>> = {
-  tiny: { english: 98, korean: null },
-  small: { english: 99, korean: null },
-  korean: { english: 92, korean: 96 },
-}
-
-const percent = (value: number | null) => value !== null && `${value}%`
-const seconds = (ms: number | null | undefined) => ms != null && `${(ms / 1000).toFixed(ms < 1000 ? 2 : ms < 10_000 ? 1 : 0)} s`
-
-interface Numbers {
-  names: string[]
-  /** `id` is that of a model on this computer. */
-  of: (time: ModelTime | undefined, id?: ModelId) => ReactNode[]
-}
-
-const NUMBERS: Record<Task, Numbers> = {
-  translation: { names: ["TTFT"], of: (time) => [seconds(time?.ttft_ms)] },
-  formulas: { names: ["Latency"], of: (time) => [seconds(time?.latency_ms)] },
-  meanings: { names: ["Latency"], of: (time) => [seconds(time?.latency_ms)] },
-  scans: {
-    names: ["English", "Korean", "Latency"],
-    of: (time, id) => {
-      const accuracy = id && SCAN_ACCURACY[id]
-      return [accuracy && percent(accuracy.english), accuracy && percent(accuracy.korean), seconds(time?.latency_ms)]
-    },
-  },
-}
+/** With three digits, as more of them change from one use to the next. */
+const pace = (tokens: number | null | undefined) => tokens != null && Number(tokens.toPrecision(3)).toLocaleString("en")
 
 const sizeOf = ({ state, bytes, bytes_here }: Presence, size = bytes) => (state === "fetching" ? `${Math.floor((100 * bytes_here) / bytes)}%` : megabytes(size))
 
@@ -70,8 +44,8 @@ export function TaskModels({ task, isLocalOnly = false }: Props) {
 
   /** An API reads formulas, and a model on this computer finds them. */
   const missing = task === "formulas" && places && places.state !== "ready" ? places : null
-  const { names, of } = NUMBERS[task]
-  const timeOf = (apiId: string | null, name: string | null | undefined) => times.find((time) => time.task === task && time.api_id === apiId && time.model === name)
+  const paceOf = (apiId: string | null, name: string | null | undefined) =>
+    pace(times.find((time) => time.task === task && time.api_id === apiId && time.model === name)?.tokens_per_second)
   const addModel = ADD[task]
   const able = apis.filter(({ tasks }) => tasks.includes(task))
   const hasPrompt = (id: string, kind: ApiKind) => task === "translation" && choice === id && LANGUAGE_MODELS.includes(kind)
@@ -113,7 +87,7 @@ export function TaskModels({ task, isLocalOnly = false }: Props) {
             await api.taskChoose(task, null)
           })
         }}
-        numbers={of(timeOf(null, model?.name), id)}
+        pace={paceOf(null, model?.name)}
         size={sizeOf(presence, size)}
         actions={remove && <ModelActions state={state} isDisabled={isBusy} onFetch={() => void run(fetch)} onStop={() => void run(stop)} onRemove={() => void run(remove)} />}
       />
@@ -122,7 +96,7 @@ export function TaskModels({ task, isLocalOnly = false }: Props) {
 
   return (
     <div className="space-y-2">
-      <TaskTable numbers={names}>
+      <TaskTable>
         {models?.map(rowOf)}
         {!isLocalOnly &&
           able
@@ -138,7 +112,7 @@ export function TaskModels({ task, isLocalOnly = false }: Props) {
                 isChosen={choice === id}
                 isDisabled={isBusy || missing !== null}
                 onChoose={() => addApi(id)}
-                numbers={of(timeOf(id, model ?? name))}
+                pace={paceOf(id, model ?? name)}
                 size={missing && sizeOf(missing)}
                 actions={
                   <>

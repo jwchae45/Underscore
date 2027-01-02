@@ -5,25 +5,15 @@ import { Dropdown, type DropdownItem } from "@/components/ui/dropdown"
 import { cn } from "@/lib/utils"
 import { ReadyMark } from "./ready-mark"
 
-/** So many numbers stand between the name and the size in every table, so that its columns are in the same places. */
-const NUMBERS = 3
-const COLUMNS = NUMBERS + 4
+const COLUMNS = 5
 
-const filled = <T,>(cells: T[]) => [...Array<null>(NUMBERS - cells.length).fill(null), ...cells]
-
-interface TableProps {
-  /** The names of the numbers, the same in every language. */
-  numbers: string[]
-  children: ReactNode
-}
-
-export function TaskTable({ numbers, children }: TableProps) {
+export function TaskTable({ children }: { children: ReactNode }) {
   return (
     <table className="w-full table-fixed border-separate border-spacing-0 rounded-md border text-body">
       <colgroup>
         <col className="w-12" />
         <col />
-        <col span={NUMBERS} className="w-20" />
+        <col className="w-24" />
         <col className="w-24" />
         <col className="w-32" />
       </colgroup>
@@ -31,9 +21,7 @@ export function TaskTable({ numbers, children }: TableProps) {
         <tr className="[&>th]:border-b [&>th]:px-2 [&>th]:py-2 [&>th]:text-right [&>th]:font-normal">
           <th />
           <th className="text-left!">Model</th>
-          {filled(numbers).map((number, i) => (
-            <th key={i}>{number}</th>
-          ))}
+          <th>tok/s</th>
           <th>Size</th>
           <th />
         </tr>
@@ -53,14 +41,15 @@ interface RowProps {
   isChosen: boolean
   isDisabled?: boolean
   onChoose: () => void
-  numbers: ReactNode[]
+  /** Tokens in a second. */
+  pace?: ReactNode
   size?: ReactNode
   actions?: ReactNode
   /** What belongs to it, below. */
   children?: ReactNode
 }
 
-export function TaskRow({ group, name, detail, isReady, isChosen, isDisabled, onChoose, numbers, size, actions, children }: RowProps) {
+export function TaskRow({ group, name, detail, isReady, isChosen, isDisabled, onChoose, pace, size, actions, children }: RowProps) {
   const { t } = useTranslation()
   return (
     <>
@@ -85,9 +74,7 @@ export function TaskRow({ group, name, detail, isReady, isChosen, isDisabled, on
             {isReady && <ReadyMark label={t("translator.installed")} />}
           </div>
         </td>
-        {filled(numbers).map((number, i) => (
-          <td key={i}>{number}</td>
-        ))}
+        <td>{pace}</td>
         <td>{size}</td>
         <td>
           <div className="flex justify-end">{actions}</div>
