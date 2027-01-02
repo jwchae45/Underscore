@@ -4,6 +4,7 @@ use super::translation::{Place, Translated};
 use crate::apis::{Able, ApiKind, Kept, Keys, Task, COMPLETIONS};
 use crate::error::CoreError;
 use crate::facade::Core;
+use crate::oa::fetcher::MAX_BODY_BYTES;
 use crate::secret::Secret;
 use reqwest::{redirect, RequestBuilder, StatusCode};
 use serde_json::{json, Value};
@@ -191,6 +192,23 @@ pub(crate) fn base_url(service: ApiKind, key: Option<&Secret<String>>) -> Option
     }
 }
 
+/// A server of the user's choice could go on for ever.
+fn require_room(service: ApiKind, bytes: usize) -> Result<(), CoreError> {
+    match bytes > MAX_BODY_BYTES {
+        true => Err(service.failed(format!("the answer has more than {MAX_BODY_BYTES} bytes"))),
+        false => Ok(()),
+    }
+}
+
+async fn text_of(service: ApiKind, mut answer: reqwest::Response) -> Result<String, CoreError> {
+    let mut text = Vec::new();
+    while let Some(piece) = answer.chunk().await.map_err(|e| service.unreachable(e))? {
+        require_room(service, text.len() + piece.len())?;
+        text.extend_from_slice(&piece);
+    }
+    Ok(String::from_utf8_lossy(&text).into_owned())
+}
+
 /// The names of the models that a service tells. Fails when it does not list them.
 pub(crate) async fn models_of(
     service: ApiKind,
@@ -221,7 +239,7 @@ pub(crate) async fn models_of(
     };
     let answer = request.send().await.map_err(|e| service.unreachable(e))?;
     let status = answer.status();
-    let body = answer.text().await.map_err(|e| service.unreachable(e))?;
+    let body = text_of(service, answer).await?;
     if !status.is_success() {
         return Err(service.refused(status, &body));
     }
@@ -271,7 +289,7 @@ impl Asked {
         if status.is_success() {
             return Ok(Some(true));
         }
-        let body = answer.text().await.unwrap_or_default();
+        let body = text_of(self.service, answer).await.unwrap_or_default();
         if let rejected @ CoreError::KeyRejected(_) = self.service.refused(status, &body) {
             return Err(rejected);
         }
@@ -358,8 +376,7 @@ impl Asked {
         for texts in texts.chunks(MOST_TEXTS) {
             let (request, list, values) = self.question_of_vectors(&http, texts);
             let response = self.sent(request).await?;
-            let body = response.text().await;
-            let body = body.map_err(|e| self.service.unreachable(e))?;
+            let body = text_of(self.service, response).await?;
             let mut answer: Value = serde_json::from_str(&body).unwrap_or_default();
             let mut given = match answer[list].take() {
                 Value::Array(given) => given,
@@ -432,7 +449,7 @@ impl Asked {
         if status.is_success() {
             return Ok(response);
         }
-        let body = response.text().await.map_err(unreachable)?;
+        let body = text_of(self.service, response).await?;
         Err(self.service.refused(status, &body))
     }
 
@@ -488,8 +505,7 @@ impl Asked {
             }
         };
         let response = self.sent(request).await?;
-        let body = response.text().await;
-        let body = body.map_err(|e| self.service.unreachable(e))?;
+        let body = text_of(self.service, response).await?;
         let answer: Value = serde_json::from_str(&body).unwrap_or_default();
         let translated = answer.pointer(at).and_then(Value::as_str);
         let translated = translated.ok_or_else(|| {
@@ -605,13 +621,20 @@ impl Asked {
     ) -> Result<String, CoreError> {
         let mut response = self.sent(request).await?;
         let mut unread: Vec<u8> = Vec::new();
+        let mut bytes = 0;
         let mut text = String::new();
         loop {
             let piece = response.chunk().await;
             let Some(piece) = piece.map_err(|e| self.service.unreachable(e))? else {
                 return Err(self.service.failed("the answer ended early"));
             };
+            bytes += piece.len();
+            require_room(self.service, bytes)?;
             unread.extend_from_slice(&piece);
+            // A long line is not looked through again for each piece of it.
+            if !piece.contains(&b'\n') {
+                continue;
+            }
             while let Some(end) = unread.iter().position(|byte| *byte == b'\n') {
                 let line: Vec<u8> = unread.drain(..=end).collect();
                 let Some(event) = event_in(&line) else {

@@ -59,6 +59,7 @@ fn set_icons(window: &tauri::WebviewWindow) -> tauri::Result<()> {
 }
 
 pub fn run() {
+    underscore_core::pdf::begin();
     // glibc gives every thread a pool of its own, up to eight for each core, and each keeps what was
     // freed in it. Only the pools made after this count.
     #[cfg(all(target_os = "linux", target_env = "gnu"))]
@@ -133,11 +134,6 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(commands::handler())
-        .build(tauri::generate_context!())
-        .expect("error while running Underscore")
-        .run(|_, event| {
-            if let tauri::RunEvent::Exit = event {
-                underscore_core::pdf::unfinished::leave();
-            }
-        });
+        .run(tauri::generate_context!())
+        .expect("error while running Underscore");
 }

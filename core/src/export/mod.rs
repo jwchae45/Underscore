@@ -11,6 +11,9 @@ use crate::error::CoreError;
 use crate::facade::Core;
 use crate::geometry::{Bounds, DocumentMetrics, Point, PAGE_GAP_PT};
 use crate::marks::{HighlightShape, Nib};
+use crate::pdf::apart::{ask, Task};
+use crate::pdf::engine::with_pdfium;
+use crate::pdf::tasks::PageSizes;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -35,7 +38,7 @@ pub struct ExportOutcome {
 }
 
 /// A mark as the writer places it: page-local, top-left origin, PDF points.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) enum ExportMark {
     TextHighlight {
         page: i32,
@@ -82,6 +85,41 @@ pub struct PrintedNotes {
     pub pdf: Vec<u8>,
     /// The note or text box on each page, in its top left corner and in its own size.
     pub ids: Vec<String>,
+}
+
+/// Writes the copy.
+#[derive(Serialize, Deserialize)]
+pub(crate) struct WriteCopy {
+    source: PathBuf,
+    destination: PathBuf,
+    marks: Vec<ExportMark>,
+    /// The PostScript name of an installed one.
+    font: Option<String>,
+    size_pt: f32,
+    /// The pages of [`PrintedNotes`], empty without them.
+    #[serde(with = "crate::util::b64")]
+    printed: Vec<u8>,
+    layered: bool,
+}
+
+impl Task for WriteCopy {
+    type Answer = ();
+
+    fn run(self) -> Result<(), CoreError> {
+        let font = font::note_font(self.font.as_deref(), self.size_pt);
+        with_pdfium(|pdfium| {
+            let placed = place::place(pdfium, &self.source, &font, &self.marks)?;
+            let notes = Some(self.printed.as_slice()).filter(|pdf| !pdf.is_empty());
+            writer::write(
+                &self.source,
+                &self.destination,
+                &placed,
+                &font,
+                notes,
+                self.layered,
+            )
+        })
+    }
 }
 
 impl ExportMark {
@@ -160,7 +198,10 @@ impl Export<'_> {
         }
         let settings = self.core.settings().get().await?;
         let palette = settings.palette;
-        let pages = crate::pdf::page_sizes_of(source.clone()).await?;
+        let pages = ask(PageSizes {
+            path: source.clone(),
+        })
+        .await?;
         let metrics = DocumentMetrics::new(&pages, PAGE_GAP_PT);
         let mut marks: Vec<ExportMark> = Vec::with_capacity(highlights.len() + notes.len());
         for h in &highlights {
@@ -218,30 +259,16 @@ impl Export<'_> {
                 printed_on: printed_on(&n.id),
             });
         }
-        let font = off_thread(move || {
-            font::note_font(
-                settings.export_font.as_deref(),
-                settings.note_font_pt as f32,
-            )
-        })
-        .await?;
-        let destination_owned: PathBuf = destination.to_path_buf();
-        let source_owned = source.clone();
-        let layered = mode == ExportMode::Ocg;
-        let marks_owned = marks;
-        crate::pdf::engine::blocking(move |pdfium| {
-            let placed = place::place(pdfium, &source_owned, &font, &marks_owned)?;
-            let notes = printed.map(|printed| printed.pdf);
-            writer::write(
-                &source_owned,
-                &destination_owned,
-                &placed,
-                &font,
-                notes.as_deref(),
-                layered,
-            )
-        })
-        .await?;
+        let copy = WriteCopy {
+            source,
+            destination: destination.to_path_buf(),
+            marks,
+            font: settings.export_font,
+            size_pt: settings.note_font_pt as f32,
+            printed: printed.map(|printed| printed.pdf).unwrap_or_default(),
+            layered: mode == ExportMode::Ocg,
+        };
+        ask(copy).await?;
         Ok(ExportOutcome {
             destination: destination.to_string_lossy().into_owned(),
             mode,

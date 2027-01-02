@@ -1,9 +1,12 @@
-//! PDFium behind one lock: page rasters, region rasters and glyph lines of a held paper.
+//! Page rasters, region rasters and glyph lines of a held paper.
 
+pub(crate) mod apart;
 pub(crate) mod engine;
 pub mod render;
+mod shared;
+pub(crate) mod tasks;
 pub mod text;
-pub mod unfinished;
+pub(crate) mod unfinished;
 
 use crate::error::{io_at, CoreError};
 use crate::facade::Core;
@@ -16,43 +19,15 @@ use std::sync::Arc;
 use std::time::SystemTime;
 use tokio::sync::OwnedRwLockReadGuard;
 
+pub use apart::begin;
+use apart::{ask, ask_into};
 use render::Drawn;
 pub use render::RenderedImage;
+use tasks::{
+    DrawPage, DrawRegion, DrawShades, Letters, Lines, OcrSize, PageCount, PageSizes, PictureSize,
+    RegionSize,
+};
 pub use text::{Glyph, TextLine};
-
-/// Every page's size in PDF points, 1-based and in order: the page list document space is
-/// built from.
-pub(crate) async fn page_sizes_of(path: PathBuf) -> Result<Vec<PageSize>, CoreError> {
-    engine::with_document(path, |document| {
-        let sizes = document.pages().page_sizes().map_err(engine::pdf_err)?;
-        Ok((1..)
-            .zip(sizes)
-            .map(|(page, size)| PageSize {
-                page,
-                width: size.width().value as f64,
-                height: size.height().value as f64,
-            })
-            .collect())
-    })
-    .await
-}
-
-/// Fails when the pages of a PDF cannot be shown. The file does not stay open.
-pub(crate) async fn check(path: PathBuf) -> Result<(), CoreError> {
-    engine::blocking(move |pdfium| {
-        let document = pdfium
-            .load_pdf_from_file(&path, None)
-            .map_err(|e| engine::load_err(&path, e))?;
-        document.pages().page_sizes().map_err(engine::pdf_err)?;
-        Ok(())
-    })
-    .await
-}
-
-/// 300 dots per inch, the usual resolution of a scan for OCR.
-const OCR_SCALE: f64 = 300.0 / 72.0;
-/// The longer side of an A3 page at that scale, in pixels. A poster would take gigabytes.
-const OCR_LONGEST: f64 = 4961.0;
 
 /// How many pictures of pages stay in memory.
 const KEPT_PICTURES: usize = 32;
@@ -134,12 +109,12 @@ impl Pdf<'_> {
 
     pub async fn page_sizes(&self, paper_key: &str) -> Result<Vec<PageSize>, CoreError> {
         let (path, _stays) = self.held_path(paper_key).await?;
-        page_sizes_of(path).await
+        ask(PageSizes { path }).await
     }
 
     pub(crate) async fn page_count(&self, paper_key: &str) -> Result<i32, CoreError> {
         let (path, _stays) = self.held_path(paper_key).await?;
-        engine::with_document(path, |document| Ok(document.pages().len())).await
+        ask(PageCount { path }).await
     }
 
     /// One page as a PNG at `scale` pixels per PDF point.
@@ -150,10 +125,7 @@ impl Pdf<'_> {
         scale: f64,
     ) -> Result<RenderedImage, CoreError> {
         let (path, _stays) = self.held_path(paper_key).await?;
-        let drawn = engine::with_document_at(path, scale, move |document| {
-            render::render_page(document, page, scale)
-        });
-        let drawn = drawn.await?;
+        let drawn = ask(DrawPage { path, page, scale }).await?;
         on_thread(move || drawn.encode()).await
     }
 
@@ -171,10 +143,7 @@ impl Pdf<'_> {
         if let Some(qoi) = kept {
             return Ok(Vec::clone(&qoi));
         }
-        let drawn = engine::with_document_at(path, scale, move |document| {
-            render::render_page(document, page, scale)
-        });
-        let drawn = drawn.await?;
+        let drawn = ask(DrawPage { path, page, scale }).await?;
         let qoi = Arc::new(on_thread(move || drawn.pack()).await?);
         self.core.pictures().put(picture, qoi.clone());
         Ok(Vec::clone(&qoi))
@@ -200,10 +169,7 @@ impl Pdf<'_> {
         scale: f64,
     ) -> Result<(u32, u32), CoreError> {
         let (path, _stays) = self.held_path(paper_key).await?;
-        engine::with_document(path, move |document| {
-            render::picture_size(document, page, scale)
-        })
-        .await
+        ask(PictureSize { path, page, scale }).await
     }
 
     /// Fills `memory` with a page, red, green, blue and alpha of each pixel, row after row, and
@@ -228,11 +194,7 @@ impl Pdf<'_> {
             })
             .await;
         }
-        engine::with_document_at(path, scale, move |document| {
-            render::render_page_into(document, page, scale, memory.as_mut())?;
-            Ok(memory)
-        })
-        .await
+        ask_into(DrawPage { path, page, scale }, memory).await
     }
 
     /// Keeps what [`Self::render_page_into`] drew, so that the page is not drawn again when it is
@@ -289,10 +251,13 @@ impl Pdf<'_> {
         scale: f64,
     ) -> Result<Drawn, CoreError> {
         let (path, _stays) = self.held_path(paper_key).await?;
-        engine::with_document_at(path, scale, move |document| {
-            render::render_region(document, page, region, scale)
-        })
-        .await
+        let task = DrawRegion {
+            path,
+            page,
+            region,
+            scale,
+        };
+        ask(task).await
     }
 
     /// Width and height in pixels of what [`Self::render_region_into`] draws. Fails with
@@ -305,10 +270,13 @@ impl Pdf<'_> {
         scale: f64,
     ) -> Result<(u32, u32), CoreError> {
         let (path, _stays) = self.held_path(paper_key).await?;
-        engine::with_document(path, move |document| {
-            render::region_size(document, page, region, scale)
-        })
-        .await
+        let task = RegionSize {
+            path,
+            page,
+            region,
+            scale,
+        };
+        ask(task).await
     }
 
     /// As [`Self::render_page_into`], for a region with the size of [`Self::region_size`].
@@ -318,17 +286,19 @@ impl Pdf<'_> {
         page: i32,
         region: Bounds,
         scale: f64,
-        mut memory: M,
+        memory: M,
     ) -> Result<M, CoreError>
     where
         M: AsMut<[u8]> + Send + 'static,
     {
         let (path, _stays) = self.held_path(paper_key).await?;
-        engine::with_document_at(path, scale, move |document| {
-            render::render_region_into(document, page, region, scale, memory.as_mut())?;
-            Ok(memory)
-        })
-        .await
+        let task = DrawRegion {
+            path,
+            page,
+            region,
+            scale,
+        };
+        ask_into(task, memory).await
     }
 
     /// The lines of a page. Those of a page without letters are what was read from its picture.
@@ -347,23 +317,23 @@ impl Pdf<'_> {
         page: i32,
     ) -> Result<(GrayImage, f64), CoreError> {
         let (path, _stays) = self.held_path(paper_key).await?;
-        let (scale, width, height) = engine::with_document(path.clone(), move |document| {
-            let size = engine::page_of(document, page)?;
-            let longest = size.width().value.max(size.height().value) as f64;
-            let scale = OCR_SCALE.min(OCR_LONGEST / longest);
-            let (width, height) = render::picture_size(document, page, scale)?;
-            Ok((scale, width, height))
-        })
-        .await?;
+        let size = OcrSize {
+            path: path.clone(),
+            page,
+        };
+        let (scale, width, height) = ask(size).await?;
         let mut shades = Vec::with_capacity(width as usize * height as usize);
         let mut top = 0;
         while top < height {
-            let band = engine::with_same_document(path.clone(), move |document| {
-                render::band_shades(document, page, scale, top)
-            });
-            let band = band.await?;
-            top += band.height();
-            shades.extend(band.into_raw());
+            let band = DrawShades {
+                path: path.clone(),
+                page,
+                scale,
+                top,
+            };
+            let band = ask(band).await?;
+            top += band.height_px;
+            shades.extend(band.pixels);
         }
         let picture = GrayImage::from_raw(width, height, shades);
         let picture =
@@ -378,7 +348,12 @@ impl Pdf<'_> {
         page: i32,
     ) -> Result<Vec<TextLine>, CoreError> {
         let (path, _stays) = self.held_path(paper_key).await?;
-        engine::with_document(path, move |document| text::page_text_lines(document, page)).await
+        let task = Lines {
+            path,
+            page,
+            is_next: false,
+        };
+        ask(task).await?.unpack()
     }
 
     /// The letters that the PDF itself has on a page.
@@ -388,6 +363,6 @@ impl Pdf<'_> {
         page: i32,
     ) -> Result<Vec<text::Letter>, CoreError> {
         let (path, _stays) = self.held_path(paper_key).await?;
-        engine::with_document(path, move |document| text::page_letters(document, page)).await
+        ask(Letters { path, page }).await
     }
 }

@@ -5,7 +5,7 @@ use crate::error::CoreError;
 use crate::geometry::Bounds;
 use image::codecs::png::{CompressionType, FilterType, PngEncoder};
 use image::codecs::qoi::{QoiDecoder, QoiEncoder};
-use image::{ExtendedColorType, GrayImage, ImageDecoder, ImageEncoder, RgbaImage};
+use image::{ExtendedColorType, ImageDecoder, ImageEncoder, RgbaImage};
 use pdfium_render::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::io::Cursor;
@@ -32,10 +32,12 @@ fn check_scale(scale: f64) -> Result<f32, CoreError> {
 const PIXEL: usize = 4;
 
 /// What PDFium drew. Encoding it takes a while and does not need PDFium.
+#[derive(Serialize, Deserialize)]
 pub(crate) struct Drawn {
-    width_px: u32,
-    height_px: u32,
-    pixels: Vec<u8>,
+    pub(super) width_px: u32,
+    pub(super) height_px: u32,
+    #[serde(skip)]
+    pub(super) pixels: Vec<u8>,
 }
 
 impl Drawn {
@@ -159,23 +161,6 @@ fn require_size(pixels: &[u8], width: u32, height: u32) -> Result<(), CoreError>
     )))
 }
 
-/// Draws a page into memory of the size that [`picture_size`] tells, four bytes a pixel.
-pub(crate) fn render_page_into(
-    document: &PdfDocument<'_>,
-    page_number: i32,
-    scale: f64,
-    pixels: &mut [u8],
-) -> Result<(), CoreError> {
-    let scale = check_scale(scale)?;
-    let page = page_of(document, page_number)?;
-    let (width, height) = size_of(&page, scale);
-    require_size(pixels, width as u32, height as u32)?;
-    let config = PdfRenderConfig::new()
-        .scale_page_by_factor(scale)
-        .set_reverse_byte_order(true);
-    draw(&page, &config, width, height, pixels)
-}
-
 fn size_of(page: &PdfPage<'_>, scale: f32) -> (f32, f32) {
     let pixels = |points: PdfPoints| (points.value * scale).round();
     (pixels(page.width()), pixels(page.height()))
@@ -185,13 +170,13 @@ fn size_of(page: &PdfPage<'_>, scale: f32) -> (f32, f32) {
 /// one band, not for the whole page.
 const BAND: u32 = 400;
 
-/// The next band of a page in shades of gray, from the row `top` on.
+/// The next band of a page in shades of gray, one byte a pixel, from the row `top` on.
 pub(crate) fn band_shades(
     document: &PdfDocument<'_>,
     page_number: i32,
     scale: f64,
     top: u32,
-) -> Result<GrayImage, CoreError> {
+) -> Result<Drawn, CoreError> {
     let scale = check_scale(scale)?;
     let page = page_of(document, page_number)?;
     let (width, height) = size_of(&page, scale);
@@ -204,7 +189,11 @@ pub(crate) fn band_shades(
     let drawn = Drawn::of(&page, &area.config(scale), area.w, area.h)?;
     let picture = RgbaImage::from_raw(drawn.width_px, drawn.height_px, drawn.pixels);
     let picture = picture.ok_or_else(|| CoreError::Pdf("the picture is incomplete".to_owned()))?;
-    Ok(image::imageops::grayscale(&picture))
+    Ok(Drawn {
+        width_px: picture.width(),
+        height_px: picture.height(),
+        pixels: image::imageops::grayscale(&picture).into_raw(),
+    })
 }
 
 pub(crate) fn render_page(
@@ -283,19 +272,4 @@ pub(crate) fn render_region(
     let page = page_of(document, page_number)?;
     let area = Area::of(region, scale, size_of(&page, scale))?;
     Drawn::of(&page, &area.config(scale), area.w, area.h)
-}
-
-/// Draws a region into memory of the size that [`region_size`] tells, four bytes a pixel.
-pub(crate) fn render_region_into(
-    document: &PdfDocument<'_>,
-    page_number: i32,
-    region: Bounds,
-    scale: f64,
-    pixels: &mut [u8],
-) -> Result<(), CoreError> {
-    let scale = check_scale(scale)?;
-    let page = page_of(document, page_number)?;
-    let area = Area::of(region, scale, size_of(&page, scale))?;
-    require_size(pixels, area.w as u32, area.h as u32)?;
-    draw(&page, &area.config(scale), area.w, area.h, pixels)
 }

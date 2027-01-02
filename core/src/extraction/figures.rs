@@ -117,6 +117,8 @@ struct Walk<'r, 'd> {
     figures: Vec<Rect>,
     page_is_an_image: bool,
     shows_text: bool,
+    /// The forms that are being walked through, each inside the one before.
+    forms: Vec<&'d Stream>,
 }
 
 fn numbers(operands: &[Object]) -> Vec<f64> {
@@ -158,7 +160,19 @@ impl<'d> Walk<'_, 'd> {
             == Some(b"Form")
     }
 
-    fn draws_graphics(&self, form: &'d Stream, depth: u8) -> bool {
+    /// Does `walk` inside a form, unless it is inside itself, which would take for ever.
+    fn inside<T>(&mut self, form: &'d Stream, walk: impl FnOnce(&mut Self) -> T) -> Option<T> {
+        let is_inside_itself = self.forms.iter().any(|outer| std::ptr::eq(*outer, form));
+        if is_inside_itself || self.forms.len() == usize::from(MAX_TREE_DEPTH) {
+            return None;
+        }
+        self.forms.push(form);
+        let walked = walk(self);
+        self.forms.pop();
+        Some(walked)
+    }
+
+    fn draws_graphics(&mut self, form: &'d Stream) -> bool {
         let resources = self.reader.dict(&form.dict, b"Resources");
         operations(form).iter().any(|op| match op.operator.as_str() {
             "f" | "F" | "f*" | "B" | "B*" | "b" | "b*" | "S" | "s" | "sh" | "BI" => true,
@@ -168,7 +182,7 @@ impl<'d> Walk<'_, 'd> {
                 .and_then(|name| self.xobject(resources, name))
                 .is_some_and(|inner| {
                     !self.is_form(inner)
-                        || (depth < MAX_TREE_DEPTH && self.draws_graphics(inner, depth + 1))
+                        || self.inside(inner, |walk| walk.draws_graphics(inner)) == Some(true)
                 }),
             _ => false,
         })
@@ -191,7 +205,6 @@ impl<'d> Walk<'_, 'd> {
         form: &'d Stream,
         state: &State,
         resources: Option<&'d Dictionary>,
-        depth: u8,
     ) {
         let read = |key: &[u8]| {
             self.reader
@@ -211,16 +224,14 @@ impl<'d> Walk<'_, 'd> {
         }
         // A page taken whole from another document is one such form, and not a figure.
         if shown.is_as_wide_as(self.page) || shown.is_as_high_as(self.page) {
-            if depth < MAX_TREE_DEPTH {
-                let resources = self.reader.dict(&form.dict, b"Resources").or(resources);
-                let inside = State {
-                    matrix,
-                    clip: shown,
-                    ..*state
-                };
-                self.draw(&operations(form), inside, resources, depth + 1);
-            }
-        } else if self.draws_graphics(form, depth) {
+            let resources = self.reader.dict(&form.dict, b"Resources").or(resources);
+            let state = State {
+                matrix,
+                clip: shown,
+                ..*state
+            };
+            self.inside(form, |walk| walk.draw(&operations(form), state, resources));
+        } else if self.inside(form, |walk| walk.draws_graphics(form)) == Some(true) {
             self.figures.push(shown);
         }
     }
@@ -230,7 +241,6 @@ impl<'d> Walk<'_, 'd> {
         operations: &[lopdf::content::Operation],
         mut state: State,
         resources: Option<&'d Dictionary>,
-        depth: u8,
     ) {
         let mut saved = Vec::new();
         let mut path = Rect::EMPTY;
@@ -280,7 +290,7 @@ impl<'d> Walk<'_, 'd> {
                         continue;
                     };
                     if self.is_form(object) {
-                        self.form(object, &state, resources, depth);
+                        self.form(object, &state, resources);
                     } else {
                         self.image(&state, has_colors(&object.dict));
                     }
@@ -333,6 +343,7 @@ fn on_page(reader: &Reader<'_>, index: usize) -> Vec<Figure> {
         figures: Vec::new(),
         page_is_an_image: false,
         shows_text: false,
+        forms: Vec::new(),
     };
     let Ok(content) = Content::decode(&reader.doc.get_page_content(*id)) else {
         return Vec::new();
@@ -345,7 +356,7 @@ fn on_page(reader: &Reader<'_>, index: usize) -> Vec<Figure> {
     let resources = reader
         .inherited(*id, b"Resources")
         .and_then(|o| o.as_dict().ok());
-    walk.draw(&content.operations, state, resources, 0);
+    walk.draw(&content.operations, state, resources);
     // A scan: every image on it is a piece of the page.
     if walk.page_is_an_image && !walk.shows_text {
         return Vec::new();

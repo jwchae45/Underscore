@@ -53,6 +53,71 @@ pub struct TextLine {
     pub glyphs: Vec<Glyph>,
 }
 
+/// Lines as bytes, because CBOR takes a page as long as PDFium does. Each entry is a
+/// number and a box: for a line its direction, then how many glyphs it has, then each of them.
+#[derive(Serialize, Deserialize)]
+pub(crate) struct PackedLines(#[serde(skip)] pub(super) Vec<u8>);
+
+impl PackedLines {
+    pub(crate) fn of(lines: &[TextLine]) -> PackedLines {
+        let glyphs: usize = lines.iter().map(|line| line.glyphs.len()).sum();
+        let mut bytes = Vec::with_capacity((lines.len() * 2 + glyphs) * 36);
+        let mut put = |number: u32, b: &Bounds| {
+            bytes.extend_from_slice(&number.to_le_bytes());
+            for side in [b.x, b.y, b.w, b.h] {
+                bytes.extend_from_slice(&side.to_le_bytes());
+            }
+        };
+        for line in lines {
+            put(line.direction as u32, &line.bounds);
+            put(line.glyphs.len() as u32, &line.bounds);
+            for glyph in &line.glyphs {
+                put(glyph.text.into(), &glyph.bounds);
+            }
+        }
+        PackedLines(bytes)
+    }
+
+    pub(crate) fn unpack(&self) -> Result<Vec<TextLine>, CoreError> {
+        let mut entries = self.0.chunks_exact(36).map(|entry| {
+            let side = |at: usize| {
+                let mut side = [0; 8];
+                side.copy_from_slice(&entry[at..at + 8]);
+                f64::from_le_bytes(side)
+            };
+            let mut number = [0; 4];
+            number.copy_from_slice(&entry[..4]);
+            let (x, y, w, h) = (side(4), side(12), side(20), side(28));
+            (u32::from_le_bytes(number), Bounds { x, y, w, h })
+        });
+        let incomplete = || CoreError::Pdf("the lines of the page are incomplete".to_owned());
+        let mut lines = Vec::new();
+        while let Some((direction, bounds)) = entries.next() {
+            let direction = match direction {
+                0 => Direction::Right,
+                1 => Direction::Down,
+                2 => Direction::Left,
+                _ => Direction::Up,
+            };
+            let (count, _) = entries.next().ok_or_else(incomplete)?;
+            let glyphs = entries.by_ref().take(count as usize);
+            let glyphs: Option<Vec<Glyph>> = glyphs
+                .map(|(letter, bounds)| {
+                    let text = char::from_u32(letter)?;
+                    Some(Glyph { text, bounds })
+                })
+                .collect();
+            let glyphs = glyphs.filter(|glyphs| glyphs.len() == count as usize);
+            lines.push(TextLine {
+                bounds,
+                direction,
+                glyphs: glyphs.ok_or_else(incomplete)?,
+            });
+        }
+        Ok(lines)
+    }
+}
+
 impl TextLine {
     pub fn text(&self) -> String {
         text_of(&self.glyphs)
@@ -264,6 +329,7 @@ fn stretch(lines: &[&TextLine], direction: Direction, band: Bounds) -> Option<St
 }
 
 /// A letter as tall as letters are. Accents, dots and the braces under a formula are lower.
+#[derive(Serialize, Deserialize)]
 pub(crate) struct Letter {
     pub(crate) x: f64,
     pub(crate) y: f64,

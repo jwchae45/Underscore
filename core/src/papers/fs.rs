@@ -11,6 +11,7 @@ pub fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), CoreError> {
 
 /// [`atomic_write`] of a file that no other account of a Unix machine can read at any time.
 pub fn atomic_write_private(path: &Path, bytes: &[u8]) -> Result<(), CoreError> {
+    #[cfg_attr(not(unix), allow(unused_mut))]
     let mut options = File::options();
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);

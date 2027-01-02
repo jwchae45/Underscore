@@ -7,6 +7,7 @@ use crate::error::CoreError;
 use crate::geometry::{Bounds, Frame};
 use crate::identifiers;
 use lopdf::{decode_text_string, Dictionary, Document, LoadOptions, Object, ObjectId};
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
@@ -71,7 +72,7 @@ fn link_kind(name: &[u8]) -> Option<LinkKind> {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Place {
     pub page: i32,
     /// Absent when the document stores only a height, as the ICML style does.
@@ -79,41 +80,41 @@ pub(crate) struct Place {
     pub y: f64,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct CitationLink {
     pub target: Vec<u8>,
     pub page: i32,
     pub bounds: Bounds,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct PlaceLink {
     pub page: i32,
     pub bounds: Bounds,
     pub place: Place,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct WebLink {
     pub page: i32,
     pub bounds: Bounds,
     pub uri: String,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Bookmark {
     pub title: String,
     pub level: i32,
     pub place: Place,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct StoredIds {
     pub arxiv_id: Option<String>,
     pub doi: Option<String>,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Serialize, Deserialize)]
 pub(crate) struct Structure {
     /// Links to bibliography entries, in the order the document stores them.
     pub citations: Vec<CitationLink>,

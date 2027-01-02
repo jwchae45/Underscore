@@ -16,9 +16,9 @@ use crate::find::page_text;
 use crate::geometry::{union_bounds, Bounds};
 use crate::identifiers;
 use crate::openalex::resolver::squashed;
-use crate::pdf::engine::{with_document, with_same_document};
-use crate::pdf::text::{page_text_lines, Glyph, TextLine, TextPages};
-use crate::pdf::unfinished::reading;
+use crate::pdf::apart::{ask, ask_alone};
+use crate::pdf::tasks::{Lines, PageCount, ReadBookmarks, ReadStructure};
+use crate::pdf::text::{Glyph, TextLine, TextPages};
 use crate::references::{self, Author};
 use crate::util::now;
 use entries::Entry;
@@ -212,12 +212,6 @@ impl Extraction<'_> {
     /// What is kept about a paper, read from its PDF now when nothing is or an older reader read it.
     pub async fn view(&self, paper_key: &str) -> Result<ExtractionView, CoreError> {
         let library = self.core.library()?;
-        if let Ok(path) = library
-            .layout
-            .require_held(library.keys.read().await.now(paper_key))
-        {
-            self.core.unfinished().forget(&path)?;
-        }
         let extracting = self
             .core
             .extracting(library.keys.read().await.now(paper_key));
@@ -297,19 +291,18 @@ impl Extraction<'_> {
         let library = self.core.library()?;
         let keys = library.keys.read().await;
         let path = library.layout.require_held(keys.now(paper_key))?;
-        let file = path.clone();
-        let bookmarks = tokio::task::spawn_blocking(move || structure::read_bookmarks(&file))
-            .await
-            .map_err(|e| CoreError::Pdf(format!("the PDF task failed: {e}")))??;
+        let bookmarks = ask_alone(ReadBookmarks { path: path.clone() }).await?;
         let mut out = Vec::with_capacity(bookmarks.len());
         for bookmark in bookmarks {
             let page = bookmark.place.page;
             let lines = match titles::has_label(&bookmark.title) {
                 true => {
-                    with_document(path.clone(), move |document| {
-                        page_text_lines(document, page)
-                    })
-                    .await?
+                    let lines = Lines {
+                        path: path.clone(),
+                        page,
+                        is_next: false,
+                    };
+                    ask(lines).await?.unpack()?
                 }
                 false => Vec::new(),
             };
@@ -458,18 +451,22 @@ pub(crate) async fn seed_if_read(
 /// What is read from a PDF, and the text of each page.
 async fn read_pdf(path: PathBuf) -> Result<(ExtractionOutputs, Vec<String>), CoreError> {
     let failed = |e| CoreError::Pdf(format!("the PDF task failed: {e}"));
-    let file = path.clone();
-    let structure = tokio::task::spawn_blocking(move || reading(&file, || structure::read(&file)));
-    let count = with_document(path.clone(), |document| Ok(document.pages().len())).await?;
-    let mut pages = Vec::new();
-    // One by one, so that a page on the screen is drawn in between.
-    for page in 1..=count {
-        let lines = with_same_document(path.clone(), move |document| {
-            page_text_lines(document, page)
-        });
-        pages.push(lines.await?);
-    }
-    let structure = structure.await.map_err(failed)??;
+    let structure = ask_alone(ReadStructure { path: path.clone() });
+    let pages = async {
+        let count = ask(PageCount { path: path.clone() }).await?;
+        let mut pages = Vec::new();
+        // One by one, so that a page on the screen is drawn in between.
+        for page in 1..=count {
+            let lines = Lines {
+                path: path.clone(),
+                page,
+                is_next: true,
+            };
+            pages.push(ask(lines).await?.unpack()?);
+        }
+        Ok(pages)
+    };
+    let (structure, pages) = tokio::try_join!(structure, pages)?;
     tokio::task::spawn_blocking(move || {
         let outputs = assemble(&TextPages::new(&pages), structure)?;
         Ok((outputs, pages.iter().map(|page| page_text(page)).collect()))

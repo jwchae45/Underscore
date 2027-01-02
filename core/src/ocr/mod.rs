@@ -14,7 +14,7 @@ mod model;
 mod order;
 mod pieces;
 mod resize;
-mod resources;
+pub(crate) mod resources;
 mod scored;
 mod service;
 mod table;

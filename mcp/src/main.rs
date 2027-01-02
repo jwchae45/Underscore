@@ -14,6 +14,7 @@ const LOOKS_AGAIN: Duration = Duration::from_secs(30);
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    underscore_core::pdf::begin();
     let mut arguments = std::env::args().skip(1);
     match arguments.next().as_deref() {
         None => {}
@@ -42,7 +43,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .await?
         .waiting()
         .await?;
-    underscore_core::pdf::unfinished::leave();
     // Not to wait for the page that is being read.
     std::process::exit(0)
 }

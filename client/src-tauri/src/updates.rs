@@ -48,7 +48,6 @@ pub async fn update_fetch(
 pub async fn update_install(app: AppHandle, fetched: State<'_, Fetched>) -> Result<(), ErrorDto> {
     if let Some((update, installer)) = &*fetched.0.lock().await {
         // On Windows the installer ends the app in here.
-        underscore_core::pdf::unfinished::leave();
         update.install(installer).map_err(failed)?;
         app.restart();
     }

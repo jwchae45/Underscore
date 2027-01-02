@@ -75,7 +75,8 @@ pub struct ModelInMemory {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct MemoryUse {
     pub now: u64,
-    /// The most since the program was started.
+    /// The most since the program was started. The most of each of its two processes, which need not
+    /// have been at the same time.
     pub peak: u64,
 }
 
@@ -484,7 +485,7 @@ fn default_limit() -> u64 {
 
 /// All the memory of this machine, `None` where the operating system is not asked.
 #[cfg(target_os = "linux")]
-fn machine_memory() -> Option<u64> {
+pub(crate) fn machine_memory() -> Option<u64> {
     let about = std::fs::read_to_string("/proc/meminfo").ok()?;
     let line = about
         .lines()
@@ -494,7 +495,7 @@ fn machine_memory() -> Option<u64> {
 }
 
 #[cfg(windows)]
-fn machine_memory() -> Option<u64> {
+pub(crate) fn machine_memory() -> Option<u64> {
     use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
     let mut status = MEMORYSTATUSEX {
         dwLength: std::mem::size_of::<MEMORYSTATUSEX>() as u32,
@@ -506,7 +507,7 @@ fn machine_memory() -> Option<u64> {
 }
 
 #[cfg(target_os = "macos")]
-fn machine_memory() -> Option<u64> {
+pub(crate) fn machine_memory() -> Option<u64> {
     let mut all = 0_u64;
     let mut size = std::mem::size_of::<u64>();
     // SAFETY: the name ends with a zero, and the pointer is to a value of the size that is given.
@@ -523,13 +524,23 @@ fn machine_memory() -> Option<u64> {
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
-fn machine_memory() -> Option<u64> {
+pub(crate) fn machine_memory() -> Option<u64> {
     None
 }
 
-#[cfg(target_os = "linux")]
+/// With the program that reads the PDFs.
 fn memory_use() -> Option<MemoryUse> {
-    let status = std::fs::read_to_string("/proc/self/status").ok()?;
+    let own = memory_of(std::process::id())?;
+    let reader = crate::pdf::apart::process().and_then(memory_of);
+    Some(reader.map_or(own, |reader| MemoryUse {
+        now: own.now + reader.now,
+        peak: own.peak + reader.peak,
+    }))
+}
+
+#[cfg(target_os = "linux")]
+fn memory_of(process: u32) -> Option<MemoryUse> {
+    let status = std::fs::read_to_string(format!("/proc/{process}/status")).ok()?;
     let bytes = |name: &str| {
         let line = status.lines().find_map(|line| line.strip_prefix(name))?;
         let kilobytes: u64 = line.split_whitespace().next()?.parse().ok()?;
@@ -542,14 +553,17 @@ fn memory_use() -> Option<MemoryUse> {
 }
 
 #[cfg(windows)]
-fn memory_use() -> Option<MemoryUse> {
+fn memory_of(process: u32) -> Option<MemoryUse> {
     use windows::Win32::System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
-    use windows::Win32::System::Threading::GetCurrentProcess;
+    use windows::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+    // SAFETY: no pointer is given.
+    let handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process) }.ok()?;
+    // SAFETY: nothing else has the handle.
+    let handle = unsafe { windows::core::Owned::new(handle) };
     let mut counters = PROCESS_MEMORY_COUNTERS::default();
     let size = std::mem::size_of::<PROCESS_MEMORY_COUNTERS>() as u32;
-    // SAFETY: the pointer is to a value of the size that is given, and the handle of the own process
-    // is always valid.
-    let is_read = unsafe { K32GetProcessMemoryInfo(GetCurrentProcess(), &mut counters, size) };
+    // SAFETY: the pointer is to a value of the size that is given, and the handle is open.
+    let is_read = unsafe { K32GetProcessMemoryInfo(*handle, &mut counters, size) };
     is_read.as_bool().then_some(MemoryUse {
         now: counters.WorkingSetSize as u64,
         peak: counters.PeakWorkingSetSize as u64,
@@ -557,8 +571,8 @@ fn memory_use() -> Option<MemoryUse> {
 }
 
 #[cfg(target_os = "macos")]
-fn memory_use() -> Option<MemoryUse> {
-    let pid = std::process::id().try_into().ok()?;
+fn memory_of(process: u32) -> Option<MemoryUse> {
+    let pid = process.try_into().ok()?;
     let mut usage = std::mem::MaybeUninit::<libc::rusage_info_v4>::uninit();
     // SAFETY: the pointer is to a value of the version that is asked for, which is filled when there
     // is no error.
@@ -574,6 +588,6 @@ fn memory_use() -> Option<MemoryUse> {
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
-fn memory_use() -> Option<MemoryUse> {
+fn memory_of(process: u32) -> Option<MemoryUse> {
     None
 }

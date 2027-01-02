@@ -2,13 +2,14 @@
 
 use super::{fs, Layout};
 use crate::error::{io_at, CoreError};
-use crate::extraction::{structure, ExtractionView};
+use crate::extraction::ExtractionView;
 use crate::facade::Core;
 use crate::geometry::{PageSize, PAGE_GAP_PT};
 use crate::identifiers::{identifier_from, Identifier};
 use crate::openalex::model::Work;
 use crate::paper_key;
-use crate::pdf::engine;
+use crate::pdf::apart::{self, ask, ask_alone};
+use crate::pdf::tasks::{Check, PageSizes, ReadIds};
 use crate::util::{hex, now, sha256_file};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -155,7 +156,7 @@ async fn digest(file: &Path) -> Result<String, CoreError> {
 
 async fn rename_pdf(from: &Path, to: &Path) -> Result<(), CoreError> {
     let (from, to) = (from.to_owned(), to.to_owned());
-    engine::with_files_closed(move || {
+    apart::with_files_closed(move || {
         std::fs::rename(&from, &to).map_err(|e| io_at(&to, e))?;
         to.parent().map_or(Ok(()), fs::sync_dir)
     })
@@ -165,7 +166,7 @@ async fn rename_pdf(from: &Path, to: &Path) -> Result<(), CoreError> {
 async fn stored_in(file: &Path) -> Result<PaperIdentity, CoreError> {
     let file = file.to_owned();
     // PDFium opens some files whose structure cannot be read; those carry no identifier.
-    let ids = on_disk(move || Ok(structure::read_ids(&file).unwrap_or_default())).await?;
+    let ids = ask_alone(ReadIds { path: file }).await.unwrap_or_default();
     Ok(PaperIdentity {
         doi: ids.doi,
         arxiv_id: ids.arxiv_id,
@@ -175,7 +176,9 @@ async fn stored_in(file: &Path) -> Result<PaperIdentity, CoreError> {
 
 /// The digest of a PDF and what it stores about itself. Fails when its pages cannot be shown.
 async fn examine(source: &Path) -> Result<(String, PaperIdentity), CoreError> {
-    let check = crate::pdf::check(source.to_owned());
+    let check = ask(Check {
+        path: source.to_owned(),
+    });
     let (sha256, (), stored) = tokio::try_join!(digest(source), check, stored_in(source))?;
     Ok((sha256, stored))
 }
@@ -428,6 +431,7 @@ impl Papers<'_> {
         let keys = library.keys.read().await;
         let paper_key = keys.now(paper_key);
         let path = library.layout.require_held(paper_key)?;
+        self.core.unfinished().forget(&path)?;
         // What stays on this computer depends on it, the paper itself does not.
         let _ = self.core.notion().opened(paper_key).await;
         let kept = async {
@@ -436,7 +440,7 @@ impl Papers<'_> {
             let is_current = extraction.is_current(paper_key).await?;
             Ok((is_current, extraction.stored(paper_key).await?))
         };
-        let pages = crate::pdf::page_sizes_of(path);
+        let pages = ask(PageSizes { path });
         let (pages, local, (is_current, extraction)) =
             tokio::try_join!(pages, self.get(paper_key), kept)?;
         Ok(PaperView {
@@ -496,7 +500,7 @@ impl Papers<'_> {
         keys.change(paper_key, work.openalex_id());
         if keeps_own {
             // Nothing refers to the copy any more, so one that stays behind does no harm.
-            let _ = engine::with_files_closed(move || Ok(std::fs::remove_file(from)?)).await;
+            let _ = apart::with_files_closed(move || Ok(std::fs::remove_file(from)?)).await;
         }
         Ok(())
     }

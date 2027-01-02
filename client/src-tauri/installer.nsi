@@ -1,11 +1,8 @@
 ; From the template of Tauri 2.11.4, Apache-2.0 or MIT. What differs stands between lines that begin with ";;".
 Unicode true
 ManifestDPIAware true
-; Add in `dpiAwareness` `PerMonitorV2` to manifest for Windows 10 1607+ (note this should not affect lower versions since they should be able to ignore this and pick up `dpiAware` `true` set by `ManifestDPIAware true`)
-; Currently undocumented on NSIS's website but is in the Docs folder of source tree, see
-; https://github.com/kichik/nsis/blob/5fc0b87b819a9eec006df4967d08e522ddd651c9/Docs/src/attributes.but#L286-L300
-; https://github.com/tauri-apps/tauri/pull/10106
-ManifestDPIAwareness PerMonitorV2
+;; Not `PerMonitorV2`: a page that NSIS makes after the window came to a monitor of another scale
+;; has the letters of one scale and the places of the other.
 
 !if "{{compression}}" == "none"
   SetCompress off

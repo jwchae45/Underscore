@@ -1,7 +1,5 @@
-//! PDFium is bound once per process and every load-and-work sequence runs under one lock on a
-//! blocking thread, because the library is not safe across concurrent documents.
+//! PDFium is bound once per process and every load-and-work sequence runs under one lock, because the library is not safe across concurrent documents.
 
-use super::unfinished::reading;
 use crate::error::{io_at, CoreError};
 use pdfium_render::prelude::*;
 use std::collections::VecDeque;
@@ -50,6 +48,10 @@ impl OpenDocument {
             about.len() == self.size && about.modified().is_ok_and(|at| at == self.modified)
         })
     }
+}
+
+pub(super) fn bundled_dir() -> Option<&'static PathBuf> {
+    BUNDLED_DIR.get()?.as_ref()
 }
 
 pub(crate) fn configure(bundled_dir: Option<PathBuf>) {
@@ -108,97 +110,64 @@ pub(crate) fn load_err(path: &Path, e: PdfiumError) -> CoreError {
     }
 }
 
-pub(crate) async fn with_document<T, F>(path: PathBuf, f: F) -> Result<T, CoreError>
-where
-    T: Send + 'static,
-    F: FnOnce(&PdfDocument<'static>) -> Result<T, CoreError> + Send + 'static,
-{
-    with_open(path, None, true, f).await
+pub(super) fn with_document<T>(
+    path: &Path,
+    f: impl FnOnce(&PdfDocument<'static>) -> Result<T, CoreError>,
+) -> Result<T, CoreError> {
+    with_open(path, None, true, f)
 }
 
 /// For the next part of a reading that began with [`with_document`]. It goes on with the document as
 /// it was opened, without another look at the file, which takes Windows long.
-pub(crate) async fn with_same_document<T, F>(path: PathBuf, f: F) -> Result<T, CoreError>
-where
-    T: Send + 'static,
-    F: FnOnce(&PdfDocument<'static>) -> Result<T, CoreError> + Send + 'static,
-{
-    with_open(path, None, false, f).await
+pub(super) fn with_same_document<T>(
+    path: &Path,
+    f: impl FnOnce(&PdfDocument<'static>) -> Result<T, CoreError>,
+) -> Result<T, CoreError> {
+    with_open(path, None, false, f)
 }
 
 /// For drawing at a scale. PDFium keeps every letter it drew at any scale for as long as the
 /// document is open, so one that was drawn at another scale is opened anew.
-pub(crate) async fn with_document_at<T, F>(path: PathBuf, scale: f64, f: F) -> Result<T, CoreError>
-where
-    T: Send + 'static,
-    F: FnOnce(&PdfDocument<'static>) -> Result<T, CoreError> + Send + 'static,
-{
-    with_open(path, Some(scale), true, f).await
+pub(super) fn with_document_at<T>(
+    path: &Path,
+    scale: f64,
+    f: impl FnOnce(&PdfDocument<'static>) -> Result<T, CoreError>,
+) -> Result<T, CoreError> {
+    with_open(path, Some(scale), true, f)
 }
 
-async fn with_open<T, F>(
-    path: PathBuf,
+fn with_open<T>(
+    path: &Path,
     scale: Option<f64>,
     looks_at_file: bool,
-    f: F,
-) -> Result<T, CoreError>
-where
-    T: Send + 'static,
-    F: FnOnce(&PdfDocument<'static>) -> Result<T, CoreError> + Send + 'static,
-{
-    tokio::task::spawn_blocking(move || {
-        let _guard = PDF_LOCK.lock().unwrap_or_else(|p| p.into_inner());
-        let mut open = OPEN.lock().unwrap_or_else(|p| p.into_inner());
-        if looks_at_file {
-            open.retain(OpenDocument::is_current);
-        }
-        reading(&path.clone(), || {
-            let used = match open.iter().position(|kept| kept.path == path) {
-                Some(at) => open.remove(at),
-                None => None,
-            };
-            let is_other =
-                |kept: &OpenDocument| scale.is_some() && ![None, scale].contains(&kept.scale);
-            let mut used = match used.filter(|kept| !is_other(kept)) {
-                Some(used) => used,
-                None => OpenDocument::read(&path)?,
-            };
-            used.scale = scale.or(used.scale);
-            open.truncate(KEPT - 1);
-            open.push_front(used);
-            f(&open[0].document)
-        })
-    })
-    .await
-    .unwrap_or_else(|e| Err(CoreError::Pdf(format!("the PDF task failed: {e}"))))
+    f: impl FnOnce(&PdfDocument<'static>) -> Result<T, CoreError>,
+) -> Result<T, CoreError> {
+    let _guard = PDF_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+    let mut open = OPEN.lock().unwrap_or_else(|p| p.into_inner());
+    if looks_at_file {
+        open.retain(OpenDocument::is_current);
+    }
+    let used = match open.iter().position(|kept| kept.path == path) {
+        Some(at) => open.remove(at),
+        None => None,
+    };
+    let is_other = |kept: &OpenDocument| scale.is_some() && ![None, scale].contains(&kept.scale);
+    let mut used = match used.filter(|kept| !is_other(kept)) {
+        Some(used) => used,
+        None => OpenDocument::read(path)?,
+    };
+    used.scale = scale.or(used.scale);
+    open.truncate(KEPT - 1);
+    open.push_front(used);
+    f(&open[0].document)
 }
 
-pub(crate) async fn blocking<T, F>(f: F) -> Result<T, CoreError>
-where
-    T: Send + 'static,
-    F: FnOnce(&'static Pdfium) -> Result<T, CoreError> + Send + 'static,
-{
-    tokio::task::spawn_blocking(move || {
-        let pdfium = pdfium()?;
-        let _guard = PDF_LOCK.lock().unwrap_or_else(|p| p.into_inner());
-        f(pdfium)
-    })
-    .await
-    .unwrap_or_else(|e| Err(CoreError::Pdf(format!("the PDF task failed: {e}"))))
-}
-
-/// Runs `f` while PDFium has no file open. Windows neither renames nor deletes an open file.
-pub(crate) async fn with_files_closed<T, F>(f: F) -> Result<T, CoreError>
-where
-    T: Send + 'static,
-    F: FnOnce() -> Result<T, CoreError> + Send + 'static,
-{
-    tokio::task::spawn_blocking(move || {
-        let _guard = PDF_LOCK.lock().unwrap_or_else(|p| p.into_inner());
-        f()
-    })
-    .await
-    .unwrap_or_else(|e| Err(CoreError::Io(e.to_string())))
+pub(crate) fn with_pdfium<T>(
+    f: impl FnOnce(&'static Pdfium) -> Result<T, CoreError>,
+) -> Result<T, CoreError> {
+    let pdfium = pdfium()?;
+    let _guard = PDF_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+    f(pdfium)
 }
 
 pub(crate) fn page_of<'a>(document: &PdfDocument<'a>, page: i32) -> Result<PdfPage<'a>, CoreError> {
