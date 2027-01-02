@@ -278,6 +278,7 @@ pub(crate) struct Machine {
     memory: resources::Memory,
     /// Held while what is known of the models is written.
     about: Mutex<()>,
+    uncounted: Mutex<Vec<about::Uncounted>>,
 }
 
 const CHOICE_FILE: &str = "ocr.json";
@@ -308,6 +309,7 @@ impl Machine {
             translation: Default::default(),
             memory: resources::Memory::new(app_config_dir, stays),
             about: Default::default(),
+            uncounted: Default::default(),
         }
     }
 

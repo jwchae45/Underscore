@@ -5,7 +5,7 @@ use super::chosen::{page_of, Page};
 use super::engine::failed;
 use super::model::{Fetchable, FORMULA_PLACES, FORMULA_TEXT, MEANING, TRANSLATION};
 use super::service::Asked;
-use super::{Machine, OcrModel};
+use super::{behind, return_freed_memory, Machine, OcrModel};
 use crate::apis::Task;
 use crate::error::CoreError;
 use crate::facade::Core;
@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::io::Read;
 use std::path::PathBuf;
-use std::sync::PoisonError;
+use std::sync::{Arc, MutexGuard, PoisonError};
 use std::time::Duration;
 use tokenizers::{EncodeOptions, Tokenizer};
 
@@ -24,6 +24,8 @@ const TIMES: &str = "model-times.json";
 const TOKENS: &[u8] = include_bytes!("../../assets/tokens.json.z");
 /// One use can be a single letter, which says little of the speed.
 const USES: usize = 10;
+/// The tokenizer takes a third of a second to open, so it counts several uses at once.
+const GATHERING: Duration = Duration::from_secs(10);
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ModelAbout {
@@ -54,11 +56,18 @@ pub struct ModelTime {
     pub tokens_per_second: Option<f64>,
 }
 
-/// The text of one use, and how long the model took for it from the request to the end.
+/// How much text one use had, and how long the model took for it from the request to the end.
 #[derive(Serialize, Deserialize)]
 struct Use {
-    text: String,
+    tokens: usize,
     ms: f64,
+}
+
+/// A use whose text is still to be counted, which is kept nowhere else.
+pub(super) struct Uncounted {
+    timed: Timed,
+    text: String,
+    time: Duration,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -70,7 +79,7 @@ struct KeptTime {
     model: String,
     ttft_ms: Option<f64>,
     latency_ms: Option<f64>,
-    /// The last ones. Their tokens are counted when somebody asks, not while a model works.
+    /// The last ones, the newest first.
     #[serde(default)]
     uses: VecDeque<Use>,
 }
@@ -191,43 +200,72 @@ impl Machine {
         }
     }
 
-    pub(super) fn took(&self, timed: Timed, latency: Duration, text: String, time: Duration) {
-        self.keep_time(timed, |kept| {
-            kept.latency_ms = Some(in_ms(latency));
-            kept.add(text, time);
-        });
+    pub(super) fn took(
+        self: &Arc<Self>,
+        timed: Timed,
+        latency: Duration,
+        text: String,
+        time: Duration,
+    ) {
+        self.keep_time(timed.clone(), |kept| kept.latency_ms = Some(in_ms(latency)));
+        self.wrote(timed, text, time);
     }
 
     pub(super) fn began_after(&self, timed: Timed, ttft: Duration) {
         self.keep_time(timed, |kept| kept.ttft_ms = Some(in_ms(ttft)));
     }
 
-    pub(super) fn wrote(&self, timed: Timed, text: String, time: Duration) {
-        self.keep_time(timed, |kept| kept.add(text, time));
+    pub(super) fn wrote(self: &Arc<Self>, timed: Timed, text: String, time: Duration) {
+        let mut uncounted = self.uncounted();
+        uncounted.push(Uncounted { timed, text, time });
+        if uncounted.len() == 1 {
+            let machine = self.clone();
+            std::thread::spawn(move || {
+                behind::step_back();
+                std::thread::sleep(GATHERING);
+                machine.count()
+            });
+        }
+    }
+
+    fn uncounted(&self) -> MutexGuard<'_, Vec<Uncounted>> {
+        let uncounted = self.uncounted.lock();
+        uncounted.unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn count(&self) -> Result<(), CoreError> {
+        let uncounted = std::mem::take(&mut *self.uncounted());
+        if uncounted.is_empty() {
+            return Ok(());
+        }
+        let tokens = tokenizer()?;
+        for Uncounted { timed, text, time } in uncounted {
+            // Some models write a space between all parts of a formula.
+            let text = match timed.task {
+                Task::Formulas => text.split_whitespace().collect(),
+                _ => text,
+            };
+            let options = EncodeOptions::no_specials();
+            let parts = tokens.encode(text.as_str(), &options).wait();
+            let parts = parts.map_err(failed)?;
+            let tokens = parts.iter().map(|part| part.ids().len()).sum();
+            let ms = in_ms(time);
+            self.keep_time(timed, |kept| {
+                kept.uses.truncate(USES - 1);
+                kept.uses.push_front(Use { tokens, ms });
+            });
+        }
+        drop(tokens);
+        return_freed_memory();
+        Ok(())
     }
 }
 
 impl KeptTime {
-    fn add(&mut self, text: String, time: Duration) {
-        self.uses.truncate(USES - 1);
-        let ms = in_ms(time);
-        self.uses.push_front(Use { text, ms });
-    }
-
-    fn tokens_per_second(&self, tokens: &Tokenizer) -> Option<f64> {
-        let options = EncodeOptions::no_specials();
-        let count = |one: &Use| {
-            // Some models write a space between all parts of a formula.
-            let text = match self.task {
-                Task::Formulas => one.text.split_whitespace().collect(),
-                _ => one.text.clone(),
-            };
-            let encoded = tokens.encode(text.as_str(), &options).wait().ok()?;
-            Some(encoded.iter().map(|part| part.ids().len()).sum::<usize>())
-        };
-        let all: usize = self.uses.iter().filter_map(count).sum();
+    fn tokens_per_second(&self) -> Option<f64> {
+        let tokens: usize = self.uses.iter().map(|one| one.tokens).sum();
         let ms: f64 = self.uses.iter().map(|one| one.ms).sum();
-        (all > 0 && ms > 0.0).then(|| all as f64 * 1000.0 / ms)
+        (tokens > 0 && ms > 0.0).then(|| tokens as f64 * 1000.0 / ms)
     }
 }
 
@@ -296,17 +334,8 @@ impl Core {
         let here = machine.known_models()?;
         let apis = self.apis().kept().await?;
         let pages: BTreeMap<String, Page> = machine.read_about(PAGES);
-        let times: Vec<KeptTime> = machine.read_about(TIMES);
-        let counted = tokio::task::spawn_blocking(move || {
-            let tokens = tokenizer()?;
-            let paces: Vec<_> = times
-                .iter()
-                .map(|time| time.tokens_per_second(&tokens))
-                .collect();
-            Ok::<_, CoreError>(times.into_iter().zip(paces).collect::<Vec<_>>())
-        });
-        let times = counted.await.map_err(failed)??;
-        let view = |(time, tokens_per_second): (KeptTime, Option<f64>)| {
+        let view = |time: KeptTime| {
+            let tokens_per_second = time.tokens_per_second();
             let mut of_apis = apis.iter();
             let api = of_apis.find(|api| api.id == time.key && api.model_name() == time.model);
             let mut here = here.iter();
@@ -324,6 +353,10 @@ impl Core {
                 tokens_per_second,
             })
         };
+        let counting = machine.clone();
+        let counted = tokio::task::spawn_blocking(move || counting.count());
+        counted.await.map_err(failed)??;
+        let times: Vec<KeptTime> = machine.read_about(TIMES);
         Ok(times.into_iter().filter_map(view).collect())
     }
 }
