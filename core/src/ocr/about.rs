@@ -54,6 +54,8 @@ pub struct ModelTime {
     /// Of the text it wrote, or read for the search by meaning, when it was measured, else over its
     /// last uses. Counted with one tokenizer for all models.
     pub tokens_per_second: Option<f64>,
+    /// Whether that was measured, with the GPU that scans are read with now.
+    pub is_measured: bool,
 }
 
 /// How much text one use had, and how long the model took for it from the request to the end.
@@ -292,11 +294,13 @@ impl Machine {
 
 impl KeptTime {
     /// With the GPU that scans are read with now.
-    fn tokens_per_second(&self, gpu: Option<&Gpu>) -> Option<f64> {
+    fn measured_on(&self, gpu: Option<&Gpu>) -> Option<&Measured> {
         let measured = self.measured.as_ref();
-        let measured =
-            measured.filter(|one| self.task != Task::Scans || one.gpu.as_ref() == gpu);
-        let uses: Vec<&Use> = match measured {
+        measured.filter(|one| self.task != Task::Scans || one.gpu.as_ref() == gpu)
+    }
+
+    fn tokens_per_second(&self, gpu: Option<&Gpu>) -> Option<f64> {
+        let uses: Vec<&Use> = match self.measured_on(gpu) {
             Some(one) => vec![&one.of],
             None => self.uses.iter().collect(),
         };
@@ -388,6 +392,7 @@ impl Core {
         let gpu = self.ocr().choice()?.gpu;
         let view = |time: KeptTime| {
             let tokens_per_second = time.tokens_per_second(gpu.as_ref());
+            let is_measured = time.measured_on(gpu.as_ref()).is_some();
             let mut of_apis = apis.iter();
             let api = of_apis.find(|api| api.id == time.key && api.model_name() == time.model);
             let mut here = here.iter();
@@ -403,6 +408,7 @@ impl Core {
                 ttft_ms: time.ttft_ms,
                 latency_ms: time.latency_ms,
                 tokens_per_second,
+                is_measured,
             })
         };
         let times: Vec<KeptTime> = machine.read_about(TIMES);

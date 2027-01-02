@@ -419,7 +419,7 @@ impl Ocr<'_> {
         }
     }
 
-    /// The GPUs that can read. Asking loads the library for them, so it is for a user who wants one.
+    /// The GPUs that can read, the one to be offered first. Asking loads the library for them, so it is for a user who wants one.
     pub async fn gpus(&self) -> Result<Vec<Gpu>, CoreError> {
         let folders = self.core.ocr_machine().folders.clone();
         tokio::task::spawn_blocking(move || gpu::all(&folders))

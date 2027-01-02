@@ -4,11 +4,11 @@ import { Failure } from "@/components/failure"
 import * as api from "@/lib/api"
 import type { LocalModel } from "@/lib/types"
 import { useAppStore } from "@/stores/app-store"
-import { FetchedModel } from "./fetched-models"
+import { FetchedModel, type Measures } from "./fetched-models"
 import { useFetching } from "./use-fetching"
 
 /** The one that the app was made with. Others are added in the settings. */
-export function TranslationModel() {
+export function TranslationModel({ isMeasured }: Measures) {
   const { t } = useTranslation()
   const refreshModel = useAppStore((s) => s.refreshTranslationModel)
   const [model, setModel] = useState<LocalModel | null>(null)
@@ -31,6 +31,7 @@ export function TranslationModel() {
           name={t("setup.translation")}
           about={t("setup.about.translation")}
           model={model}
+          measures={isMeasured && "translation"}
           onFetch={() => void run(fetch)}
           onRemove={() => void run(() => api.modelRemove("translation", false))}
           onStop={() => void run(api.translationStopFetching)}

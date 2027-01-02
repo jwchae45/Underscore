@@ -220,7 +220,8 @@ export const modelsAbout = () => call<Record<T.ModelId, T.ModelAbout>>("models_a
 /** Reads the licences that are not known yet from the repositories. */
 export const askLicenses = () => call<Record<T.ModelId, T.ModelAbout>>("ask_licenses")
 export const modelTimes = () => call<T.ModelTime[]>("model_times")
-export const speedMeasure = (task: T.Task, tell: (model: T.ModelId) => void) => call<void>("speed_measure", { task, told: new Channel(tell) })
+/** All models of a task that are here without `only`. */
+export const speedMeasure = (task: T.Task, only: T.ModelId | null, tell: (model: T.ModelId) => void) => call<void>("speed_measure", { task, only, told: new Channel(tell) })
 export const speedStop = (task: T.Task) => call<void>("speed_stop", { task })
 
 

@@ -199,7 +199,6 @@
     "fetchAgain": "Download the formula model again",
     "formulas": "Formulas",
     "gpu": "GPU acceleration",
-    "noGpu": "No GPU available.",
     "stop": "Cancel download"
   },
   "ingest": {

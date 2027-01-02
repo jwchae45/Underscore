@@ -880,12 +880,17 @@ pub async fn model_times(state: State<'_, AppState>) -> Cmd<Vec<ModelTime>> {
 
 /// Tells the name of each model before it is measured.
 #[tauri::command(rename_all = "snake_case")]
-pub async fn speed_measure(state: State<'_, AppState>, task: Task, told: Channel<String>) -> Cmd<()> {
+pub async fn speed_measure(
+    state: State<'_, AppState>,
+    task: Task,
+    only: Option<String>,
+    told: Channel<String>,
+) -> Cmd<()> {
     let tell = |model: &str| {
         // The page that asked is gone.
         let _ = told.send(model.to_owned());
     };
-    Ok(state.core.speed().measure(task, tell).await?)
+    Ok(state.core.speed().measure(task, only.as_deref(), tell).await?)
 }
 
 #[tauri::command(rename_all = "snake_case")]

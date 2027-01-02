@@ -50,7 +50,7 @@ interface Section {
 const GROUPS: Section[][] = [
   [
     { id: "general", icon: Settings2, isEager: true },
-    { id: "performance", icon: Gauge, isEager: true },
+    { id: "performance", icon: Gauge },
     { id: "shortcuts", icon: Keyboard, isEager: true },
   ],
   [

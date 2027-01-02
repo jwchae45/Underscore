@@ -651,6 +651,8 @@ export interface ModelTime {
   latency_ms: number | null
   /** Of the text that was written, or read for the search by meaning, counted alike for all models. Null until it was measured or used. */
   tokens_per_second: number | null
+  /** Whether that was measured, and not taken from its uses. */
+  is_measured: boolean
 }
 export interface KeyStatus { configured: boolean; fault: string | null }
 export type ExportMode = "flatten" | "ocg"

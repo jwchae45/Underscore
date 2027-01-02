@@ -193,7 +193,6 @@
     "fetchAgain": "수식 모델 다시 다운로드",
     "formulas": "수식 인식",
     "gpu": "GPU 가속",
-    "noGpu": "사용할 수 있는 GPU 가 없습니다.",
     "stop": "다운로드 취소"
   },
   "ingest": {

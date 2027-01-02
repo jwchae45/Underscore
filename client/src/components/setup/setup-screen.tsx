@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next"
 import { Failure } from "@/components/failure"
 import { draftOf, storeDraft, type DraftProps } from "@/components/settings/settings-draft"
 import { InvertField, ThemeField, ZoomField } from "@/components/settings/sections/interface-fields"
+import { GpuField } from "@/components/settings/sections/gpu-field"
 import { PaletteField } from "@/components/settings/sections/palette-field"
 import { FormulaModel, MeaningModel } from "@/components/settings/sections/fetched-models"
 import { NotionPart } from "@/components/settings/sections/notion-part"
@@ -116,13 +117,17 @@ export function SetupScreen({ from }: { from: SetupStep }) {
 
 function Models() {
   const { t } = useTranslation()
+  const [device, setDevice] = useState<string | null>(null)
+  const [error, setError] = useState<unknown>(null)
   return (
     <div className="space-y-3">
-      <TranslationModel />
-      <FormulaModel />
-      <MeaningModel />
+      <TranslationModel isMeasured />
+      <FormulaModel isMeasured />
+      <MeaningModel isMeasured />
       <Part title={t("setup.scans")}>
-        <TaskModels task="scans" isLocalOnly />
+        <TaskModels task="scans" isLocalOnly device={device} />
+        <GpuField onError={setError} onDevice={setDevice} isCheckbox />
+        {error !== null && <Failure error={error} className="text-body" />}
       </Part>
     </div>
   )

@@ -34,7 +34,8 @@ fn metadata(device: &HardwareDevice<'_>, name: &CStr) -> Option<String> {
     }
 }
 
-/// The GPUs of this machine. Loads the library for them and does no work on them.
+/// The GPUs of this machine, first those that are built into its processor, which no other program
+/// needs for long work. Loads the library for them and does no work on them.
 pub(super) fn all(folders: &Folders) -> Result<Vec<Gpu>, CoreError> {
     let environment = environment(folders)?;
     {
@@ -50,16 +51,23 @@ pub(super) fn all(folders: &Folders) -> Result<Vec<Gpu>, CoreError> {
     let gpus = environment.devices().filter_map(|device| {
         let hardware = device.hardware_device();
         let is_gpu = hardware.ty() == DeviceType::GPU && device.ep().is_ok_and(|ep| ep == PROVIDER);
-        is_gpu.then(|| Gpu {
-            name: metadata(&hardware, c"Description")
-                .unwrap_or_else(|| format!("GPU {:04x}", hardware.id())),
-            index: metadata(&hardware, c"DxgiHighPerformanceIndex").and_then(|i| i.parse().ok()),
+        is_gpu.then(|| {
+            let gpu = Gpu {
+                name: metadata(&hardware, c"Description")
+                    .unwrap_or_else(|| format!("GPU {:04x}", hardware.id())),
+                index: metadata(&hardware, c"DxgiHighPerformanceIndex")
+                    .and_then(|i| i.parse().ok()),
+            };
+            let is_built_in = metadata(&hardware, c"Discrete").as_deref() == Some("0");
+            (!is_built_in, gpu)
         })
     });
-    let gpus: Vec<Gpu> = gpus.collect();
+    let mut gpus: Vec<(bool, Gpu)> = gpus.collect();
+    gpus.sort_by_key(|(is_apart, _)| *is_apart);
     let is_only = gpus.len() == 1;
     Ok(gpus
         .into_iter()
+        .map(|(_, gpu)| gpu)
         .filter(|gpu| is_only || gpu.index.is_some())
         .collect())
 }

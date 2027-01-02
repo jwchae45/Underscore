@@ -91,17 +91,24 @@ impl Core {
 }
 
 impl Speed<'_> {
-    /// Measures the models of a task that are on this machine, one after the other, and tells the
-    /// name of each as in [`Core::models_about`] before it. What the user asks of any model goes
+    /// Measures the models of a task that are on this machine, one after the other, or `only` that
+    /// one, and tells the name of each as in [`Core::models_about`] before it. What the user asks of any model goes
     /// first, and the one that was being measured begins anew. [`Core::model_times`] has the
     /// results. Returns when all are measured, or when [`Self::stop`] ended it.
-    pub async fn measure(&self, task: Task, tell: impl Fn(&str)) -> Result<(), CoreError> {
+    pub async fn measure(
+        &self,
+        task: Task,
+        only: Option<&str>,
+        tell: impl Fn(&str),
+    ) -> Result<(), CoreError> {
         let measuring = &self.core.ocr_machine().measuring;
         let stop = Arc::new(Notify::new());
         measuring.stops().insert(task, stop.clone());
         let all = async {
             let _alone = measuring.alone.lock().await;
-            for model in self.models(task)? {
+            let mut models = self.models(task)?;
+            models.retain(|model| only.is_none_or(|only| only == model.timed.key()));
+            for model in models {
                 tell(model.timed.key());
                 self.measure_one(model).await?;
             }
