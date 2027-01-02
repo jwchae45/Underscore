@@ -63,7 +63,7 @@ impl Store {
 }
 
 /// Recorded in `PRAGMA user_version`, which a new file reports as 0.
-const SCHEMA_VERSION: i64 = 26;
+const SCHEMA_VERSION: i64 = 27;
 const SCHEMA: &str = include_str!("schema.sql");
 
 fn options(store_file: &Path) -> SqliteConnectOptions {
@@ -282,6 +282,13 @@ async fn from_25_to_26(tx: &mut Transaction<'_, Sqlite>) -> Result<(), CoreError
     Ok(())
 }
 
+async fn from_26_to_27(tx: &mut Transaction<'_, Sqlite>) -> Result<(), CoreError> {
+    sqlx::query("ALTER TABLE ocr_pages ADD COLUMN is_instead INTEGER NOT NULL DEFAULT 0")
+        .execute(&mut **tx)
+        .await?;
+    Ok(())
+}
+
 async fn from_23_to_24(tx: &mut Transaction<'_, Sqlite>) -> Result<(), CoreError> {
     sqlx::query("ALTER TABLE text_boxes ADD COLUMN is_formula INTEGER NOT NULL DEFAULT 0")
         .execute(&mut **tx)
@@ -384,7 +391,10 @@ async fn apply_schema(pool: &SqlitePool) -> Result<(), CoreError> {
         if found < 25 {
             from_24_to_25(&mut tx).await?;
         }
-        from_25_to_26(&mut tx).await?;
+        if found < 26 {
+            from_25_to_26(&mut tx).await?;
+        }
+        from_26_to_27(&mut tx).await?;
         set_version(&mut tx).await?;
         return Ok(tx.commit().await?);
     }

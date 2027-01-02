@@ -4,7 +4,7 @@ use super::apart::{answer, Answer, Task};
 use super::engine::{self, page_of, pdf_err};
 use super::render::{self, Drawn};
 use super::text::{self, Letter, PackedLines};
-use crate::error::CoreError;
+use crate::error::{io_at, CoreError};
 use crate::export::WriteCopy;
 use crate::extraction::structure::{self, Bookmark, StoredIds, Structure};
 use crate::geometry::{Bounds, PageSize};
@@ -50,6 +50,7 @@ tasks!(
     DrawShades,
     Lines,
     Letters,
+    UnknownLetters,
     ReadStructure,
     ReadBookmarks,
     ReadIds,
@@ -324,6 +325,26 @@ impl Task for Letters {
         engine::with_document(&self.path, |document| {
             text::page_letters(document, self.page)
         })
+    }
+
+    fn paper(&self) -> Option<&Path> {
+        Some(&self.path)
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+pub(crate) struct UnknownLetters {
+    pub path: PathBuf,
+    /// `None` for all.
+    pub page: Option<i32>,
+}
+
+impl Task for UnknownLetters {
+    type Answer = (u32, u32);
+
+    fn run(self) -> Result<(u32, u32), CoreError> {
+        let pdf = std::fs::read(&self.path).map_err(|e| io_at(&self.path, e))?;
+        engine::with_pdfium(|pdfium| Ok(text::unknown_letters(pdfium, &pdf, self.page)))
     }
 
     fn paper(&self) -> Option<&Path> {

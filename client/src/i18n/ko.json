@@ -88,7 +88,6 @@
     "inText": "본문 검색 결과 {{count}}편",
     "unread": "{{count}}편 색인 중",
     "places": "{{count}}곳",
-    "lastOpened": "최근 열람",
     "newTag": "새 태그",
     "renameTag": "태그 이름 변경",
     "deleteTag": "모든 논문에서 삭제",
@@ -261,6 +260,7 @@
     "zoomLevel": "배율",
     "fitWidth": "너비에 맞춤",
     "invert": "논문 색상 반전",
+    "garbled": "이 PDF 의 글자가 깨져 있습니다.",
     "scanProgress": "OCR 실행 중 {{read}}/{{all}}페이지"
   },
   "tools": {
@@ -479,6 +479,8 @@
     "noteHere": "노트 추가",
     "copyTitle": "제목 복사",
     "readAgain": "{{model}} 로 OCR 다시 실행",
+    "readInstead": "OCR 로 다시 읽기",
+    "takePrinted": "PDF 글자로 되돌리기",
     "closeOthers": "다른 탭 닫기",
     "openProject": "열기",
     "showOnRight": "나란히 보기",
@@ -633,6 +635,7 @@
     "yellow": "노랑",
     "green": "초록",
     "blue": "파랑",
+    "purple": "보라",
     "anyColor": "다른 색상"
   },
   "models": {

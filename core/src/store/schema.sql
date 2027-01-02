@@ -171,17 +171,21 @@ CREATE TABLE texts (
   pages TEXT NOT NULL
 );
 
--- What was read from the pictures of pages that have no letters in their PDF.
+-- What was read from the pictures of pages that have no letters in their PDF, or whose letters the
+-- user does not want.
 CREATE TABLE ocr_pages (
   -- As in `texts`.
   file TEXT NOT NULL,
   page INTEGER NOT NULL,
+  -- Empty for a page with letters that is still to be read.
   model TEXT NOT NULL,
   -- A JSON list of the lines in the order of reading: the corners in points, clockwise from where
   -- the text begins, and each letter with where it begins and ends in the line, from 0 to 1, and
   -- how sure the model was of it. Then the words that the correction reads in another way.
   lines TEXT NOT NULL,
   read_at TEXT NOT NULL,
+  -- Whether it stands for letters that the PDF has.
+  is_instead INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (file, page)
 );
 

@@ -36,10 +36,7 @@ type Edits = Map<String, Value>;
 
 impl PaperIdentity {
     fn fields(&self) -> Result<Edits, CoreError> {
-        let mut fields: Edits = serde_json::from_value(serde_json::to_value(self)?)?;
-        // The title the user writes is the name of the project.
-        fields.remove("title");
-        Ok(fields)
+        Ok(serde_json::from_value(serde_json::to_value(self)?)?)
     }
 
     /// The fields in which another one differs.
@@ -54,11 +51,7 @@ impl PaperIdentity {
     fn with(&self, edits: &Edits) -> Result<PaperIdentity, CoreError> {
         let mut fields = self.fields()?;
         fields.extend(edits.clone());
-        let edited: PaperIdentity = serde_json::from_value(Value::Object(fields))?;
-        Ok(PaperIdentity {
-            title: self.title.clone(),
-            ..edited
-        })
+        Ok(serde_json::from_value(Value::Object(fields))?)
     }
 
     /// What the paper can be looked up by.
@@ -453,7 +446,7 @@ impl Papers<'_> {
         })
     }
 
-    /// Makes a paper known by what the user wrote, except for its title.
+    /// Makes a paper known by what the user wrote.
     pub(crate) async fn edit(
         &self,
         paper_key: &str,

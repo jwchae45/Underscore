@@ -37,6 +37,8 @@ export function TabBar({ project }: { project: Project }) {
   ]
   const reader = useReader()
   const isScan = useReaderStore((s) => s.scanned.length > 0)
+  const isInstead = useReaderStore((s) => s.scanned.some((page) => page.is_instead))
+  const hasLetters = useReaderStore((s) => s.paper !== null && s.scanned.length < s.paper.pages.length)
   useEffect(() => {
     if (isScan) void refreshOcrModels().catch(() => {})
   }, [isScan, refreshOcrModels])
@@ -100,7 +102,7 @@ export function TabBar({ project }: { project: Project }) {
 
   const nameOf = (tab: ProjectTab) => tabName(project, tab)
 
-  /** An empty name gives a cited paper its own title back. */
+  /** An empty name gives a paper its own title back. */
   async function rename(tab: ProjectTab, name: string) {
     if (isMain(tab)) return renameProject(project.id, name)
     setTabs(await api.projectRenameTab(project.id, tab.id, name))
@@ -140,7 +142,7 @@ export function TabBar({ project }: { project: Project }) {
     return [
       { kind: "action", label: t("common.rename"), icon: Pencil, run: () => setRenamingId(tab.id) },
       ...(isMain(tab) ? [{ kind: "action", label: t("home.edit.open"), icon: FilePen, run: () => setEdited(project) } as const] : []),
-      ...(!isMain(tab) && tab.name !== null && tab.title !== null
+      ...(tab.title !== null && nameOf(tab) !== tab.title
         ? [{ kind: "action", label: t("menu.originalTitle"), icon: Undo2, run: () => rename(tab, "") } as const]
         : []),
       ...(!isMain(tab) ? [{ kind: "action", label: t("reader.closeTab"), icon: X, run: () => close([tab]) } as const] : []),
@@ -159,6 +161,12 @@ export function TabBar({ project }: { project: Project }) {
             icon: ScanText,
             run: () => reader.getState().readScanAgain(model),
           }))
+        : []),
+      ...(hasLetters && isFocused(tab)
+        ? [{ kind: "action", label: t("menu.readInstead"), icon: ScanText, run: () => reader.getState().readInstead() } as const]
+        : []),
+      ...(isInstead && isFocused(tab)
+        ? [{ kind: "action", label: t("menu.takePrinted"), icon: Undo2, run: () => reader.getState().takePrinted() } as const]
         : []),
       { kind: "action", label: t("menu.closeOthers"), isDisabled: others.length === 0, run: () => close(others) },
       SEPARATOR,

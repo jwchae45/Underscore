@@ -142,8 +142,14 @@ export const ocrAdd = (choice: T.ModelChoice) => call<void>("ocr_add", { ...choi
 export const ocrFetch = (model: T.OcrModel) => call<void>("ocr_fetch", { model })
 export const ocrStopFetching = (model: T.OcrModel) => call<void>("ocr_stop_fetching", { model })
 export const ocrRemove = (model: T.OcrModel) => call<void>("ocr_remove", { model })
-/** The pages of a paper that have no letters in the PDF. */
+/** The pages of a paper that are read from their pictures. */
 export const ocrPages = (paper_key: string) => call<T.ScannedPage[]>("ocr_pages", { paper_key })
+/** Has a paper that has letters read from its pictures in the background. */
+export const ocrReadInstead = (paper_key: string) => call<void>("ocr_read_instead", { paper_key })
+/** Takes the letters of the PDF again, and forgets what was read in their place. */
+export const ocrTakePrinted = (paper_key: string) => call<void>("ocr_take_printed", { paper_key })
+/** Whether the letters of a paper can be seen but not copied. Only looked into when it is so on this page. */
+export const pdfIsGarbled = (paper_key: string, page: number) => call<boolean>("pdf_is_garbled", { paper_key, page })
 /** From then on the words of the page come out of `pdfTextLines` and the search. */
 export const ocrRead = (paper_key: string, page: number, model: T.OcrModel | null) =>
   call<void>("ocr_read", { paper_key, page, model })

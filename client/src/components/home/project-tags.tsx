@@ -102,8 +102,8 @@ export function ProjectTags({ project, chosen, onFilter, attempt, className }: P
             ids.length === 0 && "-ml-1.5",
           )}
           sections={[
-            tags.map((tag) => ({ label: tag.name, isChosen: ids.includes(tag.id), keepsOpen: true, run: () => toggle(tag) })),
             [{ label: t("home.newTag"), icon: Plus, run: () => setNaming("new") }],
+            tags.map((tag) => ({ label: tag.name, isChosen: ids.includes(tag.id), keepsOpen: true, run: () => toggle(tag) })),
           ]}
         >
           <Plus className="size-4" />

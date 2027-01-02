@@ -289,7 +289,7 @@ impl Background<'_> {
                         Ok(())
                     }
                     Reading::Meanings => self.core.meanings().read(paper_key, page).await,
-                    Reading::Formulas => self.read_formulas(paper_key, page).await,
+                    Reading::Formulas => self.read_formulas(paper_key, page, &|| tell(None)).await,
                 }
             });
             let read = read.await;
@@ -365,7 +365,15 @@ impl Background<'_> {
         self.core.ocr().read(paper_key, page, None).await
     }
 
-    async fn read_formulas(&self, paper_key: &str, page: i32) -> Result<(), CoreError> {
-        self.core.formulas().read_page_in_background(paper_key, page).await
+    async fn read_formulas(
+        &self,
+        paper_key: &str,
+        page: i32,
+        tell: &impl Fn(),
+    ) -> Result<(), CoreError> {
+        let formulas = self.core.formulas();
+        formulas
+            .read_page_in_background(paper_key, page, tell)
+            .await
     }
 }

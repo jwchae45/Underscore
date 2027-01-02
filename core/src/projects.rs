@@ -58,6 +58,8 @@ pub struct Project {
     pub root_paper_key: String,
     /// What the user called it, else the title of its root paper.
     pub name: String,
+    /// Of the root paper, when that is known.
+    pub title: Option<String>,
     /// Those of the root paper.
     pub authors: Vec<String>,
     pub year: Option<i32>,
@@ -102,6 +104,7 @@ fn project_from(row: &SqliteRow) -> Result<Project, CoreError> {
         id: row.try_get("id")?,
         root_paper_key: row.try_get("root_paper_key")?,
         name: row.try_get("shown_name")?,
+        title: row.try_get("identity_title")?,
         authors: serde_json::from_str(row.try_get("identity_authors")?)?,
         year: row.try_get("identity_year")?,
         venue_short: venue.as_deref().and_then(short_name),
@@ -144,7 +147,7 @@ fn tab_from(row: &SqliteRow) -> Result<ProjectTab, CoreError> {
     })
 }
 
-const PROJECTS: &str = "SELECT p.id, p.root_paper_key, COALESCE(p.name, l.identity_title, p.root_paper_key) AS shown_name, \
+const PROJECTS: &str = "SELECT p.id, p.root_paper_key, COALESCE(p.name, l.identity_title, p.root_paper_key) AS shown_name, l.identity_title, \
      COALESCE(l.identity_authors, '[]') AS identity_authors, l.identity_year, l.identity_venue, p.status, p.opened_at, p.created_at, p.updated_at, \
      (SELECT json_group_array(id) FROM (SELECT g.id FROM project_tags o JOIN tags g ON g.id = o.tag_id \
      WHERE o.project_id = p.id ORDER BY g.created_at, g.rowid)) AS tag_ids, \
@@ -340,16 +343,12 @@ impl Projects<'_> {
         Ok(())
     }
 
+    /// A blank name gives it the title of its paper back.
     pub async fn rename(&self, id: &str, name: &str) -> Result<(), CoreError> {
-        let trimmed = name.trim();
-        if trimmed.is_empty() {
-            return Err(CoreError::InvalidInput(
-                "A project name cannot be blank.".to_owned(),
-            ));
-        }
+        let name = Some(name.trim()).filter(|name| !name.is_empty());
         let library = self.core.library()?;
         sqlx::query("UPDATE projects SET name = ?, updated_at = ? WHERE id = ?")
-            .bind(trimmed)
+            .bind(name)
             .bind(now())
             .bind(id)
             .execute(library.store.pool())

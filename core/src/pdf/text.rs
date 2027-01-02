@@ -366,6 +366,37 @@ pub(crate) fn page_letters(
     Ok(letters)
 }
 
+/// Of how many letters the PDF does not say which they are, so that they can be seen but not
+/// copied, and how many there are. On one page, or on all.
+pub(crate) fn unknown_letters(pdfium: &Pdfium, pdf: &[u8], page: Option<i32>) -> (u32, u32) {
+    let bindings = pdfium.bindings();
+    let (mut unknown, mut all) = (0, 0);
+    // The crate has no name for this question. Each takes a null of the one before, and then there
+    // are no letters.
+    unsafe {
+        let document = bindings.FPDF_LoadMemDocument64(pdf, None);
+        let pages = match page {
+            Some(page) => page - 1..page,
+            None => 0..bindings.FPDF_GetPageCount(document),
+        };
+        for page in pages {
+            let page = bindings.FPDF_LoadPage(document, page);
+            let text = bindings.FPDFText_LoadPage(page);
+            for at in 0..bindings.FPDFText_CountChars(text) {
+                // PDFium puts blanks between words itself.
+                if bindings.FPDFText_IsGenerated(text, at) != 1 {
+                    all += 1;
+                    unknown += u32::from(bindings.FPDFText_HasUnicodeMapError(text, at) == 1);
+                }
+            }
+            bindings.FPDFText_ClosePage(text);
+            bindings.FPDF_ClosePage(page);
+        }
+        bindings.FPDF_CloseDocument(document);
+    }
+    (unknown, all)
+}
+
 /// The lines of all pages of a document.
 pub(crate) struct TextPages<'a>(&'a [Vec<TextLine>]);
 

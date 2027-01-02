@@ -227,6 +227,10 @@ interface ReaderState extends OpenTab {
   storeDrafts: () => Promise<void>
   /** Reads all pages without letters again, with a model on this computer or with null for the API that is chosen. */
   readScanAgain: (model: OcrModel | null) => Promise<void>
+  /** Has a paper that has letters read from its pictures in the background. */
+  readInstead: () => Promise<void>
+  /** Takes the letters of the PDF again wherever it has some. */
+  takePrinted: () => Promise<void>
   /** Lets the corrected words of an area count, or of the whole paper, or those the model read. */
   correctScan: (place: PageArea | null, isCorrected: boolean) => Promise<void>
   /** Shows what was read in the background when it is of this paper. */
@@ -512,6 +516,22 @@ function createReaderStore(): ReaderStore {
       })
     }
 
+    async function changeLetters(change: (paperKey: string) => Promise<void>) {
+      const paperKey = get().paper?.paper_key
+      if (!paperKey) return
+      // What an earlier reading would still write is not wanted any more.
+      latestScan++
+      set({ scanError: null })
+      try {
+        await change(paperKey)
+        await showScan(paperKey)
+      } catch (scanError) {
+        if (isOpen(paperKey)) set({ scanError })
+      }
+    }
+
+    const askedFormulas = new Map<number, number>()
+
     async function showFormulas(paperKey: string) {
       const kept = await api.formulaPages(paperKey)
       // What was shown in the meantime is newer.
@@ -593,6 +613,9 @@ function createReaderStore(): ReaderStore {
         }
       },
 
+      readInstead: () => changeLetters(api.ocrReadInstead),
+      takePrinted: () => changeLetters(api.ocrTakePrinted),
+
       correctScan: async (place, isCorrected) => {
         const { paper } = get()
         if (!paper) return
@@ -606,8 +629,11 @@ function createReaderStore(): ReaderStore {
         if (kind === "meanings" || !isOpen(paper_key)) return
         if (error) return set(kind === "scan" ? { scanError: error } : { formulaError: error })
         if (kind === "scan") return showScan(paper_key, page)
+        // Told of each formula, so that one answer can be overtaken by the next.
+        const asked = (askedFormulas.get(page) ?? 0) + 1
+        askedFormulas.set(page, asked)
         const found = await api.formulaFind(paper_key, page)
-        if (isOpen(paper_key)) set((s) => ({ formulas: new Map(s.formulas).set(page, found) }))
+        if (isOpen(paper_key) && askedFormulas.get(page) === asked) set((s) => ({ formulas: new Map(s.formulas).set(page, found) }))
       },
 
       // The core serves its callers in turn, and the reading in the background asks for one formula at a time.

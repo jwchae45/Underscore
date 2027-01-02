@@ -15,6 +15,7 @@ import { useStorageStore } from "@/stores/storage-store"
 import * as api from "@/lib/api"
 import type { Project, ProjectStatus, Tag } from "@/lib/types"
 import { authorLine, localTime, sinceThen } from "@/lib/format"
+import type { ProjectOrder } from "@/lib/prefs"
 import { cn } from "@/lib/utils"
 import { ProjectTags } from "./project-tags"
 
@@ -22,12 +23,16 @@ export const STATUSES: ProjectStatus[] = ["planned", "reading", "done"]
 
 /** The controls above the list and every row of it stand in the same columns with the same margins. */
 export const LINE = "flex items-center gap-4 px-5 lg:gap-6"
-export const COLUMNS = { tag: "w-36 shrink-0 lg:w-52", order: "w-34 shrink-0 lg:w-40", status: "w-24 shrink-0" }
+export const COLUMNS = { tag: "w-36 shrink-0 lg:w-52", venue: "w-24 shrink-0 lg:w-32", order: "w-34 shrink-0 lg:w-40", status: "w-24 shrink-0" }
 
 /** What a row asks of the list. */
 export type RowActions = {
   filter: (tagId: string) => void
   select: (id: string, how: SelectHow) => void
+  /** A plain click, which is the `nth` of a row of quick ones. */
+  press: (id: string, nth: number) => void
+  /** A double click. */
+  pressTwice: (open: () => void) => void
   edit: (project: Project) => void
   remove: (project: Project) => unknown
   /** All that a menu on the row of a project is about. */
@@ -37,6 +42,8 @@ export type RowActions = {
 interface Props {
   project: Project
   chosenTags: string[]
+  /** What the list is sorted by, which the row shows. */
+  order: ProjectOrder
   isSelected: boolean
   /** The same for as long as the list is there, so that a row is only rendered again when something of it changes. */
   actions: RowActions
@@ -51,8 +58,8 @@ export type SelectHow = "only" | "toggle" | "range"
 const isOnRow = ({ target, currentTarget }: SyntheticEvent) =>
   target instanceof Element && currentTarget.contains(target) && !target.closest("button, input, label")
 
-export const ProjectRow = memo(function ProjectRow({ project, chosenTags, isSelected, actions, index, measure }: Props) {
-  const { t, i18n } = useTranslation()
+export const ProjectRow = memo(function ProjectRow({ project, chosenTags, order, isSelected, actions, index, measure }: Props) {
+  const { t } = useTranslation()
   const openProject = useAppStore((s) => s.openProject)
   const reader = useReader()
   const refreshProjects = useAppStore((s) => s.refreshProjects)
@@ -91,9 +98,6 @@ export const ProjectRow = memo(function ProjectRow({ project, chosenTags, isSele
     await refreshProjects()
   }
 
-  // Making a project opens it.
-  const lastOpened = project.opened_at ?? project.created_at
-
   const subtitle = (
     <div className="mt-0.5 flex gap-1 text-label text-muted-foreground">
       <span className="truncate">{authorLine(project.authors)}</span>
@@ -110,14 +114,19 @@ export const ProjectRow = memo(function ProjectRow({ project, chosenTags, isSele
       tabIndex={0}
       aria-selected={isSelected}
       className="select-none border-b py-3 outline-none last:border-b-0 hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring aria-selected:bg-accent"
-      onClick={(e) => isOnRow(e) && onSelect(e.shiftKey ? "range" : e.ctrlKey || e.metaKey ? "toggle" : "only")}
+      onClick={(e) => {
+        if (!isOnRow(e)) return
+        if (e.shiftKey) onSelect("range")
+        else if (e.ctrlKey || e.metaKey) onSelect("toggle")
+        else actions.press(project.id, e.detail)
+      }}
       // Also the first press of a double click brings it.
       onFocus={(e) => {
         if (e.target !== e.currentTarget) return
         // What fails here fails in the opening too, which says why.
         void api.projectPrepare(project.id, reader.getState().scale * devicePixelRatio).catch(() => {})
       }}
-      onDoubleClick={(e) => isOnRow(e) && void attempt(() => openProject(project.id))}
+      onDoubleClick={(e) => isOnRow(e) && actions.pressTwice(() => void attempt(() => openProject(project.id)))}
       onKeyDown={(e) => {
         if (e.target !== e.currentTarget) return
         if (e.key === "Enter") void attempt(() => openProject(project.id))
@@ -169,13 +178,12 @@ export const ProjectRow = memo(function ProjectRow({ project, chosenTags, isSele
           {subtitle}
         </div>
         <Traces project={project} />
-        <time
-          dateTime={lastOpened}
-          title={`${t("home.lastOpened")}: ${localTime(lastOpened)}`}
-          className={cn(COLUMNS.order, "truncate text-label text-muted-foreground")}
-        >
-          {sinceThen(lastOpened, i18n.language)}
-        </time>
+        <div title={project.venue ?? undefined} className={cn(COLUMNS.venue, "truncate text-label text-muted-foreground")}>
+          {project.venue_short ?? project.venue}
+        </div>
+        <div className={cn(COLUMNS.order, "truncate text-label text-muted-foreground")}>
+          <SortedBy project={project} order={order} />
+        </div>
         <div className={COLUMNS.status}>
           <Dropdown
             label={t("home.status")}
@@ -190,6 +198,20 @@ export const ProjectRow = memo(function ProjectRow({ project, chosenTags, isSele
     </div>
   )
 })
+
+/** What gives a project its place in the list. The title is there already. */
+function SortedBy({ project, order }: { project: Project; order: ProjectOrder }) {
+  const { t, i18n } = useTranslation()
+  if (order === "name") return null
+  if (order === "year") return project.year
+  // Making a project opens it.
+  const at = order === "added" ? project.created_at : (project.opened_at ?? project.created_at)
+  return (
+    <time dateTime={at} title={`${t(`home.orders.${order}`)}: ${localTime(at)}`}>
+      {sinceThen(at, i18n.language)}
+    </time>
+  )
+}
 
 /** How many marks the paper of a project has. */
 function Traces({ project }: { project: Project }) {

@@ -568,6 +568,25 @@ pub async fn ocr_pages(state: State<'_, AppState>, paper_key: String) -> Cmd<Vec
 }
 
 #[tauri::command(rename_all = "snake_case")]
+pub async fn ocr_read_instead(state: State<'_, AppState>, paper_key: String) -> Cmd<()> {
+    Ok(state.core.ocr().read_instead(&paper_key).await?)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn ocr_take_printed(state: State<'_, AppState>, paper_key: String) -> Cmd<()> {
+    Ok(state.core.ocr().take_printed(&paper_key).await?)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn pdf_is_garbled(
+    state: State<'_, AppState>,
+    paper_key: String,
+    page: i32,
+) -> Cmd<bool> {
+    Ok(state.core.pdf().is_garbled(&paper_key, page).await?)
+}
+
+#[tauri::command(rename_all = "snake_case")]
 pub async fn ocr_read(
     state: State<'_, AppState>,
     paper_key: String,
@@ -1660,6 +1679,9 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         ocr_stop_fetching,
         ocr_remove,
         ocr_pages,
+        ocr_read_instead,
+        ocr_take_printed,
+        pdf_is_garbled,
         ocr_read,
         ocr_corrections,
         ocr_correct,

@@ -11,6 +11,7 @@ import { useAppStore, useSettings } from "@/stores/app-store"
 import { PaneProvider, usePaneStore, useReaderStore, type Pane, type Place } from "@/stores/reader-store"
 import { DropPlaces } from "./drop-places"
 import { FindBar } from "./find-bar"
+import { GarbledNotice } from "./garbled-notice"
 import { PdfViewer } from "./pdf-viewer"
 import { ScanProgress } from "./scan-progress"
 
@@ -132,6 +133,7 @@ function Paper({ project, tab }: { project: Project; tab: ProjectTab | undefined
             invert={isPaperInverted(settings)}
           />
           <ScanProgress />
+          <GarbledNotice />
         </>
       ) : loadError === null ? (
         <div className="flex h-full items-center justify-center gap-2 text-body text-muted-foreground">

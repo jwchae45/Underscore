@@ -43,6 +43,7 @@ export function useLongList<List extends HTMLElement>({ scroller, count, keyOf, 
   })
   const shown = rows.getVirtualItems()
   const paddingTop = shown.length > 0 ? shown[0].start - above : 0
-  const paddingBottom = shown.length > 0 ? rows.getTotalSize() - (shown[shown.length - 1].end - above) : 0
+  // The room of all before there is one, as a scroller that is as high as its rows would have no height and get none.
+  const paddingBottom = rows.getTotalSize() - (shown.length > 0 ? shown[shown.length - 1].end - above : 0)
   return { list, indexes: shown.map(({ index }) => index), measure: rows.measureElement, style: { paddingTop, paddingBottom } }
 }

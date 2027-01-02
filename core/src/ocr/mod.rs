@@ -229,13 +229,16 @@ pub struct Presence {
     pub bytes: u64,
 }
 
-/// A page without letters in its PDF.
+/// A page that is read from its picture, as it has no letters in its PDF or the user does not want
+/// those.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ScannedPage {
     pub page: i32,
     /// What it was read with last, `None` when nothing has read it. The name of a model the app was
     /// made with, the repository of another, or a model of an API with the service before it.
     pub model: Option<String>,
+    /// Whether the PDF has letters for it too.
+    pub is_instead: bool,
 }
 
 /// Words that the correction reads in another way than the model.
@@ -501,32 +504,82 @@ impl Ocr<'_> {
         }
     }
 
-    /// The pages of a held paper that have no letters in the PDF.
+    /// Has all pages of a held paper read from their pictures, also those with letters. Until a page
+    /// is read its letters stay.
+    pub async fn read_instead(&self, paper_key: &str) -> Result<(), CoreError> {
+        let file = self.core.find().file_of(paper_key).await?;
+        let texts = self.core.find().pages(paper_key).await?;
+        let mut tx = self.core.library()?.store.begin().await?;
+        let pages = (1i64..).zip(&texts);
+        for (page, _) in pages.filter(|(_, text)| !text.trim().is_empty()) {
+            sqlx::query(
+                "INSERT OR IGNORE INTO ocr_pages (file, page, model, lines, read_at, is_instead) \
+                 VALUES (?, ?, '', '[]', ?, 1)",
+            )
+            .bind(&file)
+            .bind(page)
+            .bind(now())
+            .execute(&mut *tx)
+            .await?;
+        }
+        // Its first page may have a title to search for now.
+        sqlx::query("UPDATE local_papers SET is_searched = 0 WHERE paper_key = ?")
+            .bind(paper_key)
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        self.core.background_queue().again(paper_key);
+        Ok(())
+    }
+
+    /// Takes the letters of the PDF again wherever it has some, and forgets what was read there.
+    pub async fn take_printed(&self, paper_key: &str) -> Result<(), CoreError> {
+        let file = self.core.find().file_of(paper_key).await?;
+        let mut tx = self.core.library()?.store.begin().await?;
+        for statement in [
+            "DELETE FROM ocr_pages WHERE file = ? AND is_instead",
+            "DELETE FROM texts WHERE file = ?",
+            "DELETE FROM meanings WHERE file = ?",
+        ] {
+            sqlx::query(statement).bind(&file).execute(&mut *tx).await?;
+        }
+        tx.commit().await?;
+        self.core.find().renew(&file);
+        self.core.background_queue().again(paper_key);
+        Ok(())
+    }
+
+    /// The pages of a held paper that are read from their pictures.
     pub async fn pages(&self, paper_key: &str) -> Result<Vec<ScannedPage>, CoreError> {
         let file = self.core.find().file_of(paper_key).await?;
         let texts = self.core.find().pages(paper_key).await?;
-        let read: Vec<(i32, String)> =
-            sqlx::query_as("SELECT page, model FROM ocr_pages WHERE file = ?")
+        let read: Vec<(i32, String, bool)> =
+            sqlx::query_as("SELECT page, model, is_instead FROM ocr_pages WHERE file = ?")
                 .bind(&file)
                 .fetch_all(self.core.library()?.store.pool())
                 .await?;
-        let mut pages: BTreeMap<i32, Option<String>> = (1..)
+        let mut pages: BTreeMap<i32, (Option<String>, bool)> = (1..)
             .zip(&texts)
             .filter(|(_, text)| text.trim().is_empty())
-            .map(|(page, _)| (page, None))
+            .map(|(page, _)| (page, (None, false)))
             .collect();
-        for (page, name) in read {
+        for (page, name, is_instead) in read {
             let is_known = name.contains('/') || OcrModel::ALL.iter().any(|m| m.as_str() == name);
-            pages.insert(page, is_known.then_some(name));
+            pages.insert(page, (is_known.then_some(name), is_instead));
         }
         let pages = pages.into_iter();
         Ok(pages
-            .map(|(page, model)| ScannedPage { page, model })
+            .map(|(page, (model, is_instead))| ScannedPage {
+                page,
+                model,
+                is_instead,
+            })
             .collect())
     }
 
     /// Reads a page of a held paper, instead of what another model read of it before. From then on its words
-    /// are where the letters of a PDF are. Fails with `InvalidInput` for a page that has letters.
+    /// are where the letters of a PDF are. Fails with `InvalidInput` for a page that has
+    /// letters, unless [`Self::read_instead`] was asked for.
     /// Without a model the one that is chosen reads it, which can be that of an API.
     pub async fn read(
         &self,
@@ -551,7 +604,9 @@ impl Ocr<'_> {
         };
         let is_corrected = service.is_none() && model.is_corrected();
         machine.require(Fetchable::Print(model))?;
-        if has_letters(&self.core.pdf().printed(paper_key, page).await?) {
+        let pages = self.pages(paper_key).await?;
+        let is_instead = pages.iter().any(|read| read.page == page && read.is_instead);
+        if !is_instead && has_letters(&self.core.pdf().printed(paper_key, page).await?) {
             return Err(CoreError::InvalidInput(format!(
                 "page {page} has letters of its own"
             )));
@@ -613,7 +668,7 @@ impl Ocr<'_> {
             )
         });
         let lines: Vec<ReadLine> = lines.collect();
-        self.keep(paper_key, page, &by, &lines).await?;
+        self.keep(paper_key, page, &by, &lines, is_instead).await?;
         if !self.is_left(paper_key, &by, is_corrected).await? {
             self.unload(|_| true).await?;
         }
@@ -666,19 +721,28 @@ impl Ocr<'_> {
         page: i32,
         by: &str,
         lines: &[ReadLine],
+        is_instead: bool,
     ) -> Result<(), CoreError> {
         let file = self.core.find().file_of(paper_key).await?;
         let mut tx = self.core.library()?.store.begin().await?;
-        sqlx::query(
-            "INSERT OR REPLACE INTO ocr_pages (file, page, model, lines, read_at) VALUES (?, ?, ?, ?, ?)",
+        let kept = sqlx::query(
+            "INSERT INTO ocr_pages (file, page, model, lines, read_at) SELECT ?1, ?2, ?3, ?4, ?5 \
+             WHERE NOT ?6 OR EXISTS (SELECT 1 FROM ocr_pages WHERE file = ?1 AND page = ?2) \
+             ON CONFLICT (file, page) DO UPDATE \
+             SET model = excluded.model, lines = excluded.lines, read_at = excluded.read_at",
         )
         .bind(&file)
         .bind(page)
         .bind(by)
         .bind(serde_json::to_string(lines)?)
         .bind(now())
+        .bind(is_instead)
         .execute(&mut *tx)
         .await?;
+        // The letters of the PDF were taken again while it was read.
+        if kept.rows_affected() == 0 {
+            return Ok(());
+        }
         put_into_text(&mut tx, &file, &[(page, lines)]).await?;
         tx.commit().await?;
         self.core.find().renew(&file);
@@ -780,14 +844,15 @@ impl Ocr<'_> {
         Ok(())
     }
 
-    /// What was read of a page, empty when nothing has read it.
+    /// What was read of a page, `None` when nothing has read it.
     pub(crate) async fn lines(
         &self,
         paper_key: &str,
         page: i32,
-    ) -> Result<Vec<TextLine>, CoreError> {
+    ) -> Result<Option<Vec<TextLine>>, CoreError> {
         let kept = self.kept(paper_key, page).await?;
-        Ok(kept.map_or(Vec::new(), |(_, lines)| text_lines(&lines)))
+        let read = kept.filter(|(model, _)| !model.is_empty());
+        Ok(read.map(|(_, lines)| text_lines(&lines)))
     }
 }
 
@@ -858,17 +923,14 @@ async fn put_into_text(
     Ok(())
 }
 
-/// Puts what was read of a file into those of its pages that have no letters.
+/// Puts what was read of a file in place of what its PDF has.
 pub(crate) async fn fill_in(
     connection: &mut sqlx::SqliteConnection,
     file: &str,
     pages: &mut [String],
 ) -> Result<(), CoreError> {
-    if pages.iter().all(|page| !page.trim().is_empty()) {
-        return Ok(());
-    }
     let read: Vec<(i64, String)> =
-        sqlx::query_as("SELECT page, lines FROM ocr_pages WHERE file = ?")
+        sqlx::query_as("SELECT page, lines FROM ocr_pages WHERE file = ? AND model <> ''")
             .bind(file)
             .fetch_all(connection)
             .await?;
@@ -876,7 +938,7 @@ pub(crate) async fn fill_in(
         let page = usize::try_from(page - 1)
             .ok()
             .and_then(|at| pages.get_mut(at));
-        if let Some(page) = page.filter(|page| page.trim().is_empty()) {
+        if let Some(page) = page {
             *page = page_text(&text_lines(&serde_json::from_str::<Vec<ReadLine>>(&lines)?));
         }
     }

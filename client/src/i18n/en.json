@@ -91,7 +91,6 @@
     "unread_other": "Indexing {{count}} papers",
     "places_one": "{{count}} match",
     "places_other": "{{count}} matches",
-    "lastOpened": "Last opened",
     "newTag": "New tag",
     "renameTag": "Rename tag",
     "deleteTag": "Delete from all papers",
@@ -272,6 +271,7 @@
     "zoomLevel": "Zoom",
     "fitWidth": "Fit to width",
     "invert": "Invert paper colors",
+    "garbled": "The text of this PDF is garbled.",
     "scanProgress": "Running OCR, {{read}}/{{all}} pages"
   },
   "tools": {
@@ -491,6 +491,8 @@
     "noteHere": "Add note",
     "copyTitle": "Copy title",
     "readAgain": "Run OCR again with {{model}}",
+    "readInstead": "Read again with OCR",
+    "takePrinted": "Restore the PDF text",
     "closeOthers": "Close other tabs",
     "openProject": "Open",
     "showOnRight": "Open side by side",
@@ -651,6 +653,7 @@
     "yellow": "Yellow",
     "green": "Green",
     "blue": "Blue",
+    "purple": "Purple",
     "anyColor": "Other color"
   },
   "models": {

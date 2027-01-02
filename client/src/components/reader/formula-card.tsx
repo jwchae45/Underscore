@@ -82,7 +82,7 @@ export function FormulaCard({ asked: { page, area }, metrics, scale, scroller, o
           <div className="thin-scroll overflow-x-auto py-2 text-center">
             <Formula latex={latex} isDisplay undrawn={<p className="text-muted-foreground">{t("formula.undrawn")}</p>} />
           </div>
-          <code className="thin-scroll block max-h-28 overflow-y-auto rounded-md bg-muted px-3 py-2 font-code text-label break-all">{latex}</code>
+          <code className="block rounded-md bg-muted px-3 py-2 font-code text-label break-all">{latex}</code>
         </>
       )}
     </BesideArea>

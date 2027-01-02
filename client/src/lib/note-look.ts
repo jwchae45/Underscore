@@ -4,12 +4,16 @@ export const TEXT_BOX = "origin-top-left whitespace-pre-wrap break-keep break-wo
 /** A formula of its own, as wide as it is. */
 export const FORMULA_BOX = "origin-top-left w-max p-[2px] font-sans leading-[1.35] [&_.katex-display]:m-0!"
 
-/** Beside black, from the text colors of the PDF viewer of Chromium: `TEXT_AND_SIGNATURE_COLORS` in its `constants.ts`. */
+/**
+ * Beside black, from the text colors of the PDF viewer of Chromium: `TEXT_AND_SIGNATURE_COLORS` in its `constants.ts`.
+ * It has no purple, which is that of Google's palette.
+ */
 export const TEXT_COLORS = [
   { color: "#e94235", labelKey: "textboxes.red" },
   { color: "#fbbc04", labelKey: "textboxes.yellow" },
   { color: "#34a853", labelKey: "textboxes.green" },
   { color: "#4285f4", labelKey: "textboxes.blue" },
+  { color: "#a142f4", labelKey: "textboxes.purple" },
 ]
 
 /** What a note looks like on the page and in an exported PDF. */

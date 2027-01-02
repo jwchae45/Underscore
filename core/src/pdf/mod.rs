@@ -25,7 +25,7 @@ use render::Drawn;
 pub use render::RenderedImage;
 use tasks::{
     DrawPage, DrawRegion, DrawShades, Letters, Lines, OcrSize, PageCount, PageSizes, PictureSize,
-    RegionSize,
+    RegionSize, UnknownLetters,
 };
 pub use text::{Glyph, TextLine};
 
@@ -301,13 +301,37 @@ impl Pdf<'_> {
         ask_into(task, memory).await
     }
 
-    /// The lines of a page. Those of a page without letters are what was read from its picture.
+    /// The lines of a page. Those of a page without letters, or whose letters the user does not
+    /// want, are what was read from its picture.
     pub async fn text_lines(&self, paper_key: &str, page: i32) -> Result<Vec<TextLine>, CoreError> {
-        let printed = self.printed(paper_key, page).await?;
-        match text::has_letters(&printed) {
-            true => Ok(printed),
-            false => self.core.ocr().lines(paper_key, page).await,
+        if let Some(read) = self.core.ocr().lines(paper_key, page).await? {
+            return Ok(read);
         }
+        let printed = self.printed(paper_key, page).await?;
+        Ok(match text::has_letters(&printed) {
+            true => printed,
+            false => Vec::new(),
+        })
+    }
+
+    /// Whether the letters of a paper can be seen but not copied, as the PDF does not say of most
+    /// which they are. Only looked into when it is so on this page, and not for a page that is read
+    /// from its picture.
+    pub async fn is_garbled(&self, paper_key: &str, page: i32) -> Result<bool, CoreError> {
+        let pages = self.core.ocr().pages(paper_key).await?;
+        if pages.iter().any(|read| read.page == page) {
+            return Ok(false);
+        }
+        let (path, _stays) = self.held_path(paper_key).await?;
+        // A page of plots can be so in a paper that is not.
+        for page in [Some(page), None] {
+            let path = path.clone();
+            let (unknown, all) = ask(UnknownLetters { path, page }).await?;
+            if unknown * 2 <= all {
+                return Ok(false);
+            }
+        }
+        Ok(true)
     }
 
     /// A page as it is read by OCR, and how many pixels a point has in it.

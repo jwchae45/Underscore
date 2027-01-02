@@ -219,7 +219,7 @@ pub enum Status {
 pub struct ProjectChange {
     /// The id of the project, as get_library gives it. Default: the project used last.
     project: Option<String>,
-    /// The name of the project, which is also the title of its main paper.
+    /// The name of the project, shown in place of the title of its main paper. Empty for that title.
     name: Option<String>,
     status: Option<Status>,
     /// The names of all tags the project is to have, in place of the old ones. A tag that does not
@@ -940,8 +940,10 @@ impl Server {
         let core = open(true).await?;
         let project = project_of(&core, change.project).await?;
         let projects = core.projects();
-        let is_edited = change.name.is_some()
-            || change.authors.is_some()
+        if let Some(name) = change.name {
+            projects.rename(&project.id, &name).await.map_err(explain)?;
+        }
+        let is_edited = change.authors.is_some()
             || change.year.is_some()
             || change.venue.is_some()
             || change.doi.is_some()
@@ -949,7 +951,7 @@ impl Server {
         if is_edited {
             let old = projects.details(&project.id).await.map_err(explain)?;
             let details = ProjectDetails {
-                title: change.name.unwrap_or(old.title),
+                title: old.title,
                 authors: change.authors.unwrap_or(old.authors),
                 year: change.year.or(old.year),
                 venue: change.venue.or(old.venue),

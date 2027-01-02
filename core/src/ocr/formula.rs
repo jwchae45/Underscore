@@ -399,22 +399,24 @@ impl Formulas<'_> {
             return Ok(latex);
         }
         let read = self
-            .read_areas(paper_key, &file, page, vec![area], Asked::ByUser)
+            .read_areas(paper_key, &file, page, vec![area], Asked::ByUser, &|| {})
             .await?;
         Ok(read.into_iter().next().unwrap_or_default())
     }
 
-    /// Reads the formulas of a page that were not read yet, and gives way to the user.
+    /// Reads the formulas of a page that were not read yet, and gives way to the user. Tells when
+    /// one more is kept.
     pub(crate) async fn read_page_in_background(
         &self,
         paper_key: &str,
         page: i32,
+        tell: &impl Fn(),
     ) -> Result<(), CoreError> {
         let on_page = self.search(paper_key, page, Asked::ByBackground).await?;
         let file = self.core.find().file_of(paper_key).await?;
         let unread = on_page.into_iter().filter(|formula| formula.latex.is_none());
         let areas = unread.map(|formula| formula.bounds).collect();
-        self.read_areas(paper_key, &file, page, areas, Asked::ByBackground)
+        self.read_areas(paper_key, &file, page, areas, Asked::ByBackground, tell)
             .await?;
         Ok(())
     }
@@ -428,6 +430,7 @@ impl Formulas<'_> {
         page: i32,
         areas: Vec<Bounds>,
         asked: Asked,
+        tell: &impl Fn(),
     ) -> Result<Vec<String>, CoreError> {
         if let Some(service) = self.core.asked(Task::Formulas).await? {
             return self
@@ -476,6 +479,7 @@ impl Formulas<'_> {
             let mut all = Vec::new();
             while let Some((area, latex)) = told.recv().await {
                 self.keep(file, page, area, &latex).await?;
+                tell();
                 all.push(latex);
             }
             Ok(all)

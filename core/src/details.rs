@@ -1,4 +1,4 @@
-//! What a project and its root paper are called and known by, as the user can edit it.
+//! What the root paper of a project is known by, as the user can edit it.
 
 use crate::error::CoreError;
 use crate::identifiers::{arxiv_id_from, doi_from, work_id_from};
@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProjectDetails {
-    /// The name of the project. The rest is what the root paper is known by.
+    /// What the project is called while the paper has none.
     pub title: String,
     pub authors: Vec<String>,
     pub year: Option<i32>,
@@ -48,7 +48,7 @@ impl ProjectDetails {
         Ok(PaperIdentity {
             doi: doi.transpose()?,
             arxiv_id: arxiv_id.transpose()?,
-            title: None,
+            title: Some(self.title.trim().to_owned()),
             authors: authors
                 .filter(|name| !name.is_empty())
                 .map(str::to_owned)
@@ -70,7 +70,7 @@ impl Projects<'_> {
         let paper = self.core.papers().require(&key).await?;
         let openalex_id = paper_key::is_work_id(&key).then_some(key);
         Ok(ProjectDetails::new(
-            project.name,
+            project.title.unwrap_or(project.name),
             paper.identity,
             openalex_id,
         ))
@@ -81,20 +81,19 @@ impl Projects<'_> {
     /// without one it stays the work it is. Fails when a value cannot be one or
     /// when the library has a paper of that work already.
     pub async fn edit(&self, id: &str, details: &ProjectDetails) -> Result<Project, CoreError> {
-        let key = self.require(id).await?.root_paper_key;
-        let title = details.title.trim();
-        if title.is_empty() {
+        let project = self.require(id).await?;
+        let key = project.root_paper_key;
+        if details.title.trim().is_empty() {
             return Err(CoreError::BlankTitle);
         }
-        let identity = details.identity()?;
+        let mut identity = details.identity()?;
+        if project.title.is_none() && identity.title.as_ref() == Some(&project.name) {
+            identity.title = None;
+        }
         let papers = self.core.papers();
         match self.other_work(&key, details).await? {
             Some(work) => papers.promote(&key, &work, Some(&identity)).await?,
             None => papers.edit(&key, &identity).await?,
-        }
-        // A name that is the title anyway goes on following it.
-        if self.require(id).await?.name != title {
-            self.rename(id, title).await?;
         }
         self.require(id).await
     }
@@ -136,7 +135,11 @@ impl Projects<'_> {
         };
         Ok(work.map(|work| {
             let identity = PaperIdentity::from(&work);
-            let title = identity.title.clone().unwrap_or(project.name);
+            let title = identity
+                .title
+                .clone()
+                .or(project.title)
+                .unwrap_or(project.name);
             ProjectDetails::new(title, identity, Some(work.openalex_id().to_owned()))
         }))
     }

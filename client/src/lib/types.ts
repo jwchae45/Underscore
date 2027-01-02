@@ -59,6 +59,7 @@ export interface Project {
   id: string
   root_paper_key: string
   name: string
+  title: string | null
   authors: string[]
   year: number | null
   venue: string | null
@@ -72,7 +73,7 @@ export interface Project {
   created_at: string
   updated_at: string
 }
-/** `title` is the name of the project, the rest is of its root paper. */
+/** Of the root paper. */
 export interface ProjectDetails {
   title: string
   authors: string[]
@@ -680,7 +681,8 @@ export interface Gpu { name: string; index: number | null }
 export interface OcrChoice { model: OcrModel; gpu: Gpu | null }
 /** A page without letters in its PDF, and what it was read with last. */
 /** `model` names what has read it, here or through an API. Null while it is not read. */
-export interface ScannedPage { page: number; model: string | null }
+/** `is_instead` when the PDF has letters for the page too. */
+export interface ScannedPage { page: number; model: string | null; is_instead: boolean }
 /** Words of a scanned page that the correction reads in another way than the model. */
 export interface CorrectedWords { bounds: Bounds; read: string; corrected: string; applies: boolean }
 export interface PageArea { page: number; area: Bounds }

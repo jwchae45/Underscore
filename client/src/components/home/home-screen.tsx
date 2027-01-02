@@ -45,10 +45,10 @@ function compare(order: ProjectOrder, isAscending: boolean, a: Project, b: Proje
   }
 }
 
-/** Whether every typed word is in the title, an author, the year or the venue. */
+/** Whether every typed word is in the name, the title, an author, the year or the venue. */
 function matches(project: Project, typed: string): boolean {
-  const { name, authors, year, venue, venue_short } = project
-  const text = [name, ...authors, ...authors.map(personName), year, venue, venue_short].join(" ").toLocaleLowerCase()
+  const { name, title, authors, year, venue, venue_short } = project
+  const text = [name, title, ...authors, ...authors.map(personName), year, venue, venue_short].join(" ").toLocaleLowerCase()
   return typed.toLocaleLowerCase().split(/\s+/).every((word) => text.includes(word))
 }
 
@@ -87,6 +87,13 @@ export function HomeScreen() {
   }
 
   const [scroller, setScroller] = useState<HTMLElement | null>(null)
+  const [barWidth, setBarWidth] = useState(0)
+  useEffect(() => {
+    if (!scroller) return
+    const observer = new ResizeObserver(() => setBarWidth(scroller.offsetWidth - scroller.clientWidth))
+    observer.observe(scroller)
+    return () => observer.disconnect()
+  }, [scroller])
   const search = useLibrarySearch(question ? "" : typed.trim())
   // The papers found by their text stand below, so the list has nothing to say about that there are none.
   const isNarrowed = chosen.length > 0 || status !== null
@@ -113,6 +120,13 @@ export function HomeScreen() {
     const ids = selected.map((project) => project.id)
     if (how !== "toggle") setSelectedIds([id])
     else setSelectedIds(ids.includes(id) ? ids.filter((other) => other !== id) : [...ids, id])
+  }
+
+  /** Whether the click that began the last row of them met several selected papers. */
+  const wasPicking = useRef(false)
+  function press(id: string, nth: number) {
+    if (nth === 1) wasPicking.current = selected.length > 1
+    select(id, nth === 1 && wasPicking.current ? "toggle" : "only")
   }
 
   async function remove(doomed: Project[]) {
@@ -163,20 +177,16 @@ export function HomeScreen() {
   const actions = useSteady<RowActions>({
     filter: toggle,
     select,
+    press,
+    pressTwice: (open) => !wasPicking.current && open(),
     edit: setEdited,
     remove: (project) => remove(together(project)),
     together,
   })
 
   return (
-    <div
-      ref={setScroller}
-      // The room of the scrollbar on both sides, or the right margin would be the wider one.
-      className="thin-scroll h-full overflow-y-auto bg-background px-6 py-8"
-      style={{ scrollbarGutter: "stable both-edges" }}
-      onClick={clearOutside}
-    >
-      <div onClick={clearOutside} className="mx-auto flex w-full max-w-7xl flex-col gap-6">
+    <div className="h-full bg-background px-6 py-8" onClick={clearOutside}>
+      <div onClick={clearOutside} className="mx-auto flex h-full w-full max-w-7xl flex-col gap-6">
         <header className="flex items-center gap-2">
           <h1 className="flex-1 text-display">Underscore</h1>
           {selected.length > 0 && (
@@ -219,139 +229,147 @@ export function HomeScreen() {
         </header>
 
         {error !== null && <Failure error={error} />}
-        <div className="overflow-hidden rounded-xl border">
-          <div className={cn(LINE, "border-b bg-muted/40 py-1.5 last:border-b-0")}>
-            <Checkbox
-              label={t("home.selectAll")}
-              checked={selected.length > 0 && selected.length === shown.length}
-              isPartial={selected.length > 0 && selected.length < shown.length}
-              disabled={shown.length === 0}
-              onChange={() => setSelectedIds(selected.length === shown.length ? [] : shown.map((project) => project.id))}
-            />
-            <div className={COLUMNS.tag}>
-              <Dropdown
-                label={t("home.tags")}
-                isPlain
-                sections={[
-                  [
-                    { label: t("home.all"), detail: `${projects.length}`, isChosen: chosen.length === 0, run: () => choose([]) },
-                    ...tags.map((tag) => ({
-                      label: tag.name,
-                      // How many are left when it is chosen too.
-                      detail: `${withTag.filter((project) => project.tag_ids.includes(tag.id)).length}`,
-                      isChosen: chosen.includes(tag.id),
-                      keepsOpen: true,
-                      run: () => toggle(tag.id),
-                    })),
-                  ],
-                ]}
-              >
-                {chosen.length === 0
-                  ? t("home.tags")
-                  : tags
-                      .filter((tag) => chosen.includes(tag.id))
-                      .map((tag) => tag.name)
-                      .join(", ")}
-              </Dropdown>
-            </div>
-            <label className="flex h-row-target min-w-0 flex-1 items-center gap-2">
-              <Search className="size-icon shrink-0 text-muted-foreground" />
-              <input
-                value={typed}
-                onChange={(e) => setTyped(e.target.value)}
-                onKeyDown={(e) => e.key === "Escape" && setTyped("")}
-                placeholder={t(canAsk && isAsking ? "home.ask" : "home.search")}
-                aria-label={t(canAsk && isAsking ? "home.ask" : "home.search")}
-                className="min-w-0 flex-1 bg-transparent text-body outline-none placeholder:text-muted-foreground"
+        <div className="flex min-h-0 flex-col overflow-hidden rounded-xl border">
+          {/* As wide as the rows, which a scrollbar makes narrower. */}
+          <div className="shrink-0 border-b bg-muted/40" style={{ paddingRight: barWidth }}>
+            <div className={cn(LINE, "py-1.5")}>
+              <Checkbox
+                label={t("home.selectAll")}
+                checked={selected.length > 0 && selected.length === shown.length}
+                isPartial={selected.length > 0 && selected.length < shown.length}
+                disabled={shown.length === 0}
+                onChange={() => setSelectedIds(selected.length === shown.length ? [] : shown.map((project) => project.id))}
               />
-              {typed && (
-                <button type="button" aria-label={t("home.clearSearch")} onClick={() => setTyped("")}>
-                  <X className="size-icon text-muted-foreground hover:text-foreground" />
+              <div className={COLUMNS.tag}>
+                <Dropdown
+                  label={t("home.tags")}
+                  isPlain
+                  sections={[
+                    [
+                      { label: t("home.all"), detail: `${projects.length}`, isChosen: chosen.length === 0, run: () => choose([]) },
+                      ...tags.map((tag) => ({
+                        label: tag.name,
+                        // How many are left when it is chosen too.
+                        detail: `${withTag.filter((project) => project.tag_ids.includes(tag.id)).length}`,
+                        isChosen: chosen.includes(tag.id),
+                        keepsOpen: true,
+                        run: () => toggle(tag.id),
+                      })),
+                    ],
+                  ]}
+                >
+                  {chosen.length === 0
+                    ? t("home.tags")
+                    : tags
+                        .filter((tag) => chosen.includes(tag.id))
+                        .map((tag) => tag.name)
+                        .join(", ")}
+                </Dropdown>
+              </div>
+              <label className="flex h-row-target min-w-0 flex-1 items-center gap-2">
+                <Search className="size-icon shrink-0 text-muted-foreground" />
+                <input
+                  value={typed}
+                  onChange={(e) => setTyped(e.target.value)}
+                  onKeyDown={(e) => e.key === "Escape" && setTyped("")}
+                  placeholder={t(canAsk && isAsking ? "home.ask" : "home.search")}
+                  aria-label={t(canAsk && isAsking ? "home.ask" : "home.search")}
+                  className="min-w-0 flex-1 truncate bg-transparent text-body outline-none placeholder:text-muted-foreground"
+                />
+                {typed && (
+                  <button type="button" aria-label={t("home.clearSearch")} onClick={() => setTyped("")}>
+                    <X className="size-icon text-muted-foreground hover:text-foreground" />
+                  </button>
+                )}
+              </label>
+              <ModelButton
+                size="row"
+                label={t("find.kinds.meaning")}
+                isPressed={canAsk && isAsking}
+                canUse={canAsk}
+                onUse={() => setAsking(!isAsking)}
+                model={<MeaningModel />}
+              >
+                <MeaningIcon />
+              </ModelButton>
+              <div className={cn(COLUMNS.venue, "truncate text-body")}>{t("home.edit.fields.venue")}</div>
+              <div className={cn(COLUMNS.order, "flex items-center")}>
+                <button
+                  type="button"
+                  aria-label={t(isAscending ? "home.ascending" : "home.descending")}
+                  title={t(isAscending ? "home.ascending" : "home.descending")}
+                  onClick={() => sortBy(order, !isAscending)}
+                  className="-ml-1.5 flex h-row-target w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-4"
+                >
+                  {isAscending ? <ArrowUp /> : <ArrowDown />}
                 </button>
-              )}
-            </label>
-            <ModelButton
-              size="row"
-              label={t("find.kinds.meaning")}
-              isPressed={canAsk && isAsking}
-              canUse={canAsk}
-              onUse={() => setAsking(!isAsking)}
-              model={<MeaningModel />}
-            >
-              <MeaningIcon />
-            </ModelButton>
-            <div className={cn(COLUMNS.order, "flex items-center")}>
-              <button
-                type="button"
-                aria-label={t(isAscending ? "home.ascending" : "home.descending")}
-                title={t(isAscending ? "home.ascending" : "home.descending")}
-                onClick={() => sortBy(order, !isAscending)}
-                className="-ml-1.5 flex h-row-target w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-4"
-              >
-                {isAscending ? <ArrowUp /> : <ArrowDown />}
-              </button>
-              <Dropdown
-                label={t("home.order")}
-                isPlain
-                className="mx-0 min-w-0 px-1.5"
-                sections={[
-                  ORDERS.map((o) => ({
-                    label: t(`home.orders.${o}`),
-                    isChosen: o === order,
-                    run: () => o !== order && sortBy(o, isAscendingAtFirst(o)),
-                  })),
-                ]}
-              >
-                {t(`home.orders.${order}`)}
-              </Dropdown>
-            </div>
-            <div className={COLUMNS.status}>
-              <Dropdown
-                label={t("home.status")}
-                isPlain
-                sections={[
-                  [
-                    { label: t("home.all"), detail: `${withTag.length}`, isChosen: !status, run: () => setStatus(null) },
-                    ...STATUSES.map((s) => ({
-                      label: t(`status.${s}`),
-                      detail: `${withTag.filter((project) => project.status === s).length}`,
-                      isChosen: s === status,
-                      run: () => setStatus(s),
+                <Dropdown
+                  label={t("home.order")}
+                  isPlain
+                  className="mx-0 min-w-0 px-1.5"
+                  sections={[
+                    ORDERS.map((o) => ({
+                      label: t(`home.orders.${o}`),
+                      isChosen: o === order,
+                      run: () => o !== order && sortBy(o, isAscendingAtFirst(o)),
                     })),
-                  ],
-                ]}
-              >
-                {status ? t(`status.${status}`) : t("home.anyStatus")}
-              </Dropdown>
+                  ]}
+                >
+                  {t(`home.orders.${order}`)}
+                </Dropdown>
+              </div>
+              <div className={COLUMNS.status}>
+                <Dropdown
+                  label={t("home.status")}
+                  isPlain
+                  sections={[
+                    [
+                      { label: t("home.all"), detail: `${withTag.length}`, isChosen: !status, run: () => setStatus(null) },
+                      ...STATUSES.map((s) => ({
+                        label: t(`status.${s}`),
+                        detail: `${withTag.filter((project) => project.status === s).length}`,
+                        isChosen: s === status,
+                        run: () => setStatus(s),
+                      })),
+                    ],
+                  ]}
+                >
+                  {status ? t(`status.${status}`) : t("home.anyStatus")}
+                </Dropdown>
+              </div>
             </div>
           </div>
-          {isOnlyInText || question ? null : shown.length === 0 ? (
-            <div className="flex flex-col items-center gap-3 px-4 py-12 text-center text-body text-muted-foreground">
-              {t(isFiltered ? "home.noMatch" : "home.noProjects")}
-              {!isFiltered && (
-                <Button onClick={() => setIngestOpen(true)}>
-                  <Plus />
-                  {t("nav.addPaper")}
-                </Button>
-              )}
-              {isFiltered && (
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    setTyped("")
-                    setStatus(null)
-                    choose([])
-                  }}
-                >
-                  {t("home.showAll")}
-                </Button>
-              )}
+          <div ref={setScroller} className="thin-scroll min-h-0 overflow-y-auto [scrollbar-gutter:auto]!">
+            {isOnlyInText || question ? null : shown.length === 0 ? (
+              <div className="flex flex-col items-center gap-3 px-4 py-12 text-center text-body text-muted-foreground">
+                {t(isFiltered ? "home.noMatch" : "home.noProjects")}
+                {!isFiltered && (
+                  <Button onClick={() => setIngestOpen(true)}>
+                    <Plus />
+                    {t("nav.addPaper")}
+                  </Button>
+                )}
+                {isFiltered && (
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      setTyped("")
+                      setStatus(null)
+                      choose([])
+                    }}
+                  >
+                    {t("home.showAll")}
+                  </Button>
+                )}
+              </div>
+            ) : (
+              <ProjectList projects={shown} selectedIds={selectedSet} chosenTags={chosen} order={order} actions={actions} scroller={scroller} />
+            )}
+            <div className="px-5 py-4 empty:hidden">
+              {question ? <ClosePassages question={question} /> : <FoundPapers text={typed.trim()} papers={inText} search={search} />}
             </div>
-          ) : (
-            <ProjectList projects={shown} selectedIds={selectedSet} chosenTags={chosen} actions={actions} scroller={scroller} />
-          )}
+          </div>
         </div>
-        {question ? <ClosePassages question={question} /> : <FoundPapers text={typed.trim()} papers={inText} search={search} />}
       </div>
     </div>
   )

@@ -98,7 +98,7 @@ function EditWindow({ project, onClose }: { project: Project; onClose: () => voi
       if (known) show(known)
     } else {
       // Nothing of the paper that it was taken for before, its link above all.
-      show({ ...found.paper, title: found.paper.title ?? project.name, openalex_id: null })
+      show({ ...found.paper, title: found.paper.title ?? project.title ?? project.name, openalex_id: null })
     }
     setAnswer("found")
   }

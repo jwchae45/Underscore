@@ -325,8 +325,8 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   renameProject: async (id, name) => {
     await api.projectRename(id, name)
-    set((s) => (s.project?.id === id ? { project: { ...s.project, name } } : s))
     await get().refreshProjects()
+    set((s) => (s.project?.id === id ? { project: s.projects.find((project) => project.id === id) ?? s.project } : s))
   },
 
   setTabs: (tabs) => set({ tabs }),

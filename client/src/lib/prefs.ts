@@ -25,6 +25,8 @@ export interface Prefs {
   mainOnLeft: boolean
   /** Starred terms stand before the others. */
   starredFirst: boolean
+  /** The papers that stay as they are though their letters cannot be copied. */
+  garbledKept: string[]
   /** The ids of the APIs in the table of each task. */
   taskApis: Partial<Record<Task, string[]>>
 }
@@ -44,6 +46,7 @@ const DEFAULTS: Prefs = {
   isOrderAscending: false,
   mainOnLeft: true,
   starredFirst: false,
+  garbledKept: [],
   taskApis: {},
 }
 
