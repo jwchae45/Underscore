@@ -1,6 +1,7 @@
 import { memo, useState, type SyntheticEvent } from "react"
 import { useTranslation } from "react-i18next"
 import { Check, CloudUpload, Pencil, Tag as TagIcon, Trash2 } from "lucide-react"
+import { PaperTitle } from "@/components/paper-title"
 import { HighlightIcon, NoteIcon, OpenPaperIcon } from "@/lib/icons"
 import { isTextInput } from "@/lib/keyboard"
 import { openMenu, SEPARATOR } from "@/stores/context-menu-store"
@@ -163,7 +164,7 @@ export const ProjectRow = memo(function ProjectRow({ project, chosenTags, isSele
         <ProjectTags project={project} chosen={chosenTags} onFilter={actions.filter} attempt={attempt} className={COLUMNS.tag} />
         <div className="min-w-0 flex-1">
           <div title={project.name} className="line-clamp-2 text-body font-medium">
-            {isIdentifying ? <WaitingDots /> : project.name}
+            {isIdentifying ? <WaitingDots /> : <PaperTitle text={project.name} />}
           </div>
           {subtitle}
         </div>

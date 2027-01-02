@@ -1,6 +1,7 @@
 import { memo } from "react"
 import { useTranslation } from "react-i18next"
 import { Eye, EyeOff, Pencil } from "lucide-react"
+import { PaperTitle } from "@/components/paper-title"
 import { PaperLinkButtons } from "@/components/paper-links"
 import { IconButton } from "@/components/ui/icon-button"
 import { authorLine } from "@/lib/format"
@@ -56,7 +57,7 @@ export const ReferenceRow = memo(function ReferenceRow({ index, measure, referen
         onClick={() => actions.findNext(ref)}
         className="block w-full rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <div className={cn("text-body", ref.authors.length > 0 && "font-medium")}>{ref.title}</div>
+        <div className={cn("text-body", ref.authors.length > 0 && "font-medium")}><PaperTitle text={ref.title} /></div>
         {ref.authors.length > 0 && (
           <div title={authorLine(ref.authors, Infinity)} className="mt-1 truncate text-label text-muted-foreground">
             {authorLine(ref.authors, 2)}

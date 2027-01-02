@@ -1,5 +1,6 @@
 import { useLayoutEffect, useState, type RefObject, type SyntheticEvent } from "react"
 import { Tooltip } from "@base-ui/react/tooltip"
+import { PaperTitle } from "@/components/paper-title"
 import type { Reference } from "@/lib/types"
 import { creditLine } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -46,7 +47,7 @@ export function CitationPopover({ references, anchor }: { references: Reference[
               if (!known) return <div key={ordinal}>{raw_string}</div>
               return (
                 <div key={ordinal}>
-                  <div className="font-semibold">{known.title ?? cited?.openalex_id}</div>
+                  <div className="font-semibold"><PaperTitle text={known.title ?? cited?.openalex_id ?? ""} /></div>
                   <div className="mt-1 text-label opacity-75">{creditLine(known.authors, known.year)}</div>
                 </div>
               )

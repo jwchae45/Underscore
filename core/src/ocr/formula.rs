@@ -1,6 +1,6 @@
 //! Finds the formulas and the figures in the pictures of pages and reads formulas as LaTeX.
 
-use super::about::Timed;
+use super::about::{Pace, Timed};
 use super::behind;
 use super::chosen::{Chosen, How, Purpose};
 use super::engine::{environment, failed, open, Threads};
@@ -463,13 +463,14 @@ impl Formulas<'_> {
                 });
             }
             let began = Instant::now();
-            reader.read(&formulas, asked, run, |at, latex| {
+            let pace = reader.read(&formulas, asked, run, |at, latex| {
                 let mut left = left.lock().unwrap_or_else(PoisonError::into_inner);
                 left.retain(|area| *area != areas[at]);
                 // Nobody listens any more when the other side has failed.
                 let _ = sender.send((areas[at], latex));
             })?;
-            Ok(began.elapsed().checked_div(areas.len() as u32))
+            let each = began.elapsed().checked_div(areas.len() as u32);
+            Ok(each.map(|each| (each, pace)))
         };
         let keeping = async {
             let mut all = Vec::new();
@@ -481,9 +482,9 @@ impl Formulas<'_> {
         };
         let reading = self.with_page(paper_key, file, page, asked, read);
         let (each, all) = tokio::try_join!(reading, keeping)?;
-        if let Some(each) = each {
+        if let Some((each, pace)) = each {
             let machine = self.core.ocr_machine();
-            machine.took(machine.timed_here(Fetchable::Formulas)?, each);
+            machine.took(machine.timed_here(Fetchable::Formulas)?, each, pace);
         }
         Ok(all)
     }
@@ -510,10 +511,10 @@ impl Formulas<'_> {
         });
         let pictures = pictures.await??;
         let began = Instant::now();
-        let read = service.read_formulas(&pictures).await?;
+        let (read, pace) = service.read_formulas(&pictures).await?;
         let timed = Timed::of_service(Task::Formulas, service);
         let each = began.elapsed() / pictures.len() as u32;
-        self.core.ocr_machine().took(timed, each);
+        self.core.ocr_machine().took(timed, each, pace);
         let mut all = Vec::new();
         for (area, latex) in areas.into_iter().zip(read) {
             if let Some(latex) = latex {
@@ -977,14 +978,17 @@ impl Reader {
         asked: Asked,
         run: &RunOptions,
         tell: impl Fn(usize, String) + Sync,
-    ) -> Result<(), CoreError> {
+    ) -> Result<Pace, CoreError> {
         let writer = match &mut self.writer {
             Some(Writer::OfApp(writer)) => writer,
             Some(Writer::Own(writer)) => {
+                let mut pace = Pace::default();
                 for (at, picture) in formulas.iter().flatten().enumerate() {
-                    tell(at, writer.read(picture, run)?);
+                    let (latex, own) = writer.read(picture, run)?;
+                    pace += own;
+                    tell(at, latex);
                 }
-                return Ok(());
+                return Ok(pace);
             }
             None => return Err(failed("the model that reads formulas is not open")),
         };
@@ -996,11 +1000,12 @@ impl Reader {
             .map(|rows| Mutex::new(vec![None; rows.len()]))
             .collect();
         let (seer, tokens) = (Mutex::new(&mut writer.picture), &writer.tokens);
-        let work = |writer: &mut Session| -> Result<(), CoreError> {
+        let work = |writer: &mut Session| -> Result<Pace, CoreError> {
+            let mut pace = Pace::default();
             loop {
                 let row = next.lock().unwrap_or_else(PoisonError::into_inner).next();
                 let Some((at, row)) = row else {
-                    return Ok(());
+                    return Ok(pace);
                 };
                 let latex = match prepared(&formulas[at][row]) {
                     Some(picture) => {
@@ -1008,7 +1013,9 @@ impl Reader {
                             let mut seer = seer.lock().unwrap_or_else(PoisonError::into_inner);
                             see(&mut seer, picture, run)?
                         };
-                        joined(&write(writer, &seen, run)?, tokens)
+                        let (text, own) = write(writer, &seen, run)?;
+                        pace += own;
+                        joined(&text, tokens)
                     }
                     None => String::new(),
                 };
@@ -1035,7 +1042,9 @@ impl Reader {
             });
             let own = work(first);
             let other = other.join().map_err(|_| failed("a thread failed"))?;
-            own.and(other)
+            let mut pace = own?;
+            pace += other?;
+            Ok(pace)
         })
     }
 }
@@ -1058,7 +1067,7 @@ fn write(
     model: &mut Session,
     seen: &[(String, DynValue)],
     run: &RunOptions,
-) -> Result<Vec<usize>, CoreError> {
+) -> Result<(Vec<usize>, Pace), CoreError> {
     // What was written so far, for each layer, as the model keeps it.
     let mut written: Vec<(String, DynValue)> = Vec::new();
     for (name, value) in seen {
@@ -1071,6 +1080,7 @@ fn write(
     // The last token, and two that the model expects after it. They count as far as the model
     // writes the same after reading them.
     let mut next = vec![BEGIN];
+    let (mut first, mut pace) = (None, Pace::default());
     while text.len() < PLACES - 1 {
         next.truncate(PLACES - text.len());
         let ids: Vec<i64> = next.iter().map(|token| *token as i64).collect();
@@ -1100,7 +1110,12 @@ fn write(
             .count();
         text.extend(&next[1..read]);
         text.push(after[read - 1]);
-        if let Some(end) = text.iter().position(|token| *token == END) {
+        let end = text.iter().position(|token| *token == END);
+        let count = end.map_or(text.len(), |end| end + 1);
+        let (before, began) = *first.get_or_insert_with(|| (count, Instant::now()));
+        pace.tokens = count - before;
+        pace.time = began.elapsed();
+        if let Some(end) = end {
             text.truncate(end);
             break;
         }
@@ -1116,7 +1131,7 @@ fn write(
             .chain(expected.map(|token| *token as usize))
             .collect();
     }
-    Ok(text)
+    Ok((text, pace))
 }
 
 /// The tokens as LaTeX, with a space where a command would run into a letter.

@@ -29,7 +29,7 @@ use crate::geometry::{union_bounds, Bounds};
 use crate::pdf::text::{has_letters, Direction, Glyph, TextLine};
 use crate::util::now;
 use difference::different_words;
-use about::Timed;
+use about::{Pace, Timed};
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine as _;
 use chosen::Chosen;
@@ -597,7 +597,7 @@ impl Ocr<'_> {
             }
             None => machine.timed_here(Fetchable::Print(model))?,
         };
-        machine.took(timed, took);
+        machine.took(timed, took, Pace::default());
         let boxes: Vec<Bounds> = read.iter().map(|line| around(&line.corners)).collect();
         let points = |length: f32| length / scale as f32;
         let lines = order::reading_order(&boxes).into_iter().map(|at| {
@@ -798,7 +798,7 @@ async fn read_by(
         return Ok(lines);
     }
     let pictures = pictures.iter().map(png_of).collect::<Result<Vec<_>, _>>()?;
-    let texts = service.read_lines(&pictures).await?;
+    let (texts, _) = service.read_lines(&pictures).await?;
     let lines = lines.into_iter().zip(texts).map(|(mut line, text)| {
         if let Some(text) = text {
             line.letters = placed(&text, &line.letters);

@@ -63,5 +63,12 @@ export const useTranslationStore = create<TranslationStore>((set, get) => ({
     }
   },
 
-  close: () => set({ place: null }),
+  close: () => {
+    if (!get().isOn && get().isWriting) {
+      latest++
+      set({ isWriting: false })
+      void api.translationStop()
+    }
+    set({ place: null })
+  },
 }))

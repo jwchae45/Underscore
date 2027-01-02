@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Popover } from "@base-ui/react/popover"
 import { AlertTriangle, FileText, Loader2, X } from "lucide-react"
+import { PaperTitle } from "@/components/paper-title"
 import { Failure } from "@/components/failure"
 import { Button } from "@/components/ui/button"
 import { IconButton } from "@/components/ui/icon-button"
@@ -54,7 +55,7 @@ export function OpeningTab({ opening }: { opening: Opening }) {
       ) : (
         <Loader2 className="size-icon shrink-0 animate-spin" />
       )}
-      <span className="min-w-0 flex-1 truncate">{title}</span>
+      <span className="min-w-0 flex-1 truncate"><PaperTitle text={title} /></span>
       {isFailed ? (
         <IconButton size="row" label={t("common.close")} onClick={(e) => {
             e.stopPropagation()
@@ -77,7 +78,7 @@ export function OpeningTab({ opening }: { opening: Opening }) {
               onClick={(e) => e.stopPropagation()}
               className="w-88 rounded-xl border bg-popover p-4 text-body text-popover-foreground shadow-lg outline-none"
             >
-              <p className="line-clamp-3 font-medium">{title}</p>
+              <p className="line-clamp-3 font-medium"><PaperTitle text={title} /></p>
               <Failure error={error} className="mt-1" />
               {workId && (
                 <>

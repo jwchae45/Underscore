@@ -230,6 +230,8 @@ export function QuickToolbar({ palette }: { palette: Palette }) {
             color={palette[id]}
             label={t("tools.color", { n: COLOR_IDS.indexOf(id) + 1 })}
             isChosen={colorId === id}
+            // The selection stays for the color.
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => setColor(id)}
           />
         ))}

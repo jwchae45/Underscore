@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Loader2, Plus, Search } from "lucide-react"
+import { PaperTitle } from "@/components/paper-title"
 import { Failure } from "@/components/failure"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -143,7 +144,7 @@ export function WorkSearch({ disabled, canSearch, onAdd, onEdit }: Props) {
                 onChange={(e) => choose(work, e.target.checked)}
               />
               <div className="min-w-0 flex-1">
-                <p className="font-medium">{work.title ?? work.openalex_id}</p>
+                <p className="font-medium"><PaperTitle text={work.title ?? work.openalex_id} /></p>
                 <p className="mt-0.5 text-label text-muted-foreground">{creditLine(work.authors, work.year)}</p>
                 <p className="mt-0.5 flex text-label text-muted-foreground">
                   {(work.venue_short ?? work.venue) && (

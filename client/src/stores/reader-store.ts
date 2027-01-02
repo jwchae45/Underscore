@@ -216,6 +216,8 @@ interface ReaderState extends OpenTab {
   /** How often the search was asked for. */
   findAsked: number
   askToFind: () => void
+  /** The color that was pressed for what is selected now, a new object each time. */
+  colorAsked: { color: ColorId } | null
   viewportWidth: number
 
   /** Reads a tab. For the tab that is open already, the page, selection and draft stay. */
@@ -242,6 +244,7 @@ interface ReaderState extends OpenTab {
   setTool: (tool: Tool | null) => void
   /** Puts a tool in the hand, whatever was there. */
   takeUp: (tool: Tool) => void
+  /** For what is marked from now on, and for the text that is selected. */
   setColor: (colorId: ColorId) => void
   setPenWeight: (weight: number) => void
   toggleHiddenColor: (colorId: ColorId) => void
@@ -525,6 +528,7 @@ function createReaderStore(): ReaderStore {
       isFitWanted: false,
       scale: INITIAL_SCALE,
       findAsked: 0,
+      colorAsked: null,
       viewportWidth: 0,
 
       load: async (tab) => {
@@ -641,7 +645,7 @@ function createReaderStore(): ReaderStore {
 
       setTool: (tool) => inBoth({ tool: get().tool === tool ? null : tool }),
       takeUp: (tool) => inBoth({ tool }),
-      setColor: (colorId) => inBoth({ colorId }),
+      setColor: (colorId) => inBoth({ colorId, colorAsked: { color: colorId } }),
       setPenWeight: (penWeight) => inBoth({ penWeight }),
       toggleHiddenColor: (colorId) => {
         const hiddenColors = new Set(get().hiddenColors)
@@ -791,7 +795,7 @@ void api.onBackgroundRead((read) => {
 })
 
 /** The tools are held over both papers. */
-function inBoth(patch: Partial<Pick<ReaderState, "tool" | "colorId" | "penWeight" | "hiddenColors">>) {
+function inBoth(patch: Partial<Pick<ReaderState, "tool" | "colorId" | "colorAsked" | "penWeight" | "hiddenColors">>) {
   for (const store of Object.values(STORES)) store.setState(patch)
 }
 

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { FileText, Loader2 } from "lucide-react"
+import { PaperTitle } from "@/components/paper-title"
 import { Failure } from "@/components/failure"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
@@ -115,7 +116,7 @@ export function IngestDialog() {
 
   const failure = progress.kind === "failed" && (
     <div className="flex flex-col items-start gap-2 rounded-lg border bg-muted/40 p-4">
-      {found && <p className="font-medium">{found.title ?? found.openalex_id}</p>}
+      {found && <p className="font-medium"><PaperTitle text={found.title ?? found.openalex_id} /></p>}
       <Failure error={progress.error} />
       {found && (
         <Button variant="outline" onClick={() => void addPdfOf(found)}>

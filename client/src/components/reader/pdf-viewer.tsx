@@ -1,6 +1,6 @@
 import { cloneElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { Copy, Sigma, SpellCheck, Trash2, Undo2 } from "lucide-react"
+import { Copy, Languages, Sigma, SpellCheck, Trash2, Undo2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { NoteIcon, OpenPaperIcon, ZoomInIcon, ZoomOutIcon } from "@/lib/icons"
 import { snap, usePixelRatio } from "@/lib/device-pixels"
@@ -11,7 +11,7 @@ import { highlightMenu } from "@/lib/mark-menus"
 import { outputsOf } from "@/lib/extraction"
 import { cn } from "@/lib/utils"
 import { keepPlace, takePlace } from "@/lib/way-back"
-import { useAppStore, type CitedAs } from "@/stores/app-store"
+import { useAppStore, useCanTranslate, type CitedAs } from "@/stores/app-store"
 import { openMenu, SEPARATOR, type MenuEntry } from "@/stores/context-menu-store"
 import { MAX_SCALE, MIN_SCALE, usePane, usePaneStore, useReader, useReaderStore, ZOOM_STEP, type JumpTarget, type Place } from "@/stores/reader-store"
 import { useTranslationStore } from "@/stores/translation-store"
@@ -485,17 +485,24 @@ export function PdfViewer({ paper, place: left, onRest, palette, invert }: Props
     return printed.map((line) => line.text.trimEnd()).join("\n")
   }
 
+  const canTranslate = useCanTranslate()
   const isTranslating = useTranslationStore((s) => s.isOn)
+  const hasTranslation = useTranslationStore((s) => s.place !== null)
   const isOnOverlay = ({ target }: PointerEvent) => target instanceof Element && target.closest("[data-overlay]") !== null
   /** Text of a card can be selected to beyond its edge. */
   const wasPressedOnOverlay = useRef(false)
   const onRelease = useRef((_: PointerEvent) => {})
   onRelease.current = (e) => {
-    const { place, translate, close } = useTranslationStore.getState()
+    const { isOn, place, close } = useTranslationStore.getState()
     // While it is dragged, the pointer belongs to what scrolls and not to a page.
     if (e.button !== 0 || isOnOverlay(e) || wasPressedOnOverlay.current || !scroller.current?.contains(e.target as Node)) return
-    if (!selection) return place ? close() : undefined
-    const printed = [...texts].sort(([a], [b]) => a - b).flatMap(([page, text]) => printedOn(page, text, selection).map((line) => ({ page, ...line })))
+    if (!selection || !isOn) return place ? close() : undefined
+    translateText(selection)
+  }
+
+  /** Writes it in Korean on a card beside its end. */
+  function translateText(range: TextRange) {
+    const printed = [...texts].sort(([a], [b]) => a - b).flatMap(([page, text]) => printedOn(page, text, range).map((line) => ({ page, ...line })))
     if (printed.length === 0) return
     // The card belongs to the lines of the last column: the first line of a column stands above the end of the one before.
     let first = printed.length - 1
@@ -504,10 +511,10 @@ export function PdfViewer({ paper, place: left, onRest, palette, invert }: Props
       if (before.page !== line.page || before.bounds.y >= line.bounds.y + line.bounds.h) break
     }
     const { page } = printed[first]
-    void translate(paper.paper_key, printed.map(({ text }) => text.trimEnd()), { page, area: union(printed.slice(first).map(({ bounds }) => bounds)) })
+    void useTranslationStore.getState().translate(paper.paper_key, printed.map(({ text }) => text.trimEnd()), { page, area: union(printed.slice(first).map(({ bounds }) => bounds)) })
   }
   useEffect(() => {
-    if (!isTranslating) return
+    if (!isTranslating && !hasTranslation) return
     // After the handlers of the page, which finish the selection.
     const release = (e: PointerEvent) => void setTimeout(() => onRelease.current(e))
     const press = (e: PointerEvent) => void (wasPressedOnOverlay.current = isOnOverlay(e))
@@ -517,7 +524,15 @@ export function PdfViewer({ paper, place: left, onRest, palette, invert }: Props
       window.removeEventListener("pointerdown", press, true)
       window.removeEventListener("pointerup", release)
     }
-  }, [isTranslating])
+  }, [isTranslating, hasTranslation])
+
+  const colorAsked = useReaderStore((s) => s.colorAsked)
+  const seenColor = useRef(colorAsked)
+  useEffect(() => {
+    if (colorAsked === seenColor.current) return
+    seenColor.current = colorAsked
+    if (colorAsked && selection) void highlightSelection(selection, colorAsked.color)
+  }, [colorAsked])
 
   function copy(e: React.ClipboardEvent) {
     if (!selection) return
@@ -532,6 +547,7 @@ export function PdfViewer({ paper, place: left, onRest, palette, invert }: Props
       const text = textOf(selection)
       return openMenu(e, [
         { kind: "action", label: t("menu.copy"), icon: Copy, run: () => navigator.clipboard.writeText(text) },
+        ...(canTranslate ? [{ kind: "action", label: t("translation.title"), icon: Languages, run: () => translateText(selection) } as const] : []),
         SEPARATOR,
         { kind: "colors", chosen: null, choose: (color) => highlightSelection(selection, color) },
       ])
@@ -684,7 +700,7 @@ export function PdfViewer({ paper, place: left, onRest, palette, invert }: Props
           )}
 
           {tool === "formula" && <FormulaMarks metrics={metrics} first={near.first} last={near.last} scale={scale} onAsk={setAsked} />}
-          {isTranslating && <TranslationCard paperKey={paper.paper_key} metrics={metrics} scale={scale} scroller={scroller} />}
+          {hasTranslation && <TranslationCard paperKey={paper.paper_key} metrics={metrics} scale={scale} scroller={scroller} />}
           {asked && (
             <FormulaCard
               key={`${asked.page} ${asked.area.x} ${asked.area.y} ${asked.area.w} ${asked.area.h}`}

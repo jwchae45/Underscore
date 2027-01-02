@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils"
 import { usePaneStore, useReader, useReaderStore, type Pane } from "@/stores/reader-store"
 import { spotAt, useTabDragStore } from "@/stores/tab-drag-store"
 import { closeTab, inOrder, isKeptLeft, putTab, showTab } from "@/stores/tab-groups"
+import { PaperTitle } from "@/components/paper-title"
 import { WaitingDots } from "@/components/waiting-dots"
 import { OpeningTab } from "./opening-tab"
 
@@ -216,7 +217,7 @@ export function TabBar({ project }: { project: Project }) {
         )}
       >
         {spot?.before === tab.id && <DropLine />}
-        <span className="min-w-0 flex-1 truncate">{identifying.includes(tab.paper_key) ? <WaitingDots /> : nameOf(tab)}</span>
+        <span className="min-w-0 flex-1 truncate">{identifying.includes(tab.paper_key) ? <WaitingDots /> : <PaperTitle text={nameOf(tab)} />}</span>
         {!isMain(tab) && (
           <IconButton
             size="row"

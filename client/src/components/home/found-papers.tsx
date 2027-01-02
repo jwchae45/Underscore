@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Loader2 } from "lucide-react"
+import { PaperTitle } from "@/components/paper-title"
 import { Failure } from "@/components/failure"
 import * as api from "@/lib/api"
 import { shortKey } from "@/lib/format"
@@ -76,7 +77,7 @@ export function FoundPapers({ text, papers, search: { found, error } }: FoundPro
           {papers.map((paper) => (
             <div key={paper.paper_key} className="border-b px-5 py-3 last:border-b-0">
               <div className="flex items-baseline gap-3">
-                <span className="min-w-0 flex-1 truncate font-medium">{paper.project?.name ?? paper.title ?? shortKey(paper.paper_key)}</span>
+                <span className="min-w-0 flex-1 truncate font-medium"><PaperTitle text={paper.project?.name ?? paper.title ?? shortKey(paper.paper_key)} /></span>
                 <span className="shrink-0 text-label tabular-nums text-muted-foreground">{t("home.places", { count: paper.count })}</span>
               </div>
               <div className="-mx-2 mt-1">
@@ -157,7 +158,7 @@ export function ClosePassages({ question }: { question: string }) {
                 className="block w-full px-5 py-3 text-left outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <span className="flex items-baseline gap-3">
-                  <span className="min-w-0 flex-1 truncate font-medium">{passage.title ?? shortKey(passage.paper_key)}</span>
+                  <span className="min-w-0 flex-1 truncate font-medium"><PaperTitle text={passage.title ?? shortKey(passage.paper_key)} /></span>
                   <span className="shrink-0 text-label tabular-nums text-muted-foreground">{t("find.onPage", { page: passage.page })}</span>
                 </span>
                 <span className="mt-1 line-clamp-3 text-label text-muted-foreground">{passage.text}</span>

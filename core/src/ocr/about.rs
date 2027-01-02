@@ -11,6 +11,7 @@ use crate::facade::Core;
 use crate::papers::fs::atomic_write;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::AddAssign;
 use std::path::PathBuf;
 use std::sync::PoisonError;
 use std::time::Duration;
@@ -42,6 +43,30 @@ pub struct ModelTime {
     pub ttft_ms: Option<f64>,
     /// For a formula, and for a page of a scan or of passages.
     pub latency_ms: Option<f64>,
+    /// As in [`Pace`], `None` for what has no tokens and for a service that does not count them.
+    pub tokens_per_second: Option<f64>,
+}
+
+/// The tokens that were written after the first ones were there, without those a service only
+/// thought, or the tokens of the passages that were read for the search by meaning.
+#[derive(Debug, Clone, Copy, Default)]
+pub(super) struct Pace {
+    pub tokens: usize,
+    pub time: Duration,
+}
+
+impl Pace {
+    fn per_second(self) -> Option<f64> {
+        let is_known = self.tokens > 0 && !self.time.is_zero();
+        is_known.then(|| self.tokens as f64 / self.time.as_secs_f64())
+    }
+}
+
+impl AddAssign for Pace {
+    fn add_assign(&mut self, other: Pace) {
+        self.tokens += other.tokens;
+        self.time += other.time;
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -53,9 +78,11 @@ struct KeptTime {
     model: String,
     ttft_ms: Option<f64>,
     latency_ms: Option<f64>,
+    tokens_per_second: Option<f64>,
 }
 
 /// Something to be timed.
+#[derive(Clone)]
 pub(super) struct Timed {
     task: Task,
     key: String,
@@ -104,7 +131,11 @@ impl Machine {
             (Task::Meanings, "own_meanings", Fetchable::Meanings),
             (Task::Translation, "own_translation", Fetchable::Translation),
             (Task::Formulas, "own_formulas", Fetchable::Formulas),
-            (Task::Scans, OcrModel::Own.as_str(), Fetchable::Print(OcrModel::Own)),
+            (
+                Task::Scans,
+                OcrModel::Own.as_str(),
+                Fetchable::Print(OcrModel::Own),
+            ),
         ] {
             if let Some(own) = self.folders.kept_choice(model)? {
                 all.push((task, key.to_owned(), own.repository.clone(), own.id()));
@@ -141,32 +172,51 @@ impl Machine {
         kept.unwrap_or_default()
     }
 
-    fn keep_time(&self, timed: Timed, ttft: Option<Duration>, latency: Option<Duration>) {
+    fn keep_time(&self, timed: Timed, set: impl FnOnce(&mut KeptTime)) {
         let _one = self.about.lock().unwrap_or_else(PoisonError::into_inner);
         let mut times: Vec<KeptTime> = self.read_about(TIMES);
         let Timed { task, key, model } = timed;
-        times.retain(|time| (time.task, &time.key) != (task, &key));
-        let in_ms = |time: Duration| time.as_secs_f64() * 1000.0;
-        times.push(KeptTime {
-            task,
-            key,
-            model,
-            ttft_ms: ttft.map(in_ms),
-            latency_ms: latency.map(in_ms),
-        });
+        let mut before = times.iter();
+        let before = before.position(|time| (time.task, &time.key) == (task, &key));
+        let before = before.map(|at| times.remove(at));
+        let mut time = before
+            .filter(|time| time.model == model)
+            .unwrap_or(KeptTime {
+                task,
+                key,
+                model,
+                ttft_ms: None,
+                latency_ms: None,
+                tokens_per_second: None,
+            });
+        set(&mut time);
+        times.push(time);
         // A time that is not kept does not stop the work it was taken of.
         if let Ok(times) = serde_json::to_vec_pretty(&times) {
             let _ = atomic_write(&self.about_file(TIMES), &times);
         }
     }
 
-    pub(super) fn took(&self, timed: Timed, latency: Duration) {
-        self.keep_time(timed, None, Some(latency));
+    pub(super) fn took(&self, timed: Timed, latency: Duration, pace: Pace) {
+        self.keep_time(timed, |time| {
+            time.latency_ms = Some(in_ms(latency));
+            time.tokens_per_second = pace.per_second().or(time.tokens_per_second);
+        });
     }
 
     pub(super) fn began_after(&self, timed: Timed, ttft: Duration) {
-        self.keep_time(timed, Some(ttft), None);
+        self.keep_time(timed, |time| time.ttft_ms = Some(in_ms(ttft)));
     }
+
+    pub(super) fn wrote(&self, timed: Timed, pace: Pace) {
+        if let Some(pace) = pace.per_second() {
+            self.keep_time(timed, |time| time.tokens_per_second = Some(pace));
+        }
+    }
+}
+
+fn in_ms(time: Duration) -> f64 {
+    time.as_secs_f64() * 1000.0
 }
 
 impl Core {
@@ -238,6 +288,7 @@ impl Core {
                 api_id: api.map(|api| api.id.clone()),
                 ttft_ms: time.ttft_ms,
                 latency_ms: time.latency_ms,
+                tokens_per_second: time.tokens_per_second,
             })
         };
         let times: Vec<KeptTime> = machine.read_about(TIMES);

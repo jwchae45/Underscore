@@ -641,6 +641,8 @@ export interface ModelTime {
   ttft_ms: number | null
   /** For a formula, or a page for the search by meaning and for scans. */
   latency_ms: number | null
+  /** Written after the first ones, or read for the search by meaning. Null where tokens are not known. */
+  tokens_per_second: number | null
 }
 export interface KeyStatus { configured: boolean; fault: string | null }
 export type ExportMode = "flatten" | "ocg"
