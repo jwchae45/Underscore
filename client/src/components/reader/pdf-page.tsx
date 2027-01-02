@@ -19,6 +19,9 @@ interface Props {
   renderScale: number
   invert: boolean
   queue: PageQueue
+  /** Another one reads the page again. */
+  attempt: number
+  onRetry: () => void
   /** A page without letters of its own. Its text is read again for every new object. */
   scan: ScannedPage | null
   /** Where the page puts its text while it is mounted. */
@@ -38,7 +41,7 @@ interface Props {
   isMarking: boolean
 }
 
-function usePageText({ paperKey, box: { page }, queue, texts, scan }: Props) {
+function usePageText({ paperKey, box: { page }, queue, texts, scan, attempt }: Props) {
   const [text, setText] = useState<PageText | null>(null)
   useEffect(() => {
     const takeBack = queue.add(page, TEXT_RANK, () => api.pdfTextLines(paperKey, page), (lines) => {
@@ -50,7 +53,7 @@ function usePageText({ paperKey, box: { page }, queue, texts, scan }: Props) {
       takeBack()
       texts.delete(page)
     }
-  }, [paperKey, page, queue, texts, scan])
+  }, [paperKey, page, queue, texts, scan, attempt])
   return text
 }
 
@@ -67,7 +70,7 @@ export const PdfPage = memo(function PdfPage(props: Props) {
 
   return (
     <>
-      <PagePicture paperKey={props.paperKey} page={box.page} renderScale={props.renderScale} queue={props.queue} />
+      <PagePicture paperKey={props.paperKey} page={box.page} renderScale={props.renderScale} queue={props.queue} attempt={props.attempt} onRetry={props.onRetry} />
       {invert && <PaperInversion paperKey={props.paperKey} page={box.page} view={view} />}
       <HighlightLayer
         page={box}

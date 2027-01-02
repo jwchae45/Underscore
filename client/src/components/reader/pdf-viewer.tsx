@@ -1,6 +1,7 @@
 import { cloneElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Copy, Languages, Sigma, SpellCheck, Trash2, Undo2 } from "lucide-react"
+import * as api from "@/lib/api"
 import { Button } from "@/components/ui/button"
 import { NoteIcon, OpenPaperIcon, ZoomInIcon, ZoomOutIcon } from "@/lib/icons"
 import { snap, usePixelRatio } from "@/lib/device-pixels"
@@ -146,6 +147,12 @@ export function PdfViewer({ paper, place: left, onRest, palette, invert }: Props
 
   const [queue] = useState(() => new PageQueue())
   const [texts] = useState(() => new Map<number, PageText>())
+  const [attempt, setAttempt] = useState(0)
+  // A paper that ended the program that reads it is read again only after it was opened anew.
+  const readAgain = useCallback(async () => {
+    await api.paperOpen(paper.paper_key).catch(() => {})
+    setAttempt((n) => n + 1)
+  }, [paper.paper_key])
   const [near, setNear] = useState<PageRange>(queue.visible)
   const pixelRatio = usePixelRatio()
 
@@ -643,6 +650,8 @@ export function PdfViewer({ paper, place: left, onRest, palette, invert }: Props
                 renderScale={scale * pixelRatio}
                 invert={invert}
                 queue={queue}
+                attempt={attempt}
+                onRetry={readAgain}
                 scan={scans.get(page) ?? null}
                 texts={texts}
                 palette={palette}

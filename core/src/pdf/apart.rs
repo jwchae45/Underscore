@@ -12,7 +12,7 @@ use crate::ocr::resources::machine_memory;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use std::ffi::OsString;
-use std::io::{self, BufReader, Read, StdoutLock, Write};
+use std::io::{self, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -22,6 +22,9 @@ use std::sync::{mpsc, Mutex};
 const ARGUMENT: &str = "read-pdfs";
 
 static CAN_START: AtomicBool = AtomicBool::new(false);
+static SERVES: AtomicBool = AtomicBool::new(false);
+/// In the reader, the last picture.
+static PICTURE: Mutex<Option<Shared>> = Mutex::new(None);
 static READER: Mutex<Option<Reader>> = Mutex::new(None);
 /// The process id of [`READER`], 0 for none.
 static ID: AtomicU32 = AtomicU32::new(0);
@@ -41,9 +44,10 @@ pub(crate) trait Task: Into<Any> + Send + 'static {
 }
 
 pub(crate) trait Answer: Serialize + DeserializeOwned + Send + 'static {
-    /// Whether the raw bytes are a picture, which goes through shared memory. One of the same size
-    /// mostly follows.
-    const IS_PICTURE: bool = false;
+    /// How many bytes of it [`fill_shared`] has put into shared memory, instead of `raw`.
+    fn shared(&self) -> Option<usize> {
+        None
+    }
 
     /// What is sent as it is. The field has to be skipped by serde.
     fn raw(&mut self) -> Option<&mut Vec<u8>> {
@@ -158,6 +162,7 @@ pub fn begin() {
 }
 
 fn serve(bundled_dir: Option<PathBuf>) -> ! {
+    SERVES.store(true, Ordering::SeqCst);
     keep_to_itself();
     engine::configure(bundled_dir);
     let (tell, told) = mpsc::channel::<Any>();
@@ -169,10 +174,7 @@ fn serve(bundled_dir: Option<PathBuf>) -> ! {
         }
         std::process::exit(0);
     });
-    let mut to = To {
-        pipe: io::stdout().lock(),
-        picture: None,
-    };
+    let mut to = io::stdout().lock();
     while let Ok(task) = told.recv() {
         if do_any(task, &mut to).is_err() {
             break;
@@ -181,46 +183,35 @@ fn serve(bundled_dir: Option<PathBuf>) -> ! {
     std::process::exit(0)
 }
 
-/// The way to the program that asked.
-pub(super) struct To {
-    pipe: StdoutLock<'static>,
-    /// The last picture that was sent.
-    picture: Option<Shared>,
+/// Lets `fill` write an answer where the program that asked can read it. `None` in a program that
+/// reads PDFs for itself, and where the system has no room or does not allow it.
+pub(super) fn fill_shared<T>(length: usize, fill: impl FnOnce(&mut [u8]) -> T) -> Option<T> {
+    if !SERVES.load(Ordering::SeqCst) || length == 0 {
+        return None;
+    }
+    let mut kept = PICTURE.lock().unwrap_or_else(|p| p.into_inner());
+    let picture = match kept.take().filter(|it| it.bytes().len() >= length) {
+        Some(picture) => picture,
+        None => Shared::new(length).ok()?,
+    };
+    Some(fill(&mut kept.insert(picture).bytes_mut()[..length]))
 }
 
-impl To {
-    fn picture(&mut self, pixels: &[u8]) -> io::Result<Raw> {
-        let length = pixels.len();
-        let mut picture = match self.picture.take().filter(|it| it.bytes().len() >= length) {
-            Some(picture) => picture,
-            None => Shared::new(length)?,
-        };
-        picture.bytes_mut()[..length].copy_from_slice(pixels);
+pub(super) fn answer<T: Task>(task: T, to: &mut impl Write) -> io::Result<()> {
+    let mut answer = task.run().map_err(Failure::from);
+    if let Some(length) = answer.as_ref().ok().and_then(Answer::shared) {
+        let kept = PICTURE.lock().unwrap_or_else(|p| p.into_inner());
+        let picture = kept.as_ref().ok_or(io::ErrorKind::NotFound)?;
         let place = Raw::Shared {
             name: picture.name().to_owned(),
             size: picture.bytes().len(),
             length,
         };
-        self.picture = Some(picture);
-        Ok(place)
+        return send(to, &(answer, place), &[]);
     }
-}
-
-pub(super) fn answer<T: Task>(task: T, to: &mut To) -> io::Result<()> {
-    let mut answer = task.run().map_err(Failure::from);
     let raw = answer.as_mut().ok().and_then(Answer::raw);
     let raw = raw.map(std::mem::take).unwrap_or_default();
-    if T::Answer::IS_PICTURE && !raw.is_empty() {
-        // The system may have no room for it, or not allow it.
-        if let Ok(place) = to.picture(&raw) {
-            return send(&mut to.pipe, &(answer, place), &[]);
-        }
-    }
-    send(
-        &mut to.pipe,
-        &(answer, Raw::Follows(raw.len() as u64)),
-        &raw,
-    )
+    send(to, &(answer, Raw::Follows(raw.len() as u64)), &raw)
 }
 
 /// Bounds the memory to a quarter of the machine's, and lets the system report no crash to the user.

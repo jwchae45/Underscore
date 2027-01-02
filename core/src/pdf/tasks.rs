@@ -1,6 +1,6 @@
 //! What is asked of a PDF.
 
-use super::apart::{answer, Answer, Task, To};
+use super::apart::{answer, Answer, Task};
 use super::engine::{self, page_of, pdf_err};
 use super::render::{self, Drawn};
 use super::text::{self, Letter, PackedLines};
@@ -9,7 +9,7 @@ use crate::export::WriteCopy;
 use crate::extraction::structure::{self, Bookmark, StoredIds, Structure};
 use crate::geometry::{Bounds, PageSize};
 use serde::{Deserialize, Serialize};
-use std::io;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 /// 300 dots per inch, the usual resolution of a scan for OCR.
@@ -30,7 +30,7 @@ macro_rules! tasks {
             }
         })*
 
-        pub(super) fn do_any(task: Any, to: &mut To) -> io::Result<()> {
+        pub(super) fn do_any(task: Any, to: &mut impl Write) -> io::Result<()> {
             match task {
                 $(Any::$task(task) => answer(task, to)),*
             }
@@ -71,7 +71,9 @@ impl Answer for PackedLines {
     }
 }
 impl Answer for Drawn {
-    const IS_PICTURE: bool = true;
+    fn shared(&self) -> Option<usize> {
+        self.shared
+    }
 
     fn raw(&mut self) -> Option<&mut Vec<u8>> {
         Some(&mut self.pixels)

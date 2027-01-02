@@ -1,5 +1,6 @@
 //! Pages and regions of pages as pictures.
 
+use super::apart::fill_shared;
 use super::engine::{page_of, pdf_err};
 use crate::error::CoreError;
 use crate::geometry::Bounds;
@@ -38,6 +39,9 @@ pub(crate) struct Drawn {
     pub(super) height_px: u32,
     #[serde(skip)]
     pub(super) pixels: Vec<u8>,
+    /// How many bytes of pixels are in shared memory instead.
+    #[serde(skip)]
+    pub(super) shared: Option<usize>,
 }
 
 impl Drawn {
@@ -54,7 +58,27 @@ impl Drawn {
             width_px: width as u32,
             height_px: height as u32,
             pixels,
+            shared: None,
         })
+    }
+
+    /// Draws to where the program that asked can read it, if there is one.
+    fn to_be_sent(
+        page: &PdfPage<'_>,
+        config: &PdfRenderConfig,
+        width: f32,
+        height: f32,
+    ) -> Result<Drawn, CoreError> {
+        let length = width as usize * height as usize * PIXEL;
+        match fill_shared(length, |pixels| draw(page, config, width, height, pixels)) {
+            None => Drawn::of(page, config, width, height),
+            Some(drawn) => drawn.map(|()| Drawn {
+                width_px: width as u32,
+                height_px: height as u32,
+                pixels: Vec::new(),
+                shared: Some(length),
+            }),
+        }
     }
 
     pub(crate) fn encode(&self) -> Result<RenderedImage, CoreError> {
@@ -193,6 +217,7 @@ pub(crate) fn band_shades(
         width_px: picture.width(),
         height_px: picture.height(),
         pixels: image::imageops::grayscale(&picture).into_raw(),
+        shared: None,
     })
 }
 
@@ -207,7 +232,7 @@ pub(crate) fn render_page(
         .scale_page_by_factor(scale)
         .set_reverse_byte_order(true);
     let (width, height) = size_of(&page, scale);
-    Drawn::of(&page, &config, width, height)
+    Drawn::to_be_sent(&page, &config, width, height)
 }
 
 /// Where a region lies in the picture of its page, in whole pixels.
@@ -271,5 +296,5 @@ pub(crate) fn render_region(
     let scale = check_scale(scale)?;
     let page = page_of(document, page_number)?;
     let area = Area::of(region, scale, size_of(&page, scale))?;
-    Drawn::of(&page, &area.config(scale), area.w, area.h)
+    Drawn::to_be_sent(&page, &area.config(scale), area.w, area.h)
 }
