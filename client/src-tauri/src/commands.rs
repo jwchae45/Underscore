@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 #[cfg(windows)]
 use crate::shared_memory::SharedMemory;
+use underscore_core::api_use::ApiUse;
 use underscore_core::apis::{Api, ApiDraft, ApiKeys, ApiKind, Task};
 use underscore_core::credentials::KeyStatus;
 use underscore_core::details::ProjectDetails;
@@ -877,6 +878,22 @@ pub async fn model_times(state: State<'_, AppState>) -> Cmd<Vec<ModelTime>> {
     Ok(state.core.model_times().await?)
 }
 
+/// Tells the name of each model before it is measured.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn speed_measure(state: State<'_, AppState>, task: Task, told: Channel<String>) -> Cmd<()> {
+    let tell = |model: &str| {
+        // The page that asked is gone.
+        let _ = told.send(model.to_owned());
+    };
+    Ok(state.core.speed().measure(task, tell).await?)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn speed_stop(state: State<'_, AppState>, task: Task) -> Cmd<()> {
+    state.core.speed().stop(task);
+    Ok(())
+}
+
 #[tauri::command(rename_all = "snake_case")]
 pub async fn can_ask(state: State<'_, AppState>) -> Cmd<bool> {
     Ok(state.core.meanings().can_ask().await)
@@ -1426,6 +1443,11 @@ pub async fn api_put(state: State<'_, AppState>, api: ApiDraft, keys: ApiKeys) -
 }
 
 #[tauri::command(rename_all = "snake_case")]
+pub async fn api_usage(state: State<'_, AppState>, id: String) -> Cmd<ApiUse> {
+    Ok(state.core.apis().usage(&id).await?)
+}
+
+#[tauri::command(rename_all = "snake_case")]
 pub async fn api_remove(state: State<'_, AppState>, id: String) -> Cmd<()> {
     Ok(state.core.apis().remove(&id).await?)
 }
@@ -1557,12 +1579,12 @@ pub async fn notion_is_page_empty(
 pub async fn notion_connect(
     state: State<'_, AppState>,
     workspace_id: String,
-    page_id: String,
+    page_id: Option<String>,
     title: String,
     columns: BTreeMap<Field, String>,
 ) -> Cmd<Connection> {
     let notion = state.core.notion();
-    let connected = notion.connect(&workspace_id, &page_id, &title, columns);
+    let connected = notion.connect(&workspace_id, page_id.as_deref(), &title, columns);
     Ok(connected.await?)
 }
 
@@ -1714,6 +1736,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         translation_stop,
         apis,
         api_base_urls,
+        api_usage,
         api_put,
         api_remove,
         api_models,
@@ -1740,6 +1763,8 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         models_about,
         ask_licenses,
         model_times,
+        speed_measure,
+        speed_stop,
         can_ask,
         formula_model,
         formula_places_model,

@@ -374,11 +374,12 @@ impl Notion<'_> {
         self.api(workspace)?.is_empty(page).await
     }
 
-    /// Makes the database that papers go to, on an empty page.
+    /// Makes the database that papers go to, on an empty page. Without one it makes a page, which is
+    /// called like the database.
     pub async fn connect(
         &self,
         workspace_id: &str,
-        page_id: &str,
+        page_id: Option<&str>,
         title: &str,
         columns: BTreeMap<Field, String>,
     ) -> Result<Connection, CoreError> {
@@ -402,12 +403,15 @@ impl Notion<'_> {
             )));
         }
         let api = self.api(workspace_id)?;
-        if !api.is_empty(page_id).await? {
-            return Err(CoreError::Notion("the page is not empty".to_owned()));
-        }
         let account = api.account().await?;
-        let page = api.page_title(page_id).await?;
-        let made = api.create_database(page_id, title, &columns).await?;
+        let (page_id, page) = match page_id {
+            Some(id) if !api.is_empty(id).await? => {
+                return Err(CoreError::Notion("the page is not empty".to_owned()));
+            }
+            Some(id) => (id.to_owned(), api.page_title(id).await?),
+            None => (api.create_private_page(title).await?, title.to_owned()),
+        };
+        let made = api.create_database(&page_id, title, &columns).await?;
         let connection = Connection {
             workspace: Workspace {
                 id: workspace_id.to_owned(),

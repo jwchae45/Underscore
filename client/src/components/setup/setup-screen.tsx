@@ -1,12 +1,13 @@
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
-import { ChevronRight } from "lucide-react"
 import { Failure } from "@/components/failure"
 import { draftOf, storeDraft, type DraftProps } from "@/components/settings/settings-draft"
 import { InvertField, ThemeField, ZoomField } from "@/components/settings/sections/interface-fields"
 import { PaletteField } from "@/components/settings/sections/palette-field"
 import { FormulaModel, MeaningModel } from "@/components/settings/sections/fetched-models"
+import { NotionPart } from "@/components/settings/sections/notion-part"
 import { PapersFolderSection } from "@/components/settings/sections/papers-folder-section"
+import { Part } from "@/components/settings/sections/part"
 import { TaskModels } from "@/components/settings/sections/task-models"
 import { TranslationModel } from "@/components/settings/sections/translation-model"
 import { Button } from "@/components/ui/button"
@@ -16,7 +17,7 @@ import { useAppStore, useSettings } from "@/stores/app-store"
 import { useZoomStore } from "@/stores/zoom-store"
 import { LookPreview, PalettePreview } from "./look-preview"
 import { ServiceCard } from "./service-card"
-import { SETUP_STEPS, STEP_NAMES, SetupFrame, type SetupStep } from "./setup-frame"
+import { SETUP_STEPS, SetupFrame, type SetupStep } from "./setup-frame"
 
 const KEY_PAGES = {
   openalex: "https://openalex.org/settings/api-key",
@@ -61,8 +62,6 @@ export function SetupScreen({ from }: { from: SetupStep }) {
       <SetupFrame
         step={step}
         onOpen={(step) => void leaveTo(step)}
-        title={t(step === "folder" ? "folder.title" : STEP_NAMES[step])}
-        about={step === "folder" ? t("folder.description") : step === "services" || step === "models" ? t(`setup.about.${step}`) : undefined}
         footer={
           <>
             {at > 0 && (
@@ -82,7 +81,11 @@ export function SetupScreen({ from }: { from: SetupStep }) {
       >
         {step === "folder" && (
           <div className="space-y-6">
-            <PapersFolderSection onMoving={setMoving} />
+            <Part title={t("storage.computer")}>
+              <p className="text-body text-muted-foreground">{t("folder.description")}</p>
+              <PapersFolderSection onMoving={setMoving} />
+            </Part>
+            <NotionPart />
           </div>
         )}
         {step === "look" && (
@@ -118,15 +121,9 @@ function Models() {
       <TranslationModel />
       <FormulaModel />
       <MeaningModel />
-      <details className="group pt-3 text-body">
-        <summary className="flex h-target w-fit cursor-pointer list-none items-center gap-2 rounded-md font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          <ChevronRight className="size-icon transition-transform group-open:rotate-90" />
-          {t("setup.scans")}
-        </summary>
-        <div className="pt-3">
-          <TaskModels task="scans" isLocalOnly />
-        </div>
-      </details>
+      <Part title={t("setup.scans")}>
+        <TaskModels task="scans" isLocalOnly />
+      </Part>
     </div>
   )
 }

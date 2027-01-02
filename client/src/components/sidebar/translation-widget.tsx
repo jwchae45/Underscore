@@ -69,7 +69,7 @@ export function TranslationWidget() {
       actions={
         <>
           {(isLoading || isWriting) && <Loader2 className="mr-2 size-icon animate-spin text-muted-foreground" />}
-          <IconButton label={t("glossary.starredFirst")} aria-pressed={isStarredFirst} onClick={toggleStarred}>
+          <IconButton hasNoTooltip label={t("glossary.starredFirst")} aria-pressed={isStarredFirst} onClick={toggleStarred}>
             <Star className={isStarredFirst ? "fill-current" : undefined} />
           </IconButton>
           <IconButton label={t("glossary.open")} onClick={() => setOpen(true)}>

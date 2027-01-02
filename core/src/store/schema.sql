@@ -306,3 +306,18 @@ CREATE TABLE paper_openings (
   times INTEGER NOT NULL,
   opened_at TEXT NOT NULL
 );
+
+CREATE TABLE api_uses (
+  -- The id of an API of the user.
+  api TEXT NOT NULL,
+  -- Empty for a service that only translates.
+  model TEXT NOT NULL,
+  task TEXT NOT NULL,
+  day TEXT NOT NULL,
+  requests INTEGER NOT NULL,
+  -- Null while no answer has told them.
+  input_tokens INTEGER,
+  output_tokens INTEGER,
+  characters INTEGER,
+  PRIMARY KEY (api, model, task, day)
+);

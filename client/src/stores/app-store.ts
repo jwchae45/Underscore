@@ -34,7 +34,8 @@ export interface Opening {
 
 /** What a cited work is called where it is opened from. */
 export interface CitedAs {
-  workId: string | null | undefined
+  /** Null when nobody knows which work it is. */
+  workId: string | null
   title: string
 }
 
@@ -357,8 +358,9 @@ export const useAppStore = create<AppState>((set, get) => ({
     const isOpen = () => get().project?.id === projectId
     const { rightTabId, focus, focused: from } = usePaneStore.getState()
     if (rightTabId && get().tabs.some((tab) => tab.id === rightTabId && tab.paper_key === workId)) return focus("right")
-    const others = (openings: Opening[]) => openings.filter((o) => o.workId !== workId || o.title !== title)
-    const opening: Opening = { workId: workId ?? null, title, error: null, pane: paneForNew() }
+    // A known work can be called differently where it is opened from.
+    const others = (openings: Opening[]) => openings.filter((o) => o.workId !== workId || (workId === null && o.title !== title))
+    const opening: Opening = { workId, title, error: null, pane: paneForNew() }
     const show = (now: Opening[]) => set((s) => ({ openings: [...others(s.openings), ...now] }))
     show([opening])
     if (!workId) {

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { Pencil, Trash2 } from "lucide-react"
+import { ChevronRight, Pencil, Trash2 } from "lucide-react"
 import { Failure } from "@/components/failure"
 import { IconButton } from "@/components/ui/icon-button"
 import * as api from "@/lib/api"
@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils"
 import { useAppDialog } from "@/stores/app-dialog-store"
 import { useAppStore } from "@/stores/app-store"
 import { ApiForm } from "./api-form"
-import { OpenAlexUse, SemanticScholarUse } from "./api-use"
+import { ApiUses, OpenAlexUse, SemanticScholarUse } from "./api-use"
 import { ReadyMark } from "./ready-mark"
 import { AddButton } from "./task-table"
 
@@ -28,6 +28,8 @@ export function ApisSection() {
   useEffect(() => void api.apiBaseUrls().then(setBaseUrls, () => {}), [apis])
   /** The id of the one that is changed, or a new one. */
   const [open, setOpen] = useState<string | null>(null)
+  /** The id of the one whose use is shown. */
+  const [shown, setShown] = useState<string | null>(null)
   const part = useAppStore((s) => s.settingsPart)
   const [error, setError] = useState<unknown>(null)
   useEffect(() => void refreshApis().catch(setError), [refreshApis])
@@ -38,7 +40,14 @@ export function ApisSection() {
     const stored = useAppStore.getState().apis.find(({ kind }) => kind === asked.kind)
     setOpen(stored?.id ?? (asked.kind && isBuiltIn(asked.kind) ? asked.kind : "new"))
   }, [part])
-  const turn = (id: string) => setOpen(open === id ? null : id)
+  const turn = (id: string) => {
+    setShown(null)
+    setOpen(open === id ? null : id)
+  }
+  const show = (id: string) => {
+    setOpen(null)
+    setShown(shown === id ? null : id)
+  }
 
   async function remove({ id, kind, name }: Api) {
     const isSure = await appDialog.confirm({ title: t(isBuiltIn(kind) ? "apis.removeKey" : "apis.remove"), message: name, confirmLabel: t("common.delete"), variant: "destructive" })
@@ -71,7 +80,7 @@ export function ApisSection() {
         </thead>
         <tbody className="[&>tr:not(:last-child)>td]:border-b">
           {withBuiltIn(apis).map((one) => (
-            <ApiRows key={one.id} api={one} isStored={apis.includes(one)} baseUrls={baseUrls} isOpen={open === one.id} onTurn={() => turn(one.id)} onRemove={() => void remove(one)} />
+            <ApiRows key={one.id} api={one} isStored={apis.includes(one)} baseUrls={baseUrls} isOpen={open === one.id} isShown={shown === one.id} onTurn={() => turn(one.id)} onShow={() => show(one.id)} onRemove={() => void remove(one)} />
           ))}
           {open === "new" && (
             <tr>
@@ -100,18 +109,35 @@ interface RowProps {
   isStored: boolean
   baseUrls: BaseUrls
   isOpen: boolean
+  isShown: boolean
   onTurn: () => void
+  onShow: () => void
   onRemove: () => void
 }
 
-function ApiRows({ api: one, isStored, baseUrls, isOpen, onTurn, onRemove }: RowProps) {
+function ApiRows({ api: one, isStored, baseUrls, isOpen, isShown, onTurn, onShow, onRemove }: RowProps) {
   const { t } = useTranslation()
   const baseUrl = one.base_url ?? baseUrls[one.kind] ?? undefined
   return (
     <>
-      <tr className={cn("[&>td]:px-4 [&>td]:py-2", isOpen && "[&>td]:bg-muted/50")}>
-        <td>
+      <tr
+        onClick={(e) => {
+          // The buttons of the row do something else.
+          if (!(e.target as Element).closest("button")) onShow()
+        }}
+        className={cn("cursor-pointer hover:[&>td]:bg-muted/50 [&>td]:px-4 [&>td]:py-2", (isOpen || isShown) && "[&>td]:bg-muted/50")}
+      >
+        <td className="pl-2!">
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              aria-label={one.name}
+              aria-expanded={isShown}
+              onClick={onShow}
+              className="shrink-0 rounded-md p-1 text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <ChevronRight className={cn("size-4 transition-transform", isShown && "rotate-90")} />
+            </button>
             <span className={cn("truncate font-medium", !isStored && "opacity-50")} title={one.name}>
               {one.name}
             </span>
@@ -138,10 +164,14 @@ function ApiRows({ api: one, isStored, baseUrls, isOpen, onTurn, onRemove }: Row
       {isOpen && (
         <tr>
           <td colSpan={COLUMNS}>
-            <ApiForm stored={isStored ? one : undefined} wanted={one.kind} baseUrls={baseUrls} onEnd={onTurn}>
-              {one.kind === "openalex" && <OpenAlexUse />}
-              {one.kind === "semantic_scholar" && <SemanticScholarUse />}
-            </ApiForm>
+            <ApiForm stored={isStored ? one : undefined} wanted={one.kind} baseUrls={baseUrls} onEnd={onTurn} />
+          </td>
+        </tr>
+      )}
+      {isShown && (
+        <tr>
+          <td colSpan={COLUMNS} className="bg-muted/50 p-4 [&_dl]:bg-background">
+            {one.kind === "openalex" ? <OpenAlexUse /> : one.kind === "semantic_scholar" ? <SemanticScholarUse /> : <ApiUses api={one} />}
           </td>
         </tr>
       )}

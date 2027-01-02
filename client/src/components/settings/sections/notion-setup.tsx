@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { openUrl } from "@tauri-apps/plugin-opener"
-import { Loader2 } from "lucide-react"
+import { Loader2, Plus } from "lucide-react"
 import { Failure } from "@/components/failure"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -42,6 +42,7 @@ export function NotionSetup({ workspaces, hasDatabase, onDone }: Props) {
   const [workspace, setWorkspace] = useState<Workspace | null>(workspaces[0] ?? null)
   const [token, setToken] = useState("")
   const [pages, setPages] = useState<NotionPage[] | null>(null)
+  /** Null for one that the app makes. */
   const [page, setPage] = useState<NotionPage | null>(null)
   const [isEmpty, setEmpty] = useState<boolean | null>(null)
   const [name, setName] = useState("Underscore")
@@ -109,23 +110,32 @@ export function NotionSetup({ workspaces, hasDatabase, onDone }: Props) {
         <div className="grid grid-cols-2 gap-4">
           <div className="space-y-2">
             <Label>{t("notion.workspace")}</Label>
-            <Dropdown
-              label={t("notion.workspace")}
-              className="h-target w-full justify-between"
-              sections={[known.map((one) => ({ label: one.name, isChosen: one.id === workspace.id, run: () => setWorkspace(one) }))]}
-            >
-              {workspace.name}
-            </Dropdown>
+            {/* The open menu adds to what stands beside its button. */}
+            <div>
+              <Dropdown
+                label={t("notion.workspace")}
+                className="h-target w-full justify-between"
+                sections={[known.map((one) => ({ label: one.name, isChosen: one.id === workspace.id, run: () => setWorkspace(one) }))]}
+              >
+                {workspace.name}
+              </Dropdown>
+            </div>
           </div>
           <div className="space-y-2">
             <Label>{t("notion.page")}</Label>
-            <Dropdown
-              label={t("notion.page")}
-              className="h-target w-full justify-between"
-              sections={[(pages ?? []).map((one) => ({ label: one.title || t("notion.untitled"), isChosen: one.id === page?.id, run: () => choosePage(one) }))]}
-            >
-              {page ? page.title || t("notion.untitled") : t(pages?.length === 0 ? "notion.noPages" : "notion.choosePage")}
-            </Dropdown>
+            <div>
+              <Dropdown
+                label={t("notion.page")}
+                className="h-target w-full justify-between"
+                onOpen={() => void readPages(workspace)}
+                sections={[
+                  [{ label: t("notion.newPage"), icon: Plus, isChosen: page === null, run: () => setPage(null) }],
+                  (pages ?? []).map((one) => ({ label: one.title || t("notion.untitled"), isChosen: one.id === page?.id, run: () => choosePage(one) })),
+                ]}
+              >
+                {page ? page.title || t("notion.untitled") : t("notion.newPage")}
+              </Dropdown>
+            </div>
           </div>
         </div>
       )}
@@ -137,7 +147,7 @@ export function NotionSetup({ workspaces, hasDatabase, onDone }: Props) {
           </Button>
         </div>
       )}
-      {page && isEmpty && (
+      {workspace && (page === null || isEmpty) && (
         <>
           <div className="space-y-2">
             <Label htmlFor="notion-name">{t("notion.name")}</Label>
@@ -168,7 +178,7 @@ export function NotionSetup({ workspaces, hasDatabase, onDone }: Props) {
             </div>
           </div>
           <Button disabled={isBusy || !name.trim() || !areNamesGood} onClick={() => void attempt(async () => {
-            await api.notionConnect(workspace!.id, page.id, name.trim(), columns)
+            await api.notionConnect(workspace.id, page?.id ?? null, name.trim(), columns)
             onDone()
           })}>
             {t("notion.make")}

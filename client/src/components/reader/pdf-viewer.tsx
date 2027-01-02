@@ -67,7 +67,7 @@ const WAY_BUTTONS: Record<number, "back" | "ahead"> = { 3: "back", 4: "ahead" }
 const NO_HIGHLIGHTS: Highlight[] = []
 
 const citedAs = ({ cited, raw_string }: Reference): CitedAs => ({
-  workId: cited?.openalex_id,
+  workId: cited?.openalex_id ?? null,
   title: cited?.title ?? raw_string,
 })
 

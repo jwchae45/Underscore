@@ -63,44 +63,36 @@ export function FoundPapers({ text, papers, search: { found, error } }: FoundPro
   const failure = error ?? openError
 
   if (failure !== null) return <Failure error={failure} />
-  if (!found || (papers.length === 0 && found.unread === 0)) return null
+  if (!found || papers.length === 0) return null
   return (
     <section>
-      <h2 className="mb-3 flex items-baseline text-title">
+      <h2 className="mb-3 text-title">
         {t("home.inText", { count: papers.length })}
-        {found.unread > 0 && (
-          <span className="ml-auto text-label font-normal text-muted-foreground">{t("home.unread", { count: found.unread })}</span>
-        )}
       </h2>
-      {papers.length > 0 && (
-        <div className="rounded-xl border">
-          {papers.map((paper) => (
-            <div key={paper.paper_key} className="border-b px-5 py-3 last:border-b-0">
-              <div className="flex items-baseline gap-3">
-                <span className="min-w-0 flex-1 truncate font-medium"><PaperTitle text={paper.project?.name ?? paper.title ?? shortKey(paper.paper_key)} /></span>
-                <span className="shrink-0 text-label tabular-nums text-muted-foreground">{t("home.places", { count: paper.count })}</span>
-              </div>
-              <div className="-mx-2 mt-1">
-                {paper.first.map(({ before, match, after }, index) => (
-                  <button
-                    key={index}
-                    type="button"
-                    onClick={() => void openFound(paper.paper_key, { text, index }).catch(setOpenError)}
-                    className="flex h-row-target w-full items-center rounded-md px-2 text-left text-label text-muted-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    {/* Cut at its beginning, so that the match is always seen. */}
-                    <span className="flex max-w-[45%] shrink-0 justify-end overflow-hidden whitespace-pre">
-                      <span>{before}</span>
-                    </span>
-                    <mark className="shrink-0 whitespace-pre rounded-[2px] bg-amber-400/40 text-foreground">{match}</mark>
-                    <span className="min-w-0 truncate whitespace-pre">{after}</span>
-                  </button>
-                ))}
-              </div>
+      <div className="rounded-xl border">
+        {papers.map((paper) => (
+          <div key={paper.paper_key} className="border-b px-5 py-3 last:border-b-0">
+            <p className="truncate font-medium"><PaperTitle text={paper.project?.name ?? paper.title ?? shortKey(paper.paper_key)} /></p>
+            <div className="-mx-2 mt-1">
+              {paper.first.map(({ before, match, after }, index) => (
+                <button
+                  key={index}
+                  type="button"
+                  onClick={() => void openFound(paper.paper_key, { text, index }).catch(setOpenError)}
+                  className="flex h-row-target w-full items-center rounded-md px-2 text-left text-label text-muted-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {/* Cut at its beginning, so that the match is always seen. */}
+                  <span className="flex max-w-[45%] shrink-0 justify-end overflow-hidden whitespace-pre">
+                    <span>{before}</span>
+                  </span>
+                  <mark className="shrink-0 whitespace-pre rounded-[2px] bg-amber-400/40 text-foreground">{match}</mark>
+                  <span className="min-w-0 truncate whitespace-pre">{after}</span>
+                </button>
+              ))}
             </div>
-          ))}
-        </div>
-      )}
+          </div>
+        ))}
+      </div>
     </section>
   )
 }
@@ -142,11 +134,8 @@ export function ClosePassages({ question }: { question: string }) {
   }
   return (
     <section>
-      <h2 className="mb-3 flex items-baseline text-title">
+      <h2 className="mb-3 text-title">
         {t(answers.passages.length > 0 ? "home.passages" : "home.noPassages")}
-        {answers.unread > 0 && (
-          <span className="ml-auto text-label font-normal text-muted-foreground">{t("home.unread", { count: answers.unread })}</span>
-        )}
       </h2>
       {answers.passages.length > 0 && (
         <ol className="rounded-xl border">

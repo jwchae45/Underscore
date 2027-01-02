@@ -59,7 +59,6 @@ export function ExportDialog() {
           onChange={setMode}
           disabled={working}
         />
-        <p className="text-label text-muted-foreground">{t(`export.about.${mode}`)}</p>
         {progress.kind === "failed" && <p className="text-destructive">{progress.message}</p>}
         <DialogFooter>
           <Button variant="outline" onClick={() => setOpen(false)} disabled={working}>

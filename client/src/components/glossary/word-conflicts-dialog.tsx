@@ -2,7 +2,7 @@ import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Failure } from "@/components/failure"
 import { Button } from "@/components/ui/button"
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import type { VocabularyConflict, Word } from "@/lib/types"
 import { writtenAs } from "@/lib/words"
@@ -57,7 +57,6 @@ export function WordConflictsDialog({ conflicts, onDecide, onClose }: Props) {
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>{t("glossary.conflicts")}</DialogTitle>
-          <DialogDescription>{t("glossary.conflictsHint")}</DialogDescription>
         </DialogHeader>
         <div className="thin-scroll -mx-1 grid max-h-[60vh] gap-5 overflow-y-auto px-1">
           {conflicts.map((conflict, i) => (

@@ -7,12 +7,12 @@ import { cn } from "@/lib/utils"
 /** What is asked at the first start, in this order. */
 export const SETUP_STEPS = ["folder", "look", "palette", "services", "models"] as const
 export type SetupStep = (typeof SETUP_STEPS)[number]
-/** The steps that are a section of the settings have its name. */
-export const STEP_NAMES = {
-  folder: "setup.steps.folder",
+/** Of a step in the list and above it. */
+const STEP_NAMES = {
+  folder: "setup.steps.library",
   look: "setup.steps.look",
   palette: "settings.palette.title",
-  services: "settings.categories.apis",
+  services: "setup.steps.services",
   models: "settings.categories.models",
 } as const satisfies Record<SetupStep, string>
 
@@ -23,14 +23,12 @@ interface Props {
   step: SetupStep
   /** Opens another step. Without it none can be opened yet. */
   onOpen?: (step: SetupStep) => void
-  title: string
-  about?: string
   children: ReactNode
   footer?: ReactNode
 }
 
 /** The window of the first start: all steps on the left, and the one that is open, always at the same place. */
-export function SetupFrame({ step, onOpen, title, about, children, footer }: Props) {
+export function SetupFrame({ step, onOpen, children, footer }: Props) {
   const { t } = useTranslation()
   const at = SETUP_STEPS.indexOf(step)
   return (
@@ -63,8 +61,7 @@ export function SetupFrame({ step, onOpen, title, about, children, footer }: Pro
       <div className="flex min-w-0 flex-1 flex-col">
         <main className="thin-scroll min-h-0 flex-1 overflow-y-auto px-12 py-10" style={{ scrollbarGutter: "stable" }}>
           <div className={COLUMN}>
-            <h1 className="text-title">{title}</h1>
-            {about && <p className="mt-2 text-body text-muted-foreground">{about}</p>}
+            <h1 className="text-title">{t(STEP_NAMES[step])}</h1>
             <div className="mt-8">{children}</div>
           </div>
         </main>

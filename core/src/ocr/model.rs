@@ -349,6 +349,8 @@ pub(super) const HUB: &str = "https://huggingface.co";
 pub(super) struct Folders {
     shipped: Option<PathBuf>,
     fetched: PathBuf,
+    /// Whether the user's own model is taken for this one, whatever is chosen.
+    taken: Option<(Fetchable, bool)>,
 }
 
 impl Folders {
@@ -357,6 +359,15 @@ impl Folders {
         Folders {
             shipped: named.or(shipped),
             fetched: app_config_dir.join(FETCHED_DIR),
+            taken: None,
+        }
+    }
+
+    /// As if the user had chosen their own model, or that of the app.
+    pub fn taking(&self, model: Fetchable, is_own: bool) -> Folders {
+        Folders {
+            taken: Some((model, is_own)),
+            ..self.clone()
         }
     }
 
@@ -408,7 +419,8 @@ impl Folders {
     /// The model of the user's choice, `None` for the one the app was made with.
     pub fn chosen(&self, model: Fetchable) -> Result<Option<Chosen>, CoreError> {
         let chosen = self.kept_choice(model)?;
-        Ok(chosen.filter(|chosen| !chosen.is_set_aside))
+        let taken = self.taken.filter(|(taken, _)| *taken == model);
+        Ok(chosen.filter(|chosen| taken.map_or(!chosen.is_set_aside, |(_, is_own)| is_own)))
     }
 
     /// Also one that is not used now.

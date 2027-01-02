@@ -23,13 +23,11 @@ interface Props {
   /** The kind that a new one is at first. */
   wanted?: ApiKind
   baseUrls: BaseUrls
-  /** What else there is to know about it. */
-  children?: ReactNode
   onEnd: () => void
 }
 
 /** Everything about one API. It is stored as a whole. */
-export function ApiForm({ stored, wanted, baseUrls, children, onEnd }: Props) {
+export function ApiForm({ stored, wanted, baseUrls, onEnd }: Props) {
   const { t } = useTranslation()
   const id = useId()
   const apis = useAppStore((s) => s.apis)
@@ -204,7 +202,6 @@ export function ApiForm({ stored, wanted, baseUrls, children, onEnd }: Props) {
           </Field>
         )}
       </div>
-      {children}
       {error !== null && <p className="break-words text-body text-destructive">{api.errorMessage(error)}</p>}
       <div className="flex justify-end gap-2">
         <Button type="button" variant="outline" onClick={onEnd}>

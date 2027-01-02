@@ -221,7 +221,7 @@ pub(crate) struct Keys {
 }
 
 pub struct Apis<'a> {
-    core: &'a Core,
+    pub(crate) core: &'a Core,
 }
 
 impl Core {
@@ -467,6 +467,7 @@ impl Apis<'_> {
         for account in accounts(removed.kind, id) {
             self.core.credential_store().delete(&account)?;
         }
+        self.forget_usage(id).await?;
         if removed.kind == ApiKind::Openalex {
             let patch = SettingsPatch {
                 openalex_base_url: Some(DEFAULT_OPENALEX_BASE_URL.to_owned()),

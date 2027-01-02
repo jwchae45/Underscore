@@ -21,6 +21,7 @@ interface Props {
   children: ReactNode
   /** Names the choice for assistive technology. */
   label: string
+  onOpen?: () => void
   /** Groups of rows, with a line between them. */
   sections: DropdownItem[][]
   /** Leaves the room of the arrow to what is chosen. */
@@ -32,9 +33,9 @@ interface Props {
   className?: string
 }
 
-export function Dropdown({ children, label, sections, hasNoArrow, isPlain, finalFocus, className }: Props) {
+export function Dropdown({ children, label, onOpen, sections, hasNoArrow, isPlain, finalFocus, className }: Props) {
   return (
-    <Menu.Root>
+    <Menu.Root onOpenChange={(isOpen) => isOpen && onOpen?.()}>
       <Menu.Trigger
         aria-label={label}
         title={label}

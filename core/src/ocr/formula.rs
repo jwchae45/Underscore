@@ -10,6 +10,7 @@ use super::model::{
 };
 use super::resize::{resize, CATMULL_ROM, TRIANGLE};
 use super::service::Asked as AskedService;
+use super::speed::{Run, Sample};
 use crate::apis::Task;
 use super::{around, png_of, written, Machine, ModelKind, Presence};
 use crate::error::{io_at, CoreError};
@@ -279,7 +280,7 @@ impl Formulas<'_> {
                 .fetch_all(self.core.library()?.store.pool())
                 .await?;
         let page = |(page, found): (i32, String)| {
-            let formulas = serde_json::from_str(&found)?;
+            let formulas = formulas_in(&found)?;
             Ok(PageFormulas { page, formulas })
         };
         kept.into_iter().map(page).collect()
@@ -401,7 +402,7 @@ impl Formulas<'_> {
         let read = self
             .read_areas(paper_key, &file, page, vec![area], Asked::ByUser, &|| {})
             .await?;
-        Ok(read.into_iter().next().unwrap_or_default())
+        Ok(paired(&read.into_iter().next().unwrap_or_default()))
     }
 
     /// Reads the formulas of a page that were not read yet, and gives way to the user. Tells when
@@ -540,7 +541,7 @@ impl Formulas<'_> {
                 .bind(page)
                 .fetch_optional(self.core.library()?.store.pool())
                 .await?;
-        Ok(kept.map(|kept| serde_json::from_str(&kept)).transpose()?)
+        kept.map(|kept| formulas_in(&kept)).transpose()
     }
 
     /// Does nothing for an area that is not that of a formula that was found.
@@ -886,6 +887,26 @@ struct AppWriter {
     tokens: Vec<String>,
 }
 
+/// How fast the model is that is chosen in `folders`.
+pub(super) fn sample(
+    folders: &Folders,
+    pictures: Vec<GrayImage>,
+    run: &Run,
+) -> Result<Sample, CoreError> {
+    let chosen = folders.chosen(Fetchable::Formulas)?;
+    let mut reader = Reader::open(folders, Fetchable::Formulas, chosen.as_ref())?;
+    let formulas: Vec<Vec<GrayImage>> = pictures.into_iter().map(|one| vec![one]).collect();
+    reader.read(&formulas[..1], Asked::ByUser, &run.options, |_, _| {})?;
+    let latex = Mutex::new(Vec::new());
+    let began = Instant::now();
+    reader.read(&formulas, Asked::ByUser, &run.options, |_, one| {
+        latex.lock().unwrap_or_else(PoisonError::into_inner).push(one)
+    })?;
+    let time = began.elapsed();
+    let latex = latex.into_inner().unwrap_or_else(PoisonError::into_inner);
+    Ok((latex.join("\n"), time))
+}
+
 /// The model of the user's choice.
 fn own_writer(folders: &Folders, chosen: &Chosen) -> Result<written::Writer, CoreError> {
     let How::Formulas { writer, manner } = &chosen.how else {
@@ -1047,6 +1068,68 @@ impl Reader {
             own.and(other)
         })
     }
+}
+
+fn formulas_in(kept: &str) -> Result<Vec<Formula>, CoreError> {
+    let mut formulas: Vec<Formula> = serde_json::from_str(kept)?;
+    for latex in formulas.iter_mut().filter_map(|one| one.latex.as_mut()) {
+        *latex = paired(latex);
+    }
+    Ok(formulas)
+}
+
+/// Without each `\left`, `\middle` and `\right` that has no partner in its group or cell, which no
+/// program draws. The sign after it stays, in its usual size.
+fn paired(latex: &str) -> String {
+    // Where commands begin and end.
+    let mut lone: Vec<Range<usize>> = Vec::new();
+    let mut groups: Vec<Vec<Range<usize>>> = vec![Vec::new()];
+    let mut at = 0;
+    while let Some(sign) = latex[at..].chars().next() {
+        let mut end = at + sign.len_utf8();
+        if sign == '\\' {
+            let name = latex[end..].chars();
+            let letters = name.take_while(char::is_ascii_alphabetic).count();
+            end += match letters {
+                0 => latex[end..].chars().next().map_or(0, char::len_utf8),
+                _ => letters,
+            };
+        }
+        let open = groups.last_mut();
+        match (&latex[at..end], open) {
+            ("{" | r"\begin", _) => groups.push(Vec::new()),
+            ("}" | r"\end", Some(open)) => {
+                lone.append(open);
+                if groups.len() > 1 {
+                    groups.pop();
+                }
+            }
+            ("&" | r"\\", Some(open)) => lone.append(open),
+            (r"\left", Some(open)) => open.push(at..end),
+            (r"\middle", Some(open)) if open.is_empty() => lone.push(at..end),
+            (r"\right", Some(open)) => {
+                if open.pop().is_none() {
+                    lone.push(at..end);
+                }
+            }
+            _ => {}
+        }
+        at = end;
+    }
+    lone.extend(groups.into_iter().flatten());
+    lone.sort_by_key(|one| one.start);
+    let mut text = String::new();
+    let mut from = 0;
+    for one in lone {
+        text.push_str(&latex[from..one.start]);
+        // A dot after it stands for no sign.
+        let after = latex[one.end..].trim_start();
+        from = match after.strip_prefix('.') {
+            Some(after) => latex.len() - after.len(),
+            None => one.end,
+        };
+    }
+    text + &latex[from..]
 }
 
 /// What the model keeps of a picture, by the names of its layers.

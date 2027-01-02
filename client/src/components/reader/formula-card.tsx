@@ -8,12 +8,9 @@ import { IconButton } from "@/components/ui/icon-button"
 import type { PageArea } from "@/lib/types"
 import { useReaderStore } from "@/stores/reader-store"
 import { BesideArea } from "./beside-area"
-import { NotePicture } from "./note-picture"
 import { inColumn, type Metrics } from "./viewer-geometry"
 
 const WIDTH_PX = 416
-/** Its border and its padding on both sides. */
-const EDGES_PX = 26
 
 interface Props {
   asked: PageArea
@@ -23,7 +20,7 @@ interface Props {
   onClose: () => void
 }
 
-/** The LaTeX of a formula, copied as soon as it is read, drawn beside the print so that both can be compared. */
+/** The LaTeX of a formula, copied as soon as it is read, and drawn. */
 export function FormulaCard({ asked: { page, area }, metrics, scale, scroller, onClose }: Props) {
   const { t } = useTranslation()
   const readFormula = useReaderStore((s) => s.readFormula)
@@ -63,9 +60,6 @@ export function FormulaCard({ asked: { page, area }, metrics, scale, scroller, o
           <X />
         </IconButton>
       </div>
-      <div className="mx-auto" style={{ width: Math.min(area.w * scale, WIDTH_PX - EDGES_PX) }}>
-        <NotePicture page={page} region={area} label={t("formula.printed")} />
-      </div>
       {error !== null ? (
         <Failure error={error} />
       ) : latex === null ? (
@@ -77,7 +71,7 @@ export function FormulaCard({ asked: { page, area }, metrics, scale, scroller, o
         <p className="text-muted-foreground">{t("formula.none")}</p>
       ) : (
         <>
-          <div className="thin-scroll overflow-x-auto border-t pb-2 pt-4 text-center">
+          <div className="thin-scroll overflow-x-auto py-2 text-center">
             <Formula latex={latex} isDisplay undrawn={<p className="text-muted-foreground">{t("formula.undrawn")}</p>} />
           </div>
           <code className="block rounded-md bg-muted px-3 py-2 font-code text-label break-all">{latex}</code>

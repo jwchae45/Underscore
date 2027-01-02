@@ -1,19 +1,28 @@
 import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { Pencil, Plus, Trash2 } from "lucide-react"
+import { Loader2, Pencil, Plus, Trash2 } from "lucide-react"
 import { Failure } from "@/components/failure"
 import { IconButton } from "@/components/ui/icon-button"
 import * as api from "@/lib/api"
 import { LANGUAGE_MODELS, newApi } from "@/lib/apis"
 import { megabytes } from "@/lib/format"
 import { loadPrefs, savePrefs } from "@/lib/prefs"
-import type { Api, ApiKind, ModelTime, Presence, Task } from "@/lib/types"
+import type { Api, ApiKind, ModelId, ModelTime, Presence, Task } from "@/lib/types"
 import { useAppStore } from "@/stores/app-store"
 import { KeptField } from "./kept-field"
 import { ADD, useLocalModels, type LocalModel } from "./local-models"
 import { ModelActions } from "./model-actions"
 import { ModelPicker } from "./model-picker"
-import { AddButton, AddMenu, AddRow, TaskRow, TaskTable } from "./task-table"
+import { AddButton, AddMenu, AddRow, MeasureButton, TaskRow, TaskTable } from "./task-table"
+
+/** Words read right on faint scans of twelve pages in English and six in Korean, in percent. Null where the model does not know the letters. */
+const SCAN_ACCURACY: Partial<Record<ModelId, { english: number; korean: number | null }>> = {
+  tiny: { english: 98, korean: null },
+  small: { english: 99, korean: null },
+  korean: { english: 92, korean: 96 },
+}
+
+const percent = (value: number | null | undefined) => value != null && `${value}%`
 
 /** With three digits, as more of them change from one use to the next. */
 const pace = (tokens: number | null | undefined) => tokens != null && Number(tokens.toPrecision(3)).toLocaleString("en")
@@ -32,12 +41,15 @@ interface Props {
 /** What can do a task, on this computer or through an API, and which of them does it. */
 export function TaskModels({ task, isLocalOnly = false }: Props) {
   const { t } = useTranslation()
-  const { models, places, isBusy, error, run } = useLocalModels(task)
+  const { models, places, isBusy: isChanging, error, setError, run } = useLocalModels(task)
   const choice = useAppStore((s) => s.taskChoices[task])
   const apis = useAppStore((s) => s.apis)
   const about = useAppStore((s) => s.modelsAbout)
   const askLicenses = useAppStore((s) => s.askLicenses)
   const [times, setTimes] = useState<ModelTime[]>([])
+  const [isMeasuring, setMeasuring] = useState(false)
+  const [measured, setMeasured] = useState<ModelId | null>(null)
+  const isBusy = isChanging || isMeasuring
   const [adding, setAdding] = useState(false)
   const openSettings = useAppStore((s) => s.openSettings)
   const [listed, setListed] = useState(() => loadPrefs().taskApis[task] ?? [])
@@ -47,12 +59,26 @@ export function TaskModels({ task, isLocalOnly = false }: Props) {
     look()
     const timer = setInterval(look, LOOK_EVERY_MS)
     return () => clearInterval(timer)
-  }, [])
+  }, [measured])
+  useEffect(() => () => void api.speedStop(task), [task])
+
+  async function measure() {
+    setError(null)
+    setMeasuring(true)
+    await api.speedMeasure(task, setMeasured).catch(setError)
+    setMeasured(null)
+    setMeasuring(false)
+  }
 
   /** An API reads formulas, and a model on this computer finds them. */
   const missing = task === "formulas" && places && places.state !== "ready" ? places : null
-  const paceOf = (apiId: string | null, name: string | null | undefined) =>
-    pace(times.find((time) => time.task === task && time.api_id === apiId && time.model === name)?.tokens_per_second)
+  const names = task === "scans" ? ["English", "Korean", "tok/s"] : ["tok/s"]
+  const numbersOf = (apiId: string | null, name: string | null | undefined, id?: ModelId) => {
+    const accuracy = id && SCAN_ACCURACY[id]
+    const time = times.find((time) => time.task === task && time.api_id === apiId && time.model === name)
+    const speed = id && id === measured ? <Loader2 className="ml-auto size-4 animate-spin" /> : pace(time?.tokens_per_second)
+    return task === "scans" ? [percent(accuracy?.english), percent(accuracy?.korean), speed] : [speed]
+  }
   const addModel = ADD[task]
   const able = apis.filter(({ tasks }) => tasks.includes(task))
   const hasPrompt = (id: string, kind: ApiKind) => task === "translation" && choice === id && LANGUAGE_MODELS.includes(kind)
@@ -95,7 +121,7 @@ export function TaskModels({ task, isLocalOnly = false }: Props) {
             await api.taskChoose(task, null)
           })
         }}
-        pace={paceOf(null, model?.name)}
+        numbers={numbersOf(null, model?.name, id)}
         size={sizeOf(presence, size)}
         actions={remove && <ModelActions state={state} isDisabled={isBusy} onFetch={() => void run(fetch)} onStop={() => void run(stop)} onRemove={() => void run(remove)} />}
       />
@@ -104,7 +130,7 @@ export function TaskModels({ task, isLocalOnly = false }: Props) {
 
   return (
     <div className="space-y-2">
-      <TaskTable>
+      <TaskTable numbers={names}>
         {models?.map(rowOf)}
         {!isLocalOnly &&
           able
@@ -120,7 +146,7 @@ export function TaskModels({ task, isLocalOnly = false }: Props) {
                 isChosen={choice === id}
                 isDisabled={isBusy || missing !== null}
                 onChoose={() => addApi(id)}
-                pace={paceOf(id, model ?? name)}
+                numbers={numbersOf(id, model ?? name)}
                 size={missing && sizeOf(missing)}
                 actions={
                   <>
@@ -143,6 +169,7 @@ export function TaskModels({ task, isLocalOnly = false }: Props) {
             ))}
         {!isLocalOnly && models && (
           <AddRow
+            numbers={names}
             isAdding={adding}
             actions={
               <>
@@ -157,6 +184,11 @@ export function TaskModels({ task, isLocalOnly = false }: Props) {
                     }),
                     [{ label: t("apis.addNew"), icon: Plus, run: () => openSettings("apis", newApi()) }],
                   ]}
+                />
+                <MeasureButton
+                  isMeasuring={isMeasuring}
+                  isDisabled={!isMeasuring && (isBusy || !models.some(({ presence }) => presence.state === "ready"))}
+                  onClick={() => void (isMeasuring ? api.speedStop(task) : measure())}
                 />
               </>
             }

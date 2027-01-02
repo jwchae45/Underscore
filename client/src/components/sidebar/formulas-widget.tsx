@@ -4,7 +4,6 @@ import { useTranslation } from "react-i18next"
 import { Failure } from "@/components/failure"
 import { Formula } from "@/components/formula"
 import { FormulaModel } from "@/components/settings/sections/fetched-models"
-import { NotePicture } from "@/components/reader/note-picture"
 import { CopyButton } from "@/components/ui/copy-button"
 import { useLongList } from "@/hooks/use-long-list"
 import type { Formula as FoundFormula } from "@/lib/types"
@@ -59,11 +58,7 @@ const FormulaRow = memo(function FormulaRow({ index, measure, page, formula: { b
             latex={latex}
             isDisplay
             className="thin-scroll block overflow-x-auto overflow-y-hidden"
-            undrawn={
-              <span className="block max-w-full" style={{ width: `${bounds.w}pt` }}>
-                <NotePicture page={page} region={bounds} label={t("formula.printed")} />
-              </span>
-            }
+            undrawn={<span className="text-muted-foreground">{t("formula.undrawn")}</span>}
           />
         )}
       </button>

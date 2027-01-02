@@ -17,6 +17,7 @@ mod resize;
 pub(crate) mod resources;
 mod scored;
 mod service;
+mod speed;
 mod table;
 mod translation;
 mod written;
@@ -58,6 +59,7 @@ pub use resources::{
     InMemory, MemoryUse, ModelInMemory, ModelKind, ResourceState, Resources,
 };
 pub(crate) use service::{able, base_url, models_of};
+pub use speed::Speed;
 pub use translation::{listed_words, Term, Translated, Translations};
 
 /// A printed line as it was read, in points from the top left of its page.
@@ -264,6 +266,16 @@ struct Loaded {
     engine: Engine,
 }
 
+impl Loaded {
+    fn open(folders: &Folders, model: OcrModel, gpu: Option<Gpu>) -> Result<Loaded, CoreError> {
+        Ok(Loaded {
+            model,
+            engine: Engine::open(folders, model, gpu.as_ref())?,
+            gpu,
+        })
+    }
+}
+
 struct Fetching {
     bytes_here: u64,
     stop: Arc<Notify>,
@@ -282,6 +294,7 @@ pub(crate) struct Machine {
     /// Held while what is known of the models is written.
     about: Mutex<()>,
     uncounted: Mutex<Vec<about::Uncounted>>,
+    measuring: speed::Measuring,
 }
 
 const CHOICE_FILE: &str = "ocr.json";
@@ -313,6 +326,7 @@ impl Machine {
             memory: resources::Memory::new(app_config_dir, stays),
             about: Default::default(),
             uncounted: Default::default(),
+            measuring: Default::default(),
         }
     }
 
@@ -627,11 +641,7 @@ impl Ocr<'_> {
             let mut read = || {
                 let loaded = match &mut *loaded {
                     Some(loaded) => loaded,
-                    empty => empty.insert(Loaded {
-                        model,
-                        engine: Engine::open(&folders, model, gpu.as_ref())?,
-                        gpu: gpu.clone(),
-                    }),
+                    empty => empty.insert(Loaded::open(&folders, model, gpu.clone())?),
                 };
                 let began = Instant::now();
                 let (read, pictures) = match is_cut {

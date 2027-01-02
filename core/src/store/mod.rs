@@ -63,7 +63,7 @@ impl Store {
 }
 
 /// Recorded in `PRAGMA user_version`, which a new file reports as 0.
-const SCHEMA_VERSION: i64 = 27;
+const SCHEMA_VERSION: i64 = 28;
 const SCHEMA: &str = include_str!("schema.sql");
 
 fn options(store_file: &Path) -> SqliteConnectOptions {
@@ -289,6 +289,25 @@ async fn from_26_to_27(tx: &mut Transaction<'_, Sqlite>) -> Result<(), CoreError
     Ok(())
 }
 
+async fn from_27_to_28(tx: &mut Transaction<'_, Sqlite>) -> Result<(), CoreError> {
+    sqlx::query(
+        "CREATE TABLE api_uses ( \
+           api TEXT NOT NULL, \
+           model TEXT NOT NULL, \
+           task TEXT NOT NULL, \
+           day TEXT NOT NULL, \
+           requests INTEGER NOT NULL, \
+           input_tokens INTEGER, \
+           output_tokens INTEGER, \
+           characters INTEGER, \
+           PRIMARY KEY (api, model, task, day) \
+         )",
+    )
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
 async fn from_23_to_24(tx: &mut Transaction<'_, Sqlite>) -> Result<(), CoreError> {
     sqlx::query("ALTER TABLE text_boxes ADD COLUMN is_formula INTEGER NOT NULL DEFAULT 0")
         .execute(&mut **tx)
@@ -394,7 +413,10 @@ async fn apply_schema(pool: &SqlitePool) -> Result<(), CoreError> {
         if found < 26 {
             from_25_to_26(&mut tx).await?;
         }
-        from_26_to_27(&mut tx).await?;
+        if found < 27 {
+            from_26_to_27(&mut tx).await?;
+        }
+        from_27_to_28(&mut tx).await?;
         set_version(&mut tx).await?;
         return Ok(tx.commit().await?);
     }

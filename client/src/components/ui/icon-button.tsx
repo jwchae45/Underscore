@@ -11,13 +11,15 @@ interface Props extends Omit<ComponentProps<typeof TooltipTrigger>, "children"> 
   size?: "bar" | "row"
   isDestructive?: boolean
   side?: ComponentProps<typeof TooltipContent>["side"]
+  /** Only read out. */
+  hasNoTooltip?: boolean
   children: React.ReactNode
 }
 
 /** A button that shows only an icon. Its label is read out and shown next to it. */
-export function IconButton({ label, shortcut, size = "bar", isDestructive, side = "bottom", className, onClick, disabled, children, ...props }: Props) {
+export function IconButton({ label, shortcut, size = "bar", isDestructive, side = "bottom", hasNoTooltip, className, onClick, disabled, children, ...props }: Props) {
   return (
-    <Tooltip>
+    <Tooltip disabled={hasNoTooltip}>
       <TooltipTrigger
         type="button"
         // The trigger takes `disabled` for the tooltip alone.

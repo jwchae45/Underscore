@@ -1,6 +1,7 @@
 //! Asks a service with the user's own key to do what a model on this machine does else.
 
 use super::translation::{Place, Translated};
+use crate::api_use::Meter;
 use crate::apis::{Able, ApiKind, Kept, Keys, Task, COMPLETIONS};
 use crate::error::CoreError;
 use crate::facade::Core;
@@ -113,7 +114,10 @@ impl Core {
             return Ok(None);
         };
         let keys = self.apis().keys_of(&api)?;
-        Ok(Some(Asked::new(api, keys)))
+        Ok(Some(Asked {
+            counts_for: Some((self.clone(), task)),
+            ..Asked::new(api, keys)
+        }))
     }
 
     /// What language models are told to translate by.
@@ -265,6 +269,40 @@ pub(super) struct Asked {
     endpoint: String,
     /// Empty for a service that only translates.
     model: String,
+    /// `None` while it is only tried.
+    counts_for: Option<(Core, Task)>,
+}
+
+/// The tokens of a request and of its answer, as far as an event or an answer tells them.
+fn tokens_in(service: ApiKind, event: &Value) -> (Option<i64>, Option<i64>) {
+    let number = |at: &str| event.pointer(at).and_then(Value::as_i64);
+    let sum = |at: &str, parts: &[&str]| {
+        let numbers = parts.iter().filter_map(|part| number(&format!("{at}/{part}")));
+        numbers.reduce(|a, b| a + b)
+    };
+    match service {
+        ApiKind::Claude => {
+            // The first event has them inside of the message, and the later ones beside it.
+            let input = |at: &str| {
+                let parts = ["input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"];
+                sum(at, &parts)
+            };
+            let output = number("/usage/output_tokens");
+            (
+                input("/usage").or_else(|| input("/message/usage")),
+                output.or_else(|| number("/message/usage/output_tokens")),
+            )
+        }
+        ApiKind::Gemini => (
+            number("/usageMetadata/promptTokenCount"),
+            // What it thinks is paid for like what it writes.
+            sum("/usageMetadata", &["candidatesTokenCount", "thoughtsTokenCount"]),
+        ),
+        _ => (
+            number("/response/usage/input_tokens").or_else(|| number("/usage/prompt_tokens")),
+            number("/response/usage/output_tokens").or_else(|| number("/usage/completion_tokens")),
+        ),
+    }
 }
 
 impl Asked {
@@ -277,7 +315,13 @@ impl Asked {
             id,
             endpoint: api.base_url.unwrap_or_default(),
             model: api.model.unwrap_or_default(),
+            counts_for: None,
         }
+    }
+
+    fn meter(&self) -> Option<Meter> {
+        let (core, task) = self.counts_for.as_ref()?;
+        Some(Meter::begin(core, &self.api, &self.model, *task))
     }
 
     /// Whether the service takes a request, `None` when it does not say so now.
@@ -319,12 +363,12 @@ impl Asked {
             match self.service.has_models() {
                 true => {
                     let instruction = instruction_with(instruction, places);
-                    let request = self.question(&http, &instruction, Given::Text(text));
                     let tell = |text: &str| {
                         let text = text.to_owned();
                         tell(Translated::Text { text });
                     };
-                    self.listen(request, &tell).await
+                    self.listen(&http, &instruction, Given::Text(text), &tell)
+                        .await
                 }
                 false => {
                     let text = self.at_once(&http, text, places).await?;
@@ -362,8 +406,7 @@ impl Asked {
         let mut read = Vec::new();
         for pictures in pictures.chunks(MOST_PICTURES) {
             let given = Given::Pictures(pictures);
-            let request = self.question(&http, instruction, given);
-            let answer = self.listen(request, &|_| {}).await?;
+            let answer = self.listen(&http, instruction, given, &|_| {}).await?;
             read.extend(numbered(&answer, pictures.len()));
         }
         Ok(read)
@@ -376,8 +419,13 @@ impl Asked {
         for texts in texts.chunks(MOST_TEXTS) {
             let (request, list, values) = self.question_of_vectors(&http, texts);
             let response = self.sent(request).await?;
+            let meter = self.meter();
             let body = text_of(self.service, response).await?;
             let mut answer: Value = serde_json::from_str(&body).unwrap_or_default();
+            if let Some(meter) = meter {
+                let (input, output) = tokens_in(self.service, &answer);
+                meter.tokens(input, output);
+            }
             let mut given = match answer[list].take() {
                 Value::Array(given) => given,
                 _ => Vec::new(),
@@ -445,12 +493,36 @@ impl Asked {
     async fn sent(&self, request: RequestBuilder) -> Result<reqwest::Response, CoreError> {
         let unreachable = |e| self.service.unreachable(e);
         let response = request.send().await.map_err(unreachable)?;
+        self.accepted(response).await
+    }
+
+    async fn accepted(&self, response: reqwest::Response) -> Result<reqwest::Response, CoreError> {
         let status = response.status();
         if status.is_success() {
             return Ok(response);
         }
         let body = text_of(self.service, response).await?;
         Err(self.service.refused(status, &body))
+    }
+
+    /// Asks a server for the tokens as well, and without them one that does not know the wish.
+    async fn answer_to(
+        &self,
+        http: &reqwest::Client,
+        instruction: &str,
+        given: Given<'_>,
+    ) -> Result<reqwest::Response, CoreError> {
+        if self.service != ApiKind::OpenaiCompatible {
+            return self.sent(self.question(http, instruction, given)).await;
+        }
+        let counted = self.chat(http, instruction, given, true).send().await;
+        let counted = counted.map_err(|e| self.service.unreachable(e))?;
+        match counted.status() {
+            StatusCode::BAD_REQUEST | StatusCode::UNPROCESSABLE_ENTITY => {
+                self.sent(self.chat(http, instruction, given, false)).await
+            }
+            _ => self.accepted(counted).await,
+        }
     }
 
     /// By a service that only translates. A term of the user goes into the text in a tag that such a
@@ -505,6 +577,9 @@ impl Asked {
             }
         };
         let response = self.sent(request).await?;
+        if let Some(meter) = self.meter() {
+            meter.characters(text.chars().count());
+        }
         let body = text_of(self.service, response).await?;
         let answer: Value = serde_json::from_str(&body).unwrap_or_default();
         let translated = answer.pointer(at).and_then(Value::as_str);
@@ -565,32 +640,7 @@ impl Asked {
                     .bearer_auth(key)
                     .json(&body)
             }
-            ApiKind::OpenaiCompatible => {
-                let request = http
-                    .post(format!("{}{COMPLETIONS}", self.endpoint))
-                    .json(&json!({
-                        "model": model,
-                        "messages": [
-                            { "role": "system", "content": instruction },
-                            { "role": "user", "content": match given {
-                                // Not every such server takes a list for a text alone.
-                                Given::Text(text) => json!(text),
-                                Given::Pictures(_) => given.parts(
-                                    |text| json!({ "type": "text", "text": text }),
-                                    |picture| json!({
-                                        "type": "image_url",
-                                        "image_url": { "url": address_of(picture) },
-                                    }),
-                                ),
-                            } },
-                        ],
-                        "stream": true,
-                    }));
-                match key.is_empty() {
-                    true => request,
-                    false => request.bearer_auth(key),
-                }
-            }
+            ApiKind::OpenaiCompatible => self.chat(http, instruction, given, false),
             _ => {
                 let mut body = json!({
                     "system_instruction": { "parts": [{ "text": instruction }] },
@@ -613,19 +663,70 @@ impl Asked {
         }
     }
 
+    fn chat(
+        &self,
+        http: &reqwest::Client,
+        instruction: &str,
+        given: Given,
+        has_tokens: bool,
+    ) -> RequestBuilder {
+        let user = match given {
+            // Not every such server takes a list for a text alone.
+            Given::Text(text) => json!(text),
+            Given::Pictures(_) => given.parts(
+                |text| json!({ "type": "text", "text": text }),
+                |picture| json!({ "type": "image_url", "image_url": { "url": address_of(picture) } }),
+            ),
+        };
+        let mut body = json!({
+            "model": self.model,
+            "messages": [
+                { "role": "system", "content": instruction },
+                { "role": "user", "content": user },
+            ],
+            "stream": true,
+        });
+        if has_tokens {
+            body["stream_options"] = json!({ "include_usage": true });
+        }
+        let request = http.post(format!("{}{COMPLETIONS}", self.endpoint));
+        let request = request.json(&body);
+        match self.key.expose().as_str() {
+            "" => request,
+            key => request.bearer_auth(key),
+        }
+    }
+
     /// The whole answer, after telling it as far as it is written.
     async fn listen(
         &self,
-        request: RequestBuilder,
+        http: &reqwest::Client,
+        instruction: &str,
+        given: Given<'_>,
         tell: &(impl Fn(&str) + Sync),
     ) -> Result<String, CoreError> {
-        let mut response = self.sent(request).await?;
+        let mut response = self.answer_to(http, instruction, given).await?;
+        let meter = self.meter();
+        // A server tells the tokens after the end of the text, if it does.
+        let (mut is_whole, mut has_tokens) = (false, false);
         let mut unread: Vec<u8> = Vec::new();
         let mut bytes = 0;
         let mut text = String::new();
         loop {
-            let piece = response.chunk().await;
-            let Some(piece) = piece.map_err(|e| self.service.unreachable(e))? else {
+            let piece = match is_whole {
+                true => match tokio::time::timeout(CONNECT_TIMEOUT, response.chunk()).await {
+                    Ok(Ok(piece)) => piece,
+                    _ => None,
+                },
+                false => {
+                    let piece = response.chunk().await;
+                    piece.map_err(|e| self.service.unreachable(e))?
+                }
+            };
+            let Some(piece) = piece else {
+                if is_whole {
+                    return Ok(text);
+                }
                 return Err(self.service.failed("the answer ended early"));
             };
             bytes += piece.len();
@@ -638,8 +739,22 @@ impl Asked {
             while let Some(end) = unread.iter().position(|byte| *byte == b'\n') {
                 let line: Vec<u8> = unread.drain(..=end).collect();
                 let Some(event) = event_in(&line) else {
+                    if is_whole && line.starts_with(b"data: [DONE]") {
+                        return Ok(text);
+                    }
                     continue;
                 };
+                let (input, output) = tokens_in(self.service, &event);
+                has_tokens |= input.is_some() || output.is_some();
+                if let Some(meter) = &meter {
+                    meter.tokens(input, output);
+                }
+                if is_whole {
+                    match has_tokens {
+                        true => return Ok(text),
+                        false => continue,
+                    }
+                }
                 let heard = heard(self.service, &event);
                 if !heard.text.is_empty() {
                     text.push_str(&heard.text);
@@ -649,6 +764,9 @@ impl Asked {
                     None => {}
                     Some(Ok(())) if text.trim().is_empty() => {
                         return Err(self.service.failed("the answer is empty"));
+                    }
+                    Some(Ok(())) if self.service == ApiKind::OpenaiCompatible && !has_tokens => {
+                        is_whole = true;
                     }
                     Some(Ok(())) => return Ok(text),
                     Some(Err(reason)) => return Err(self.service.failed(reason)),

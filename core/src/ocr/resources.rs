@@ -44,7 +44,7 @@ impl ModelKind {
         ModelKind::Translation,
     ];
 
-    fn of(model: Fetchable) -> ModelKind {
+    pub(super) fn of(model: Fetchable) -> ModelKind {
         match model {
             Fetchable::Print(_) => ModelKind::Scans,
             Fetchable::Meanings => ModelKind::Meanings,
@@ -261,7 +261,7 @@ impl Memory {
 }
 
 /// The user waits for a model for as long as this is there.
-struct Waiting<'a>(&'a watch::Sender<usize>);
+pub(super) struct Waiting<'a>(&'a watch::Sender<usize>);
 
 impl Waiting<'_> {
     fn new(users: &watch::Sender<usize>) -> Waiting<'_> {
@@ -283,6 +283,22 @@ pub(super) struct Room {
 }
 
 impl Machine {
+    /// Keeps the background from the models for as long as it is held. The other side tells of
+    /// everybody else who comes for one.
+    pub(super) fn hold_background(&self) -> (Waiting<'_>, watch::Receiver<usize>) {
+        let waiting = Waiting::new(&self.memory.users);
+        (waiting, self.memory.users.subscribe())
+    }
+
+    /// Returns when no model is at work.
+    pub(super) async fn quiet(&self) {
+        self.stop_formulas_in_background();
+        drop(self.loaded.lock().await);
+        drop(self.meanings.lock().await);
+        drop(self.formulas.lock().await);
+        drop(self.translation.model.lock().await);
+    }
+
     fn state(&self, kind: ModelKind) -> InMemory {
         match kind {
             ModelKind::Scans => state_of(&self.loaded),
@@ -348,7 +364,7 @@ impl Machine {
             let mut room = None;
             if loaded.is_none() {
                 drop(loaded);
-                room = self.room_for(model, kept).await;
+                room = self.room_for(model, self.folders.bytes(model), kept).await;
                 if room.is_none() {
                     continue;
                 }
@@ -364,9 +380,13 @@ impl Machine {
     /// Has to be asked for before the lock of the model. Takes other models out of memory until
     /// there is enough, first the one that was used the longest ago. `None` when the model has come
     /// into memory in the meantime, or the user has come before the background.
-    async fn room_for<T>(&self, model: Fetchable, kept: &Mutex<Option<T>>) -> Option<Room> {
+    pub(super) async fn room_for<T>(
+        &self,
+        model: Fetchable,
+        files: u64,
+        kept: &Mutex<Option<T>>,
+    ) -> Option<Room> {
         let kind = ModelKind::of(model);
-        let files = self.folders.bytes(model);
         let gives_way = is_in_background();
         'waiting: loop {
             let alone = match self.memory.alone.clone().try_lock_owned() {

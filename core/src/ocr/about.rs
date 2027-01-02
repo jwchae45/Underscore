@@ -5,7 +5,7 @@ use super::chosen::{license_name, page_at, page_of, Page};
 use super::engine::failed;
 use super::model::{Fetchable, FORMULA_PLACES, FORMULA_TEXT, MEANING, TRANSLATION};
 use super::service::Asked;
-use super::{behind, return_freed_memory, Machine, OcrModel};
+use super::{behind, return_freed_memory, Folders, Gpu, Machine, OcrModel};
 use crate::apis::Task;
 use crate::error::CoreError;
 use crate::facade::Core;
@@ -51,8 +51,8 @@ pub struct ModelTime {
     pub ttft_ms: Option<f64>,
     /// For a formula, and for a page of a scan or of passages.
     pub latency_ms: Option<f64>,
-    /// Of the text it wrote, or read for the search by meaning, over its last uses. Counted with
-    /// one tokenizer for all models.
+    /// Of the text it wrote, or read for the search by meaning, when it was measured, else over its
+    /// last uses. Counted with one tokenizer for all models.
     pub tokens_per_second: Option<f64>,
 }
 
@@ -61,6 +61,15 @@ pub struct ModelTime {
 struct Use {
     tokens: usize,
     ms: f64,
+}
+
+/// The same text for all models of a task.
+#[derive(Serialize, Deserialize)]
+struct Measured {
+    #[serde(flatten)]
+    of: Use,
+    /// What read a scan, `None` for the processor.
+    gpu: Option<Gpu>,
 }
 
 /// A use whose text is still to be counted, which is kept nowhere else.
@@ -82,6 +91,8 @@ struct KeptTime {
     /// The last ones, the newest first.
     #[serde(default)]
     uses: VecDeque<Use>,
+    #[serde(default)]
+    measured: Option<Measured>,
 }
 
 /// Something to be timed.
@@ -93,6 +104,11 @@ pub(super) struct Timed {
 }
 
 impl Timed {
+    /// The name of a model on this machine as in [`Core::models_about`].
+    pub fn key(&self) -> &str {
+        &self.key
+    }
+
     pub fn of_service(task: Task, service: &Asked) -> Timed {
         Timed {
             task,
@@ -149,7 +165,11 @@ impl Machine {
 
     /// Of the app, or the one of the user's choice in its place.
     pub(super) fn timed_here(&self, model: Fetchable) -> Result<Timed, CoreError> {
-        let is_own = self.folders.chosen(model)?.is_some();
+        self.timed_in(&self.folders, model)
+    }
+
+    pub(super) fn timed_in(&self, folders: &Folders, model: Fetchable) -> Result<Timed, CoreError> {
+        let is_own = folders.chosen(model)?.is_some();
         let (task, key) = match model {
             Fetchable::Translation if is_own => (Task::Translation, "own_translation"),
             Fetchable::Meanings if is_own => (Task::Meanings, "own_meanings"),
@@ -191,6 +211,7 @@ impl Machine {
                 ttft_ms: None,
                 latency_ms: None,
                 uses: VecDeque::new(),
+                measured: None,
             });
         set(&mut time);
         times.push(time);
@@ -228,6 +249,22 @@ impl Machine {
         }
     }
 
+    pub(super) fn keep_measured(
+        &self,
+        timed: Timed,
+        text: &str,
+        time: Duration,
+        gpu: Option<Gpu>,
+    ) -> Result<(), CoreError> {
+        let tokens = count_of(&tokenizer()?, timed.task, text)?;
+        let of = Use {
+            tokens,
+            ms: in_ms(time),
+        };
+        self.keep_time(timed, |kept| kept.measured = Some(Measured { of, gpu }));
+        Ok(())
+    }
+
     fn uncounted(&self) -> MutexGuard<'_, Vec<Uncounted>> {
         let uncounted = self.uncounted.lock();
         uncounted.unwrap_or_else(PoisonError::into_inner)
@@ -240,15 +277,7 @@ impl Machine {
         }
         let tokens = tokenizer()?;
         for Uncounted { timed, text, time } in uncounted {
-            // Some models write a space between all parts of a formula.
-            let text = match timed.task {
-                Task::Formulas => text.split_whitespace().collect(),
-                _ => text,
-            };
-            let options = EncodeOptions::no_specials();
-            let parts = tokens.encode(text.as_str(), &options).wait();
-            let parts = parts.map_err(failed)?;
-            let tokens = parts.iter().map(|part| part.ids().len()).sum();
+            let tokens = count_of(&tokens, timed.task, &text)?;
             let ms = in_ms(time);
             self.keep_time(timed, |kept| {
                 kept.uses.truncate(USES - 1);
@@ -262,9 +291,17 @@ impl Machine {
 }
 
 impl KeptTime {
-    fn tokens_per_second(&self) -> Option<f64> {
-        let tokens: usize = self.uses.iter().map(|one| one.tokens).sum();
-        let ms: f64 = self.uses.iter().map(|one| one.ms).sum();
+    /// With the GPU that scans are read with now.
+    fn tokens_per_second(&self, gpu: Option<&Gpu>) -> Option<f64> {
+        let measured = self.measured.as_ref();
+        let measured =
+            measured.filter(|one| self.task != Task::Scans || one.gpu.as_ref() == gpu);
+        let uses: Vec<&Use> = match measured {
+            Some(one) => vec![&one.of],
+            None => self.uses.iter().collect(),
+        };
+        let tokens: usize = uses.iter().map(|one| one.tokens).sum();
+        let ms: f64 = uses.iter().map(|one| one.ms).sum();
         (tokens > 0 && ms > 0.0).then(|| tokens as f64 * 1000.0 / ms)
     }
 }
@@ -274,6 +311,18 @@ fn tokenizer() -> Result<Tokenizer, CoreError> {
     let mut json = Vec::new();
     ZlibDecoder::new(TOKENS).read_to_end(&mut json)?;
     tokenizers::from_bytes(json).map_err(failed)
+}
+
+fn count_of(tokens: &Tokenizer, task: Task, text: &str) -> Result<usize, CoreError> {
+    // Some models write a space between all parts of a formula.
+    let text = match task {
+        Task::Formulas => text.split_whitespace().collect(),
+        _ => text.to_owned(),
+    };
+    let options = EncodeOptions::no_specials();
+    let parts = tokens.encode(text.as_str(), &options).wait();
+    let parts = parts.map_err(failed)?;
+    Ok(parts.iter().map(|part| part.ids().len()).sum())
 }
 
 fn in_ms(time: Duration) -> f64 {
@@ -336,8 +385,9 @@ impl Core {
         let here = machine.known_models()?;
         let apis = self.apis().kept().await?;
         let pages: BTreeMap<String, Page> = machine.read_about(PAGES);
+        let gpu = self.ocr().choice()?.gpu;
         let view = |time: KeptTime| {
-            let tokens_per_second = time.tokens_per_second();
+            let tokens_per_second = time.tokens_per_second(gpu.as_ref());
             let mut of_apis = apis.iter();
             let api = of_apis.find(|api| api.id == time.key && api.model_name() == time.model);
             let mut here = here.iter();

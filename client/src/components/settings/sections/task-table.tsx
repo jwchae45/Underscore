@@ -1,19 +1,26 @@
 import type { ReactNode } from "react"
 import { useTranslation } from "react-i18next"
-import { Plus } from "lucide-react"
+import { Gauge, Plus, Square } from "lucide-react"
 import { Dropdown, type DropdownItem } from "@/components/ui/dropdown"
 import { cn } from "@/lib/utils"
 import { ReadyMark } from "./ready-mark"
 
-const COLUMNS = 5
+/** What every table has beside its numbers. */
+const COLUMNS = 4
 
-export function TaskTable({ children }: { children: ReactNode }) {
+interface TableProps {
+  /** The names of the numbers, the same in every language. */
+  numbers: string[]
+  children: ReactNode
+}
+
+export function TaskTable({ numbers, children }: TableProps) {
   return (
     <table className="w-full table-fixed border-separate border-spacing-0 rounded-md border text-body">
       <colgroup>
         <col className="w-12" />
         <col />
-        <col className="w-24" />
+        <col span={numbers.length} className="w-20" />
         <col className="w-24" />
         <col className="w-32" />
       </colgroup>
@@ -21,7 +28,9 @@ export function TaskTable({ children }: { children: ReactNode }) {
         <tr className="[&>th]:border-b [&>th]:px-2 [&>th]:py-2 [&>th]:text-right [&>th]:font-normal">
           <th />
           <th className="text-left!">Model</th>
-          <th>tok/s</th>
+          {numbers.map((name) => (
+            <th key={name}>{name}</th>
+          ))}
           <th>Size</th>
           <th />
         </tr>
@@ -41,15 +50,15 @@ interface RowProps {
   isChosen: boolean
   isDisabled?: boolean
   onChoose: () => void
-  /** Tokens in a second. */
-  pace?: ReactNode
+  /** In the order of their names in the table. */
+  numbers: ReactNode[]
   size?: ReactNode
   actions?: ReactNode
   /** What belongs to it, below. */
   children?: ReactNode
 }
 
-export function TaskRow({ group, name, detail, isReady, isChosen, isDisabled, onChoose, pace, size, actions, children }: RowProps) {
+export function TaskRow({ group, name, detail, isReady, isChosen, isDisabled, onChoose, numbers, size, actions, children }: RowProps) {
   const { t } = useTranslation()
   return (
     <>
@@ -76,7 +85,9 @@ export function TaskRow({ group, name, detail, isReady, isChosen, isDisabled, on
             </div>
           </div>
         </td>
-        <td>{pace}</td>
+        {numbers.map((number, i) => (
+          <td key={i}>{number}</td>
+        ))}
         <td>{size}</td>
         <td>
           <div className="flex justify-end">{actions}</div>
@@ -85,7 +96,7 @@ export function TaskRow({ group, name, detail, isReady, isChosen, isDisabled, on
       {children && (
         <tr className={cn(isChosen && "[&>td]:bg-muted")}>
           <td />
-          <td colSpan={COLUMNS - 1} className="pb-4 pl-2 pr-4 pt-1 [&_textarea]:bg-background">
+          <td colSpan={COLUMNS - 1 + numbers.length} className="pb-4 pl-2 pr-4 pt-1 [&_textarea]:bg-background">
             {children}
           </td>
         </tr>
@@ -95,16 +106,16 @@ export function TaskRow({ group, name, detail, isReady, isChosen, isDisabled, on
 }
 
 /** The last row, with what can be added. What is being added stands above the buttons. */
-export function AddRow({ isAdding, children, actions }: { isAdding: boolean; children: ReactNode; actions: ReactNode }) {
+export function AddRow({ numbers, isAdding, children, actions }: { numbers: string[]; isAdding: boolean; children: ReactNode; actions: ReactNode }) {
   return (
     <>
       {isAdding && (
         <tr>
-          <td colSpan={COLUMNS}>{children}</td>
+          <td colSpan={COLUMNS + numbers.length}>{children}</td>
         </tr>
       )}
       <tr>
-        <td colSpan={COLUMNS}>
+        <td colSpan={COLUMNS + numbers.length}>
           <div className="flex gap-1 px-2 py-1.5">{actions}</div>
         </td>
       </tr>
@@ -123,6 +134,18 @@ export function AddMenu({ label, sections }: { label: string; sections: Dropdown
         {label}
       </span>
     </Dropdown>
+  )
+}
+
+/** At the other end of the last row. */
+export function MeasureButton({ isMeasuring, isDisabled, onClick }: { isMeasuring: boolean; isDisabled: boolean; onClick: () => void }) {
+  const { t } = useTranslation()
+  const Icon = isMeasuring ? Square : Gauge
+  return (
+    <button type="button" disabled={isDisabled} onClick={onClick} className={cn(ADD_LOOK, "ml-auto disabled:pointer-events-none disabled:opacity-50")}>
+      <Icon className="size-5 shrink-0" />
+      {t(isMeasuring ? "models.stopMeasuring" : "models.measure")}
+    </button>
   )
 }
 

@@ -186,7 +186,6 @@ function EditWindow({ project, onClose }: { project: Project; onClose: () => voi
           <Button
             variant="outline"
             className="sm:mr-auto"
-            title={t("home.edit.detectHint")}
             disabled={!draft || doing !== null}
             onClick={() => void detect()}
           >

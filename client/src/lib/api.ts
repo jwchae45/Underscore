@@ -202,6 +202,7 @@ export const translationStop = () => call<void>("translation_stop")
 
 export const apis = () => call<T.Api[]>("apis")
 /** Where each is asked. Null for a server whose address is typed. */
+export const apiUsage = (id: string) => call<T.ApiUse>("api_usage", { id })
 export const apiBaseUrls = () => call<Record<T.ApiKind, string | null>>("api_base_urls")
 export const apiPut = (api: T.ApiDraft, keys: T.ApiKeys) => call<T.Api>("api_put", { api, keys })
 /** A task that used it goes back to this computer. */
@@ -219,6 +220,8 @@ export const modelsAbout = () => call<Record<T.ModelId, T.ModelAbout>>("models_a
 /** Reads the licences that are not known yet from the repositories. */
 export const askLicenses = () => call<Record<T.ModelId, T.ModelAbout>>("ask_licenses")
 export const modelTimes = () => call<T.ModelTime[]>("model_times")
+export const speedMeasure = (task: T.Task, tell: (model: T.ModelId) => void) => call<void>("speed_measure", { task, told: new Channel(tell) })
+export const speedStop = (task: T.Task) => call<void>("speed_stop", { task })
 
 
 /** The terms that stand on a page, in the order of its text. */
@@ -387,7 +390,7 @@ export const notionPages = (workspace_id: string, title: string) => call<T.Notio
 export const notionIsPageEmpty = (workspace_id: string, page_id: string) => call<boolean>("notion_is_page_empty", { workspace_id, page_id })
 /** Asks Notion what the workspace and the page are called now. */
 export const notionLookUpNames = () => call<void>("notion_look_up_names")
-export const notionConnect = (workspace_id: string, page_id: string, title: string, columns: Partial<Record<T.NotionField, string>>) =>
+export const notionConnect = (workspace_id: string, page_id: string | null, title: string, columns: Partial<Record<T.NotionField, string>>) =>
   call<T.NotionConnection>("notion_connect", { workspace_id, page_id, title, columns })
 /** Lets a paper go to Notion too, with the next backup. */
 export const notionWant = (paper_key: string) => call<void>("notion_want", { paper_key })

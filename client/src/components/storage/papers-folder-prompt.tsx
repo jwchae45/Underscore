@@ -3,6 +3,8 @@ import { useTranslation } from "react-i18next"
 import { RefreshCw } from "lucide-react"
 import { Failure } from "@/components/failure"
 import { SetupFrame } from "@/components/setup/setup-frame"
+import { Part } from "@/components/settings/sections/part"
+import { SwitchRow } from "@/components/settings/sections/switch-row"
 import { Button } from "@/components/ui/button"
 import { useAppStore } from "@/stores/app-store"
 import * as api from "@/lib/api"
@@ -34,16 +36,23 @@ export function PapersFolderPrompt({ location }: { location: Exclude<Location, {
 
   async function useFolder(path: string) {
     await api.choosePapersFolder(path)
-    openSetup("look")
+    openSetup("folder")
     await refreshLocation()
   }
 
   if (location.state === "needs_folder") {
     return (
-      <SetupFrame step="folder" title={t("folder.title")} about={t("folder.description")}>
+      <SetupFrame step="folder">
         <div className="space-y-6">
-          <FolderPicker pickLabel={t(suggested ? "folder.pickAnother" : "folder.pick")} useLabel={t("folder.useThis")} suggested={suggested} onUse={useFolder} />
-          {error !== null && <Failure error={error} className="text-body" />}
+          <Part title={t("storage.computer")}>
+            <p className="text-body text-muted-foreground">{t("folder.description")}</p>
+            <FolderPicker pickLabel={t(suggested ? "folder.pickAnother" : "folder.pick")} useLabel={t("folder.useThis")} suggested={suggested} onUse={useFolder} />
+            {error !== null && <Failure error={error} className="text-body" />}
+          </Part>
+          {/* What is connected is kept in the library. */}
+          <Part title={t("storage.notion")}>
+            <SwitchRow label={t("storage.keepAll")} isOn={false} isDisabled onChange={() => {}} />
+          </Part>
         </div>
       </SetupFrame>
     )

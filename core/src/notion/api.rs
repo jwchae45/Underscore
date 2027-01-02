@@ -76,6 +76,9 @@ fn kept(option: &Value) -> Value {
     json!({ "id": option["id"] })
 }
 
+/// As many as one answer can have.
+const ENOUGH_PAGES: usize = 100;
+
 fn title_of(page: &Value) -> Option<String> {
     let properties = page["properties"].as_object()?;
     let title = properties.values().find_map(|p| p["title"].as_array())?;
@@ -177,31 +180,44 @@ impl Api {
 
     /// Pages that are not rows of a database, those changed last first.
     pub async fn pages(&self, title: &str) -> Result<Vec<NotionPage>, CoreError> {
-        let found = self
-            .post(
-                "search",
-                json!({
-                    "query": title,
-                    "filter": { "property": "object", "value": "page" },
-                    "sort": { "timestamp": "last_edited_time", "direction": "descending" },
-                    "page_size": 100,
-                }),
-            )
-            .await?;
-        let pages = found["results"]
-            .as_array()
-            .ok_or_else(|| unexpected("results"))?;
-        let own = pages.iter().filter(|page| {
-            let parent = page["parent"]["type"].as_str().unwrap_or_default();
-            !matches!(parent, "data_source_id" | "database_id")
+        let mut body = json!({
+            "query": title,
+            "filter": { "property": "object", "value": "page" },
+            "sort": { "timestamp": "last_edited_time", "direction": "descending" },
+            "page_size": 100,
         });
-        Ok(own
-            .filter_map(|page| {
+        let mut own = Vec::new();
+        // The rows of databases cannot be left out of the search, and a hundred of them can come first.
+        loop {
+            let found = self.post("search", body.clone()).await?;
+            let pages = found["results"]
+                .as_array()
+                .ok_or_else(|| unexpected("results"))?;
+            own.extend(pages.iter().filter_map(|page| {
+                let parent = page["parent"]["type"].as_str().unwrap_or_default();
+                let is_row = matches!(parent, "data_source_id" | "database_id");
+                if is_row || page["in_trash"] == json!(true) {
+                    return None;
+                }
                 let id = page["id"].as_str()?.to_owned();
                 let title = title_of(page)?;
                 Some(NotionPage { id, title })
-            })
-            .collect())
+            }));
+            match &found["next_cursor"] {
+                Value::String(next) if own.len() < ENOUGH_PAGES => body["start_cursor"] = json!(next),
+                _ => return Ok(own),
+            }
+        }
+    }
+
+    /// A page of the user's own, outside of all others. Gives its id. Notion refuses it to the token
+    /// of an internal connection, which is for pages that were shared with it.
+    pub async fn create_private_page(&self, title: &str) -> Result<String, CoreError> {
+        let page = json!({
+            "parent": { "type": "workspace", "workspace": true },
+            "properties": { "title": { "title": [{ "text": { "content": title } }] } },
+        });
+        Ok(text(&self.post("pages", page).await?, "/id")?.to_owned())
     }
 
     pub async fn page_title(&self, page_id: &str) -> Result<String, CoreError> {

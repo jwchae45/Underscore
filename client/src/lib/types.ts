@@ -620,6 +620,13 @@ export interface Api extends ApiDraft {
   /** How long its vectors are, once it has made some. */
   dimensions: number | null
 }
+/** Null is what no answer told. */
+export interface ApiSpent { requests: number; input_tokens: number | null; output_tokens: number | null; characters: number | null }
+export interface ApiUse {
+  today: ApiSpent
+  all: ApiSpent
+  by_task: (ApiSpent & { task: Task; model: string })[]
+}
 /** Papago has an id and a secret, all others a key. What is left out stays as it is. */
 export type ApiKeys = Partial<Record<"key" | "id" | "secret", string>>
 export type ModelId = OcrModel | "formulas" | "formula_places" | "meanings" | "translation" | "own_formulas" | "own_meanings" | "own_translation"
@@ -642,7 +649,7 @@ export interface ModelTime {
   ttft_ms: number | null
   /** For a formula, or a page for the search by meaning and for scans. */
   latency_ms: number | null
-  /** Of the text that was written, or read for the search by meaning, counted alike for all models. Null until it was used. */
+  /** Of the text that was written, or read for the search by meaning, counted alike for all models. Null until it was measured or used. */
   tokens_per_second: number | null
 }
 export interface KeyStatus { configured: boolean; fault: string | null }

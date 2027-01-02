@@ -86,8 +86,6 @@
       "year": "연도"
     },
     "inText": "본문 검색 결과 {{count}}편",
-    "unread": "{{count}}편 색인 중",
-    "places": "{{count}}곳",
     "newTag": "새 태그",
     "renameTag": "태그 이름 변경",
     "deleteTag": "모든 논문에서 삭제",
@@ -112,7 +110,6 @@
         "arxivId": "arXiv ID"
       },
       "detect": "논문 정보 다시 찾기",
-      "detectHint": "PDF, DOI, arXiv ID 로 논문 정보를 찾습니다.",
       "found": "논문 정보를 입력했습니다.",
       "nothing": "논문을 찾을 수 없습니다. DOI 나 arXiv ID 를 입력해 주세요.",
       "open": "논문 정보 편집…"
@@ -121,7 +118,6 @@
     "descending": "내림차순"
   },
   "folder": {
-    "title": "라이브러리 폴더 선택",
     "pickTitle": "라이브러리 폴더",
     "description": "PDF, 하이라이트, 노트, 설정이 저장됩니다. OneDrive 나 Dropbox 폴더는 사용하지 마세요.",
     "pick": "폴더 선택…",
@@ -135,7 +131,8 @@
   },
   "setup": {
     "steps": {
-      "folder": "폴더",
+      "library": "라이브러리",
+      "services": "논문 API",
       "look": "화면"
     },
     "next": "다음",
@@ -147,10 +144,8 @@
     "scans": "OCR",
     "translation": "번역",
     "about": {
-      "services": "API Key 는 이 컴퓨터의 키체인에 저장됩니다.",
       "openalex": "논문 검색, 참고문헌 연결",
       "semanticScholar": "OpenAlex 에 없는 참고문헌 검색",
-      "models": "이 컴퓨터에서 실행되는 모델입니다.",
       "translation": "선택한 영어 텍스트를 한국어로 번역",
       "formulas": "수식을 LaTeX 로 복사",
       "meaning": "내용의 의미로 논문 검색"
@@ -168,7 +163,6 @@
     "title": "LaTeX",
     "copy": "LaTeX 복사",
     "copied": "복사됨",
-    "printed": "원본",
     "reading": "수식 인식 중…",
     "undrawn": "렌더링할 수 없는 LaTeX 입니다.",
     "none": "선택한 영역에 수식이 없습니다."
@@ -245,11 +239,7 @@
     "title": "주석 PDF 내보내기",
     "flatten": "병합",
     "ocg": "전환 가능한 레이어",
-    "run": "내보내기",
-    "about": {
-      "flatten": "모든 PDF 앱에서 똑같이 표시됩니다.",
-      "ocg": "레이어를 지원하는 PDF 앱에서 켜고 끌 수 있습니다."
-    }
+    "run": "내보내기"
   },
   "reader": {
     "closeTab": "탭 닫기",
@@ -487,9 +477,9 @@
     "originalTitle": "원래 제목으로 되돌리기"
   },
   "storage": {
-    "computer": "이 컴퓨터",
+    "computer": "로컬 저장소",
     "papersHere": "저장된 PDF",
-    "notion": "Notion",
+    "notion": "Notion 연동",
     "keepAll": "모든 PDF 를 Notion 에 백업",
     "limit": "이 컴퓨터의 저장 공간 제한",
     "papersThere": "Notion 에 백업된 PDF",
@@ -589,8 +579,6 @@
     "connect": "연결",
     "workspace": "워크스페이스",
     "page": "페이지",
-    "choosePage": "페이지 선택",
-    "noPages": "페이지가 없습니다.",
     "untitled": "제목 없음",
     "notEmpty": "빈 페이지를 선택해 주세요.",
     "checkAgain": "다시 확인",
@@ -606,7 +594,8 @@
       "venue": "학회/저널",
       "year": "연도",
       "authors": "저자"
-    }
+    },
+    "newPage": "새 페이지"
   },
   "translation": {
     "toggle": "선택한 텍스트 번역",
@@ -638,6 +627,8 @@
     "anyColor": "다른 색상"
   },
   "models": {
+    "measure": "속도 측정",
+    "stopMeasuring": "측정 중지",
     "repository": "Hugging Face 에서 검색",
     "look": "검색",
     "page": "Hugging Face 에서 보기",
@@ -717,7 +708,6 @@
     "writeLinked": "파일 덮어쓰기",
     "writeAgain": "파일 다시 만들기",
     "conflicts": "충돌하는 용어",
-    "conflictsHint": "용어마다 사용할 번역을 선택해 주세요.",
     "mine": "내 용어집",
     "theirs": "가져온 용어집",
     "both": "둘 다",
@@ -758,6 +748,8 @@
     "takeOff": "목록에서 제거",
     "removeKey": "API Key 삭제",
     "noEmbedding": "Embedding 미지원",
-    "noChat": "Chat 미지원"
+    "noChat": "Chat 미지원",
+    "today": "오늘",
+    "total": "전체"
   }
 }

@@ -7,6 +7,7 @@ use super::engine::{
 };
 use super::model::{Fetchable, Folders, TRANSLATION, TRANSLATION_TOKENS, TRANSLATION_WEIGHTS};
 use super::scored::{with_scored_from, SCORED_FROM};
+use super::speed::{Run, Sample};
 use super::table::Table;
 use super::{return_freed_memory, ModelKind, Presence};
 use crate::apis::Task;
@@ -241,6 +242,17 @@ fn timing(
         }
         tell(told);
     }
+}
+
+/// How fast the model is that is chosen in `folders`.
+pub(super) fn sample(folders: &Folders, text: &str, run: &Run) -> Result<Sample, CoreError> {
+    let mut model = Translator::open(folders)?;
+    model.is_working()?;
+    let began = Instant::now();
+    let translated = model.translate(text, &[], &|| run.goes_on(), &|_| {})?;
+    let time = began.elapsed();
+    run.require()?;
+    Ok((translated.unwrap_or_default(), time))
 }
 
 pub(super) struct Translator {
